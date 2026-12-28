@@ -1,0 +1,141 @@
+# Toolchain Verification Report
+
+- Issue: #17
+- Date: 2026-12-28
+
+Verifies that the stack in [ADR-001](adr-001-target-stack.md) is available and
+usable, and measures **rule parity** with what Deno enforced (type checking,
+linting, formatting).
+
+## Versions (npm, 2026-12-28)
+
+| Tool       | Version  | Notes                                                       |
+| ---------- | -------- | ----------------------------------------------------------- |
+| TypeScript | 7.1.2    | `latest` (stable). `@typescript/native-preview` is superseded. |
+| oxlint     | 1.100.0  | 889 rules, 111 enabled by default.                          |
+| oxfmt      | 0.85.0   | Pre-1.0. Requires Node `^20.19.0 \|\| >=22.12.0`. Pin exactly. |
+| Vitest     | 5.1.2    | `latest`.                                                   |
+| pnpm       | 12.31.0  | `jsr:` specifier support on this version not yet verified.  |
+| Bun        | 1.5.0    | Used for `bun build --compile` only.                        |
+
+`tsc -v` reports `Version 7.1.2`, `oxfmt --version` 0.85.0, and
+`oxlint --version` 1.100.0 when installed from npm.
+
+## 1. Type Checking Parity
+
+`deno.json` sets only `strict: true` and `lib: ["deno.window"]`. Deno's
+documented defaults add more, so the shared tsconfig must state them
+explicitly.
+
+| Option                         | Deno default | Setting in tsconfig |
+| ------------------------------ | ------------ | ------------------- |
+| `strict` (and sub-flags)       | true         | true                |
+| `noImplicitOverride`           | true         | true (**not** implied by `strict`) |
+| `useUnknownInCatchVariables`   | true         | true                |
+| `allowUnreachableCode`         | false        | false               |
+| `allowUnusedLabels`            | false        | false               |
+| `noImplicitReturns`            | false        | false               |
+| `noFallthroughCasesInSwitch`   | false        | false               |
+| `noUncheckedIndexedAccess`     | false        | false               |
+| `noUnusedLocals`               | false        | false               |
+| `noUnusedParameters`           | false        | false               |
+| `module` / `moduleResolution`  | `nodenext`   | `nodenext`          |
+| `lib`                          | `deno.window`| dropped             |
+
+Also required because sources import `./x.ts`: `allowImportingTsExtensions`
+with `noEmit`, and `"type": "module"` in each package (without it `nodenext`
+treats `.ts` as CommonJS and rejects `import.meta` and top-level `await`).
+
+Check performed: a tsconfig with exactly these options was accepted by tsc
+7.1.2 (`tsc --showConfig`). Running it over the current sources produced
+errors that are all explained by missing Deno and JSR type declarations
+(`Deno` namespace, unresolved `jsr:` modules and the `undefined` values that
+cascade from them). A real type-check result needs the `Deno.*` removal work
+(M2) first, so that part is **not** yet verifiable.
+
+## 2. Lint Parity
+
+`deno lint` runs the `recommended` set: 87 rules, 76 excluding JSX rules that do
+not apply.
+
+| Mapping to oxlint                               | Rules |
+| ----------------------------------------------- | ----: |
+| Same-named rule, enabled by oxlint default      |    44 |
+| Same-named rule, must be enabled explicitly     |    17 |
+| No same-named rule                              |    15 |
+
+Must be enabled explicitly: `adjacent-overload-signatures`, `ban-ts-comment`,
+`ban-types`, `no-array-constructor`, `no-case-declarations`, `no-empty`,
+`no-empty-interface`, `no-explicit-any`, `no-fallthrough`,
+`no-inner-declarations`, `no-namespace`, `no-prototype-builtins`,
+`no-redeclare`, `no-regex-spaces`, `no-var`, `prefer-const`, `require-await`.
+This is why the oxlint config must list rules explicitly instead of relying on
+defaults.
+
+No same-named rule (nearest option in brackets):
+
+| Deno rule                          | Handling                                              |
+| ---------------------------------- | ----------------------------------------------------- |
+| `ban-unknown-rule-code`, `ban-untagged-ignore`, `ban-unused-ignore` | `oxlint --report-unused-disable-directives` covers unused; the other two have no equivalent (accept) |
+| `no-new-symbol`                    | `eslint/no-new-native-nonconstructor`                 |
+| `no-invalid-triple-slash-reference`| `typescript/triple-slash-reference` (different scope) |
+| `no-window`, `no-window-prefix`    | `eslint/no-restricted-globals` if still wanted        |
+| `no-await-in-sync-fn`              | No equivalent; tsc reports `await` in non-async code  |
+| `no-dupe-args`, `no-octal`, `no-empty-enum`, `no-import-assertions` | Expected to be compile or strict-mode errors under tsc 7; confirm once the code type-checks |
+| `no-deprecated-deno-api`, `no-sloppy-imports`, `no-unversioned-import` | Deno-specific; obsolete after migration |
+
+Current suppressions to convert: one `deno-lint-ignore no-explicit-any` and one
+`deno-lint-ignore no-control-regex`.
+
+For reference only: oxlint with default settings over `cli`, `gateway`,
+`providers`, `tests`, and `scripts` reports 23 warnings and no errors (mostly
+`no-useless-escape` and `no-unused-vars`), which `deno lint` does not report (the repo gates on it).
+These are new strictness, not parity, and should be handled separately from
+the parity config.
+
+## 3. Format Parity
+
+`deno fmt` defaults: 80 columns, 2-space indent, double quotes, semicolons. The
+repo only excludes `specs/` and `.agents/`. oxfmt was run on a copy of the
+repository with `printWidth: 80` and `proseWrap: always`:
+
+| File type | Files | Changed | Changed diff lines |
+| --------- | ----: | ------: | -----------------: |
+| `.ts`     |   104 |      67 |              4,143 |
+| `.md`     |    18 |       2 |                  6 |
+| `.json`   |    15 |       2 |                 15 |
+| `.jsonc`  |     1 |       1 |                  4 |
+| `.yml`    |     3 |       2 |                  8 |
+| `.toml`   |     1 |       0 |                  0 |
+
+(Diff lines count both removed and added lines.)
+
+Takeaways:
+
+- Every file type in the repo is formatted by oxfmt.
+- Markdown is essentially at parity with `proseWrap: always`; the only changes
+  escape a literal `*`.
+- TypeScript is **not** at parity. The two printers differ structurally. From a
+  sample, oxfmt collapses multi-line calls that fit in 80 columns, adds
+  parentheses in `(await x) as T`, and wraps long `&&` chains differently. The
+  options tried (`experimentalOperatorPosition`, `trailingComma`,
+  `arrowParens`) did not reduce the difference.
+- Therefore exact parity is not achievable. Plan for one reformat commit that
+  changes formatting only, kept separate from behavior changes and listed in
+  `.git-blame-ignore-revs`.
+
+## Conclusions
+
+1. All tools exist at usable versions; oxfmt's pre-1.0 status is the main risk,
+   mitigated by exact pinning.
+2. Type-check parity is achievable by writing Deno's defaults into tsconfig.
+3. Lint parity is mostly achievable (61 of 76 same-named rules); the 15 gaps
+   are either Deno-specific, expected to be covered by tsc, or accepted.
+4. Format parity is achievable for markdown and config files but not for
+   TypeScript, which needs a one-time reformat.
+
+## Still To Verify
+
+- Whether pnpm 12 resolves `jsr:` specifiers (see the JSR compatibility report).
+- tsc 7 type-check of the real code after Deno APIs are removed (M2).
+- Confirm the "expected to be covered by tsc" rules once the code type-checks.
