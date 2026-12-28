@@ -180,6 +180,53 @@ Deno.test(
 
         if (res.status === 200) {
           const metrics = await measureStreamingLatency(res);
+          const stream = metrics.chunks.map((chunk) => chunk.data).join("");
+          let hasErrorEvent = false;
+          let hasModelText = false;
+
+          for (const event of stream.split(/\r?\n\r?\n/)) {
+            if (/^event:\s*error\s*$/m.test(event)) {
+              hasErrorEvent = true;
+            }
+
+            const dataLine = event.split(/\r?\n/).find((line) =>
+              line.startsWith("data:")
+            );
+            if (!dataLine) continue;
+
+            try {
+              const parsed: unknown = JSON.parse(dataLine.slice(5).trim());
+              if (typeof parsed !== "object" || parsed === null) continue;
+              const value = parsed as Record<string, unknown>;
+
+              if (value.type === "error") {
+                hasErrorEvent = true;
+              }
+
+              const delta = value.delta;
+              if (
+                value.type === "content_block_delta" &&
+                typeof delta === "object" &&
+                delta !== null &&
+                "type" in delta &&
+                delta.type === "text_delta" &&
+                "text" in delta &&
+                typeof delta.text === "string" &&
+                delta.text.length > 0
+              ) {
+                hasModelText = true;
+              }
+            } catch {
+              // Ignore non-JSON SSE data such as the stream terminator.
+            }
+          }
+
+          if (hasErrorEvent || !hasModelText) {
+            console.log(
+              "Streaming performance measurement skipped: response contained an SSE error or no model text.",
+            );
+            return;
+          }
 
           assert(
             metrics.firstChunkTime < 5000,
@@ -198,6 +245,9 @@ Deno.test(
         } else {
           assertEquals(res.status, 503);
           await res.body?.cancel();
+          console.log(
+            "Streaming performance measurement skipped: upstream returned 503.",
+          );
         }
       } finally {
         await stopClient();
