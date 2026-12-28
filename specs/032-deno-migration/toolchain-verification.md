@@ -64,6 +64,8 @@ not apply.
 | Same-named rule, must be enabled explicitly     |    17 |
 | No same-named rule                              |    15 |
 
+Default-enabled in oxlint 1.100.0 (44, qualified names): `eslint/constructor-super`, `eslint/for-direction`, `eslint/getter-return`, `eslint/no-async-promise-executor`, `eslint/no-class-assign`, `eslint/no-compare-neg-zero`, `eslint/no-cond-assign`, `eslint/no-const-assign`, `eslint/no-constant-condition`, `eslint/no-control-regex`, `eslint/no-debugger`, `eslint/no-delete-var`, `eslint/no-dupe-class-members`, `eslint/no-dupe-else-if`, `eslint/no-dupe-keys`, `eslint/no-duplicate-case`, `eslint/no-empty-character-class`, `eslint/no-empty-pattern`, `eslint/no-ex-assign`, `eslint/no-extra-boolean-cast`, `eslint/no-func-assign`, `eslint/no-global-assign`, `eslint/no-import-assign`, `eslint/no-invalid-regexp`, `eslint/no-irregular-whitespace`, `eslint/no-obj-calls`, `eslint/no-self-assign`, `eslint/no-setter-return`, `eslint/no-shadow-restricted-names`, `eslint/no-this-before-super`, `eslint/no-unreachable`, `eslint/no-unsafe-finally`, `eslint/no-unsafe-negation`, `eslint/no-unused-labels`, `eslint/no-unused-vars`, `eslint/no-with`, `eslint/require-yield`, `eslint/use-isnan`, `eslint/valid-typeof`, `typescript/no-extra-non-null-assertion`, `typescript/no-misused-new`, `typescript/no-this-alias`, `typescript/prefer-as-const`, `typescript/prefer-namespace-keyword`.
+
 Must be enabled explicitly: `adjacent-overload-signatures`, `ban-ts-comment`,
 `ban-types`, `no-array-constructor`, `no-case-declarations`, `no-empty`,
 `no-empty-interface`, `no-explicit-any`, `no-fallthrough`,
@@ -81,17 +83,25 @@ No same-named rule (nearest option in brackets):
 | `no-invalid-triple-slash-reference`| `typescript/triple-slash-reference` (different scope) |
 | `no-window`, `no-window-prefix`    | `eslint/no-restricted-globals` if still wanted        |
 | `no-await-in-sync-fn`              | No equivalent; tsc reports `await` in non-async code  |
-| `no-dupe-args`, `no-octal`, `no-empty-enum`, `no-import-assertions` | Expected to be compile or strict-mode errors under tsc 7; confirm once the code type-checks |
+| `no-dupe-args`, `no-octal`, `no-import-assertions` | Expected to be compile or strict-mode errors under tsc 7; confirm once the code type-checks |
+| `no-empty-enum`                    | **Gap.** `enum E {}` is valid TypeScript, so tsc does not catch it. Needs a lint replacement or explicit acceptance (decide in #20) |
 | `no-deprecated-deno-api`, `no-sloppy-imports`, `no-unversioned-import` | Deno-specific; obsolete after migration |
 
 Current suppressions to convert: one `deno-lint-ignore no-explicit-any` and one
 `deno-lint-ignore no-control-regex`.
 
-For reference only: oxlint with default settings over `cli`, `gateway`,
-`providers`, `tests`, and `scripts` reports 23 warnings and no errors (mostly
-`no-useless-escape` and `no-unused-vars`), which `deno lint` does not report (the repo gates on it).
-These are new strictness, not parity, and should be handled separately from
-the parity config.
+For reference only, oxlint with default settings reports warnings that need
+scope-matched comparison. Over `cli`, `gateway`, `providers`, and `tests` (the
+scope `deno lint` checks; it excludes `scripts/` and `site/`) it reports 16
+warnings: 8 `no-useless-escape`, 4 `unicorn/no-useless-fallback-in-spread`,
+2 `unicorn/no-empty-file`, 1 `no-unused-vars`, and 1 `no-control-regex`. The
+`no-control-regex` hit is already suppressed with `deno-lint-ignore`, and the
+`no-unused-vars` hit comes from a rule Deno also enables, so the two tools
+differ in detection there. The remaining 7 warnings are in `scripts/`, which
+Deno lint does not check. Only the `no-useless-escape`, `unicorn/*` and
+`scripts/` findings are new strictness, to be handled separately from the
+parity config; the others are parity work (convert the suppression, compare
+the `no-unused-vars` semantics).
 
 ## 3. Format Parity
 
@@ -130,7 +140,7 @@ Takeaways:
    mitigated by exact pinning.
 2. Type-check parity is achievable by writing Deno's defaults into tsconfig.
 3. Lint parity is mostly achievable (61 of 76 same-named rules); the 15 gaps
-   are either Deno-specific, expected to be covered by tsc, or accepted.
+   are Deno-specific, expected to be covered by tsc, accepted, or tracked as gaps (`no-empty-enum`).
 4. Format parity is achievable for markdown and config files but not for
    TypeScript, which needs a one-time reformat.
 
