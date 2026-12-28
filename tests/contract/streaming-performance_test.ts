@@ -89,6 +89,54 @@ async function measureStreamingLatency(response: Response): Promise<{
   };
 }
 
+function hasSuccessfulModelOutput(stream: string): boolean {
+  let hasError = false;
+  let hasModelText = false;
+
+  for (const event of stream.split(/\r?\n\r?\n/)) {
+    if (/^event:\s*error\s*$/m.test(event)) {
+      hasError = true;
+    }
+
+    const dataLine = event.split(/\r?\n/).find((line) =>
+      line.startsWith("data:")
+    );
+    if (!dataLine) continue;
+
+    try {
+      const parsed: unknown = JSON.parse(dataLine.slice(5).trim());
+      if (typeof parsed !== "object" || parsed === null) continue;
+      const value = parsed as Record<string, unknown>;
+
+      if (value.type === "error") {
+        hasError = true;
+      }
+
+      const delta = value.delta;
+      if (
+        value.type === "content_block_delta" &&
+        typeof delta === "object" &&
+        delta !== null &&
+        "type" in delta &&
+        delta.type === "text_delta" &&
+        "text" in delta &&
+        typeof delta.text === "string" &&
+        delta.text.length > 0
+      ) {
+        if (/^Error: [a-z_]+ \(HTTP \d{3}\)/.test(delta.text)) {
+          hasError = true;
+        } else {
+          hasModelText = true;
+        }
+      }
+    } catch {
+      // Ignore non-JSON SSE data such as the stream terminator.
+    }
+  }
+
+  return !hasError && hasModelText;
+}
+
 // Test enhanced anti-buffering headers
 Deno.test(
   "POST /v1/messages - streaming includes enhanced anti-buffering headers",
@@ -169,6 +217,38 @@ Deno.test(
 );
 
 Deno.test(
+  "Streaming performance excludes synthetic upstream error text",
+  () => {
+    const syntheticError = {
+      type: "content_block_delta",
+      index: 0,
+      delta: {
+        type: "text_delta",
+        text: "Error: overloaded_error (HTTP 503)",
+      },
+    };
+    const modelOutput = {
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "text_delta", text: "Hello" },
+    };
+
+    assertEquals(
+      hasSuccessfulModelOutput(
+        `event: content_block_delta\ndata: ${JSON.stringify(syntheticError)}`,
+      ),
+      false,
+    );
+    assertEquals(
+      hasSuccessfulModelOutput(
+        `event: content_block_delta\ndata: ${JSON.stringify(modelOutput)}`,
+      ),
+      true,
+    );
+  },
+);
+
+Deno.test(
   "POST /v1/messages - streaming performance baseline",
   { sanitizeOps: false, sanitizeResources: false },
   async () => {
@@ -181,49 +261,9 @@ Deno.test(
         if (res.status === 200) {
           const metrics = await measureStreamingLatency(res);
           const stream = metrics.chunks.map((chunk) => chunk.data).join("");
-          let hasErrorEvent = false;
-          let hasModelText = false;
-
-          for (const event of stream.split(/\r?\n\r?\n/)) {
-            if (/^event:\s*error\s*$/m.test(event)) {
-              hasErrorEvent = true;
-            }
-
-            const dataLine = event.split(/\r?\n/).find((line) =>
-              line.startsWith("data:")
-            );
-            if (!dataLine) continue;
-
-            try {
-              const parsed: unknown = JSON.parse(dataLine.slice(5).trim());
-              if (typeof parsed !== "object" || parsed === null) continue;
-              const value = parsed as Record<string, unknown>;
-
-              if (value.type === "error") {
-                hasErrorEvent = true;
-              }
-
-              const delta = value.delta;
-              if (
-                value.type === "content_block_delta" &&
-                typeof delta === "object" &&
-                delta !== null &&
-                "type" in delta &&
-                delta.type === "text_delta" &&
-                "text" in delta &&
-                typeof delta.text === "string" &&
-                delta.text.length > 0
-              ) {
-                hasModelText = true;
-              }
-            } catch {
-              // Ignore non-JSON SSE data such as the stream terminator.
-            }
-          }
-
-          if (hasErrorEvent || !hasModelText) {
+          if (!hasSuccessfulModelOutput(stream)) {
             console.log(
-              "Streaming performance measurement skipped: response contained an SSE error or no model text.",
+              "Streaming performance measurement skipped: response contained an SSE error, upstream error text, or no model text.",
             );
             return;
           }
