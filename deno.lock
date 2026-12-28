@@ -217,6 +217,8 @@
         "npm:@jsr/std__cli@^1.0.32",
         "npm:@jsr/std__path@^1.1.6",
         "npm:@jsr/std__toml@^1.0.11",
+        "npm:oxfmt@0.84.0",
+        "npm:oxlint@1.99.0",
         "npm:typescript@7.1.2"
       ]
     },

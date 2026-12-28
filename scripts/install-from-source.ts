@@ -174,7 +174,7 @@ async function addToMiseLocalToml(
     // File does not exist yet — will be created
   }
 
-  // deno-lint-ignore no-explicit-any
+  // oxlint-disable-next-line typescript/no-explicit-any
   let config: Record<string, any> = {};
   try {
     config = raw ? parseToml(raw) : {};

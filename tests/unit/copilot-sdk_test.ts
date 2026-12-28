@@ -8,17 +8,6 @@ import {
 } from "../../gateway/src/copilot-sdk.ts";
 import type { AuthToken, TokenStore } from "../../gateway/src/token.ts";
 
-type QuotaSnapshot = {
-  entitlement: number;
-  remaining: number;
-  unlimited: boolean;
-  overage_count: number;
-  overage_permitted: boolean;
-  percent_remaining: number;
-  quota_id?: string;
-  reset_date?: string;
-};
-
 function token(overrides?: Partial<AuthToken>): AuthToken {
   return {
     accessToken: "copilot-token",

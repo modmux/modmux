@@ -91,6 +91,7 @@ deno check cli/src/**/*.ts gateway/src/**/*.ts providers/src/**/*.ts tests/**/*.
 
 # pnpm toolchain (Deno migration; reports known Deno.* errors until M2)
 pnpm install
+pnpm lint
 pnpm typecheck
 
 # Testing
