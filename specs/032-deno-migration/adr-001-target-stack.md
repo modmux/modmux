@@ -6,8 +6,9 @@
 
 ## Context
 
-Deno is end-of-life after its acquisition by Cloudflare. Modmux uses Deno for
-the runtime, test runner, linter, formatter, type checker, workspaces, and
+Cloudflare acquired Deno and the Deno team announced the end of runtime
+development, with a limited period of maintenance releases afterward (see the
+[spec overview](README.md)). Modmux uses Deno for the runtime, test runner, linter, formatter, type checker, workspaces, and
 `deno compile` binaries. All of that needs a replacement. The product is a
 local, I/O-bound gateway (HTTP proxying and SSE streaming) shipped as one
 self-contained binary per platform with a self-upgrade command.
@@ -23,7 +24,7 @@ self-contained binary per platform with a self-upgrade command.
 | Type checking       | TypeScript 7 (`tsc --noEmit`)                             |
 | Tests               | Vitest                                                    |
 | Runtime for CLI     | Bun, used to compile and run the CLI binary only          |
-| Libraries           | Runtime-neutral; see [ADR-002](adr-002-portability-rule.md) |
+| Libraries           | Runtime-neutral; portability rule planned as ADR-002 (#15) |
 
 ### Notes per choice
 
@@ -92,5 +93,7 @@ report (#17); the resulting configs are implemented in #20 and #21.
 
 ## Verification
 
-Tool availability and versions are recorded in the toolchain verification
-report (#17); JSR package compatibility in the JSR report (#16).
+Pending. Availability and versions of the chosen tools are to be recorded in
+the toolchain verification report (#17), and `jsr:` package compatibility in
+the JSR compatibility report (#16). Neither result is recorded yet, so this ADR
+stays *proposed* until those reports are added and confirm the choices.
