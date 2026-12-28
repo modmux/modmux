@@ -43,15 +43,15 @@ Remaining verification (needs network access to jsr.io):
 
 | Package            | Verdict          | Evidence                                                                                   |
 | ------------------ | ---------------- | ------------------------------------------------------------------------------------------ |
-| `@std/path`        | Keep             | No `Deno.*` or `node:` use in source.                                                      |
+| `@std/path`        | Keep             | No direct `Deno.*` use in the entry points modmux imports. Relative-path resolution reaches `_common/env.ts`, which calls `process.cwd` and falls back to `Deno.cwd` only if `process` is absent, so it works on Node and Bun. |
 | `@std/toml`        | Keep             | No `Deno.*` use in source.                                                                 |
 | `@std/cli`         | Keep             | `parse-args` has no `Deno.*` use. Deno-only code (prompts) is in other entry points that modmux does not import. |
-| `@std/assert`      | Keep (optional)  | No `Deno.*` use. Works under Vitest; can be migrated to `expect` later, not required.      |
+| `@std/assert`      | Keep, verify     | Failure messages use `@std/internal/format`, which prefers `Deno.inspect` and otherwise falls back to `node:util`'s `inspect` via `process.getBuiltinModule`. That is a guarded Deno API use with a Node fallback. Behavior under Vitest on Node and Bun is **unverified**; migrating to `expect` later is optional. |
 | `@cliffy/ansi`     | Keep, verify     | README lists Deno, Node, Bun. Runtime helpers fall back to `node:` when `Deno` is absent. Its `TtyOptions` type references `Deno.SetRawOptions`, which needs `skipLibCheck` or a type shim. |
 | `@cliffy/keypress` | Keep, verify     | README lists Deno, Node, Bun; no direct `Deno.*` use in its entry point. Raw-mode handling must be tested on a TTY under Node and Bun. |
 | `@cross/service`   | **Replace**      | Marketed as cross-runtime, but its Windows manager generates a batch file that runs `deno run ... windows_service@1.0.11/run.ts` and adds `Deno.execPath()` to `PATH` when on Deno. The Windows service would still depend on Deno. |
-| `@std/fmt`         | **Remove**       | Declared but never imported.                                                               |
-| `@std/yaml`        | **Remove**       | Declared but never imported.                                                               |
+| `@std/fmt`         | **Drop direct declaration; still a transitive dependency** | Modmux never imports it, but `deno.lock` shows `@cliffy/ansi` depends on it and `@cliffy/ansi/colors` (used in `gateway/src/render.ts`) imports it. It remains a runtime dependency through cliffy and needs the same compatibility verification. |
+| `@std/yaml`        | **Remove**       | Declared but never imported, and no kept package depends on it per `deno.lock`.            |
 
 ## `@cross/service` Detail
 
@@ -70,11 +70,15 @@ A replacement must register the service without Deno. Candidates to evaluate in
 
 ## Recommendations
 
-1. Drop `@std/fmt` and `@std/yaml` from all `deno.json` files now; it removes
-   two dependencies at no risk.
+1. Remove the unused direct declarations of `@std/fmt` and `@std/yaml` from all
+   `deno.json` files now. This drops two declarations, not two dependencies:
+   `@std/fmt` stays in the graph through `@cliffy/ansi` and is covered by the
+   verification checklist. `@std/yaml` leaves the graph entirely.
 2. Keep `@std/path`, `@std/toml`, `@std/cli`, `@std/assert`, `@cliffy/ansi`,
    `@cliffy/keypress` as `jsr:` dependencies, pending the verification
-   checklist above.
+   checklist above. Transitive packages (`@std/internal`, `@std/fmt`,
+   `@std/encoding`, `@std/io`, `@cliffy/internal`, `@cliffy/keycode`) must be
+   exercised by the same import tests.
 3. Replace `@cross/service` as part of #31.
 4. Re-run this report's verification once jsr.io is reachable, and update the
    verdicts.
