@@ -26,11 +26,12 @@ function withFetchStub(
   const originalGithubToken = Deno.env.get("MODMUX_GITHUB_TOKEN");
   Deno.env.set("MODMUX_GITHUB_TOKEN", TEST_GITHUB_TOKEN);
   globalThis.fetch = ((input: string | URL | Request) => {
-    const url = typeof input === "string"
-      ? input
-      : input instanceof URL
-      ? input.href
-      : input.url;
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
 
     if (url.includes("copilot_internal")) {
       return Promise.resolve(makeTokenResponse());
@@ -61,115 +62,127 @@ function withFetchStub(
 }
 
 Deno.test("resolveModelForEndpoint keeps OpenAI fallback within same family", async () => {
-  await withFetchStub([
-    {
-      id: "gpt-4o",
-      name: "gpt-4o",
-      vendor: "GitHub",
-      supported_endpoints: ["/responses"],
-      model_picker_category: "versatile",
-    },
-    {
-      id: "gpt-4o-mini",
-      name: "gpt-4o-mini",
-      vendor: "GitHub",
-      supported_endpoints: ["/responses"],
-      model_picker_category: "lightweight",
-    },
-    {
-      id: "claude-sonnet-4-6",
-      name: "claude-sonnet-4-6",
-      vendor: "GitHub",
-      supported_endpoints: ["/responses"],
-      model_picker_category: "powerful",
-    },
-  ], async () => {
-    const resolution = await resolveModelForEndpoint("gpt-5.1", "responses");
+  await withFetchStub(
+    [
+      {
+        id: "gpt-4o",
+        name: "gpt-4o",
+        vendor: "GitHub",
+        supported_endpoints: ["/responses"],
+        model_picker_category: "versatile",
+      },
+      {
+        id: "gpt-4o-mini",
+        name: "gpt-4o-mini",
+        vendor: "GitHub",
+        supported_endpoints: ["/responses"],
+        model_picker_category: "lightweight",
+      },
+      {
+        id: "claude-sonnet-4-6",
+        name: "claude-sonnet-4-6",
+        vendor: "GitHub",
+        supported_endpoints: ["/responses"],
+        model_picker_category: "powerful",
+      },
+    ],
+    async () => {
+      const resolution = await resolveModelForEndpoint("gpt-5.1", "responses");
 
-    assertEquals(resolution.resolvedModel, "gpt-4o");
-    assertEquals(resolution.candidateModels, ["gpt-4o", "gpt-4o-mini"]);
-  });
+      assertEquals(resolution.resolvedModel, "gpt-4o");
+      assertEquals(resolution.candidateModels, ["gpt-4o", "gpt-4o-mini"]);
+    },
+  );
 });
 
 Deno.test("resolveModelForEndpoint keeps Claude fallback within same family", async () => {
-  await withFetchStub([
-    {
-      id: "claude-sonnet-4-5",
-      name: "claude-sonnet-4-5",
-      vendor: "GitHub",
-      supported_endpoints: ["/chat/completions"],
-      model_picker_category: "powerful",
-    },
-    {
-      id: "gpt-4o",
-      name: "gpt-4o",
-      vendor: "GitHub",
-      supported_endpoints: ["/chat/completions"],
-      model_picker_category: "versatile",
-    },
-  ], async () => {
-    const resolution = await resolveModelForEndpoint(
-      "claude-3-5-sonnet",
-      "chat_completions",
-    );
+  await withFetchStub(
+    [
+      {
+        id: "claude-sonnet-4-5",
+        name: "claude-sonnet-4-5",
+        vendor: "GitHub",
+        supported_endpoints: ["/chat/completions"],
+        model_picker_category: "powerful",
+      },
+      {
+        id: "gpt-4o",
+        name: "gpt-4o",
+        vendor: "GitHub",
+        supported_endpoints: ["/chat/completions"],
+        model_picker_category: "versatile",
+      },
+    ],
+    async () => {
+      const resolution = await resolveModelForEndpoint(
+        "claude-3-5-sonnet",
+        "chat_completions",
+      );
 
-    assertEquals(resolution.resolvedModel, "claude-sonnet-4-5");
-    assertEquals(resolution.candidateModels, ["claude-sonnet-4-5"]);
-  });
+      assertEquals(resolution.resolvedModel, "claude-sonnet-4-5");
+      assertEquals(resolution.candidateModels, ["claude-sonnet-4-5"]);
+    },
+  );
 });
 
 Deno.test("resolveModelForEndpoint preserves exact model before same-family fallbacks", async () => {
-  await withFetchStub([
-    {
-      id: "gpt-4o",
-      name: "gpt-4o",
-      vendor: "GitHub",
-      supported_endpoints: ["/responses"],
-      model_picker_category: "versatile",
-    },
-    {
-      id: "gpt-4o-mini",
-      name: "gpt-4o-mini",
-      vendor: "GitHub",
-      supported_endpoints: ["/responses"],
-      model_picker_category: "lightweight",
-    },
-    {
-      id: "claude-sonnet-4-6",
-      name: "claude-sonnet-4-6",
-      vendor: "GitHub",
-      supported_endpoints: ["/responses"],
-      model_picker_category: "powerful",
-    },
-  ], async () => {
-    const resolution = await resolveModelForEndpoint("gpt-4o", "responses");
+  await withFetchStub(
+    [
+      {
+        id: "gpt-4o",
+        name: "gpt-4o",
+        vendor: "GitHub",
+        supported_endpoints: ["/responses"],
+        model_picker_category: "versatile",
+      },
+      {
+        id: "gpt-4o-mini",
+        name: "gpt-4o-mini",
+        vendor: "GitHub",
+        supported_endpoints: ["/responses"],
+        model_picker_category: "lightweight",
+      },
+      {
+        id: "claude-sonnet-4-6",
+        name: "claude-sonnet-4-6",
+        vendor: "GitHub",
+        supported_endpoints: ["/responses"],
+        model_picker_category: "powerful",
+      },
+    ],
+    async () => {
+      const resolution = await resolveModelForEndpoint("gpt-4o", "responses");
 
-    assertEquals(resolution.resolvedModel, "gpt-4o");
-    assertEquals(resolution.candidateModels, ["gpt-4o", "gpt-4o-mini"]);
-  });
+      assertEquals(resolution.resolvedModel, "gpt-4o");
+      assertEquals(resolution.candidateModels, ["gpt-4o", "gpt-4o-mini"]);
+    },
+  );
 });
 
 Deno.test("resolveModelForEndpoint strict mode rejects unsupported endpoint model", async () => {
-  await withFetchStub([
-    {
-      id: "gpt-4o",
-      name: "gpt-4o",
-      vendor: "GitHub",
-      supported_endpoints: ["/responses"],
-      model_picker_category: "versatile",
-    },
-  ], async () => {
-    const resolution = await resolveModelForEndpoint(
-      "gpt-5.4",
-      "responses",
-      {},
-      "strict",
-    );
+  await withFetchStub(
+    [
+      {
+        id: "gpt-4o",
+        name: "gpt-4o",
+        vendor: "GitHub",
+        supported_endpoints: ["/responses"],
+        model_picker_category: "versatile",
+      },
+    ],
+    async () => {
+      const resolution = await resolveModelForEndpoint(
+        "gpt-5.4",
+        "responses",
+        {},
+        "strict",
+      );
 
-    assertEquals(resolution.rejected, true);
-    assertEquals(
-      resolution.rejectReason,
-      'Model "gpt-5.4" is not endpoint-compatible without remapping',
-    );
-  });
+      assertEquals(resolution.rejected, true);
+      assertEquals(
+        resolution.rejectReason,
+        'Model "gpt-5.4" is not endpoint-compatible without remapping',
+      );
+    },
+  );
 });

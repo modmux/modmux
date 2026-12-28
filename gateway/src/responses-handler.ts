@@ -71,9 +71,7 @@ function hasValidInput(
   });
 }
 
-function statusToOpenAIError(
-  status: number,
-): { type: string; code: string } {
+function statusToOpenAIError(status: number): { type: string; code: string } {
   if (status === 400) {
     return { type: "invalid_request_error", code: "invalid_value" };
   }
@@ -119,9 +117,7 @@ async function normalizeUpstreamError(upstream: Response): Promise<Response> {
   );
 }
 
-const UNSUPPORTED_TOOL_TYPES = new Set([
-  "image_generation",
-]);
+const UNSUPPORTED_TOOL_TYPES = new Set(["image_generation"]);
 
 /**
  * Remove tool entries whose `type` is not supported by the upstream API.
@@ -133,11 +129,15 @@ function stripUnsupportedTools(
   if (!Array.isArray(tools)) return tools;
   const filtered = tools.filter(
     (t) =>
-      !(t && typeof t === "object" && "type" in t &&
+      !(
+        t &&
+        typeof t === "object" &&
+        "type" in t &&
         typeof (t as Record<string, unknown>).type === "string" &&
         UNSUPPORTED_TOOL_TYPES.has(
           (t as Record<string, unknown>).type as string,
-        )),
+        )
+      ),
   );
   return filtered.length === tools.length ? tools : filtered;
 }
@@ -183,17 +183,19 @@ export async function handleResponses(req: Request): Promise<Response> {
     (body as Record<string, unknown>).tools as unknown[] | undefined,
   );
 
-  const needsPatch = normalizedInput !== responsesReq.input ||
+  const needsPatch =
+    normalizedInput !== responsesReq.input ||
     normalizedTools !== (body as Record<string, unknown>).tools;
   const proxiedBody = needsPatch
     ? {
-      ...(body as Record<string, unknown>),
-      ...(normalizedInput !== responsesReq.input && { input: normalizedInput }),
-      ...(normalizedTools !==
-          (body as Record<string, unknown>).tools && {
-        tools: normalizedTools,
-      }),
-    }
+        ...(body as Record<string, unknown>),
+        ...(normalizedInput !== responsesReq.input && {
+          input: normalizedInput,
+        }),
+        ...(normalizedTools !== (body as Record<string, unknown>).tools && {
+          tools: normalizedTools,
+        }),
+      }
     : (body as Record<string, unknown>);
 
   const resolutionOrResponse = await resolveOpenAIModelCandidates(
@@ -212,8 +214,9 @@ export async function handleResponses(req: Request): Promise<Response> {
     return resolutionOrResponse;
   }
   const resolvedModel = resolutionOrResponse.resolvedModel;
-  const candidateModels = resolutionOrResponse.candidateModels ??
-    [resolvedModel];
+  const candidateModels = resolutionOrResponse.candidateModels ?? [
+    resolvedModel,
+  ];
 
   await log("debug", "responses: model resolved", {
     requested: responsesReq.model,
@@ -222,12 +225,15 @@ export async function handleResponses(req: Request): Promise<Response> {
   });
 
   try {
-    const upstream = await proxyResponses({
-      ...proxiedBody,
-      model: resolvedModel,
-    }, {
-      candidateModels,
-    });
+    const upstream = await proxyResponses(
+      {
+        ...proxiedBody,
+        model: resolvedModel,
+      },
+      {
+        candidateModels,
+      },
+    );
 
     await log("debug", "responses: upstream response", {
       status: upstream.status,
@@ -237,14 +243,23 @@ export async function handleResponses(req: Request): Promise<Response> {
     if (!upstream.ok) {
       await log("warn", "responses: upstream error", {
         status: upstream.status,
-        body: summarizeLogText(await upstream.clone().text().catch(() => "")),
+        body: summarizeLogText(
+          await upstream
+            .clone()
+            .text()
+            .catch(() => ""),
+        ),
       });
       return await normalizeUpstreamError(upstream);
     }
 
     if (
-      upstream.body && upstream.headers.get("Content-Type")?.split(";")[0]
-          .trim().toLowerCase() === "text/event-stream"
+      upstream.body &&
+      upstream.headers
+        .get("Content-Type")
+        ?.split(";")[0]
+        .trim()
+        .toLowerCase() === "text/event-stream"
     ) {
       const headers = new Headers(upstream.headers);
       // The decoded, normalized stream has a different wire representation.

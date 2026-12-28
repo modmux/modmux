@@ -97,16 +97,18 @@ function buildFallbackOrder(
   const sorted = sets.all
     .filter((m) => endpointSet.has(m.id) && modelFamily(m.id) === family)
     .sort((a, b) => {
-      const rankDiff = categoryRank(b.model_picker_category) -
+      const rankDiff =
+        categoryRank(b.model_picker_category) -
         categoryRank(a.model_picker_category);
       if (rankDiff !== 0) return rankDiff;
-      const subfamilyDiff = subfamilyRank(requestedModel, b.id) -
+      const subfamilyDiff =
+        subfamilyRank(requestedModel, b.id) -
         subfamilyRank(requestedModel, a.id);
       if (subfamilyDiff !== 0) return subfamilyDiff;
       const aCodex = isCodexLike(a.id);
       const bCodex = isCodexLike(b.id);
       if (aCodex !== bCodex) {
-        return codex ? (aCodex ? -1 : 1) : (aCodex ? 1 : -1);
+        return codex ? (aCodex ? -1 : 1) : aCodex ? 1 : -1;
       }
       return b.id.localeCompare(a.id);
     });
@@ -132,9 +134,10 @@ function staticFallbackCandidates(
   sets: ModelEndpointSets,
 ): string[] {
   const family = modelFamily(requestedModel);
-  const staticList = endpoint === "responses"
-    ? RESPONSES_COMPAT_FALLBACKS
-    : CHAT_COMPAT_FALLBACKS;
+  const staticList =
+    endpoint === "responses"
+      ? RESPONSES_COMPAT_FALLBACKS
+      : CHAT_COMPAT_FALLBACKS;
   const allLive = new Set([...sets.chat, ...sets.responses]);
 
   return staticList.filter((candidate) => {
@@ -171,8 +174,7 @@ export async function resolveModelForEndpoint(
       resolvedModel: requestedModel,
       strategy: "strict-reject",
       rejected: true,
-      rejectReason:
-        `Model "${requestedModel}" is not endpoint-compatible without remapping`,
+      rejectReason: `Model "${requestedModel}" is not endpoint-compatible without remapping`,
     };
   }
 
@@ -206,7 +208,8 @@ export async function resolveModelForEndpoint(
   // 3. Normalized form (dots → dashes) in endpoint set.
   const normalizedDashed = requestedModel.replaceAll(".", "-");
   if (
-    normalizedDashed !== requestedModel && endpointSet.has(normalizedDashed)
+    normalizedDashed !== requestedModel &&
+    endpointSet.has(normalizedDashed)
   ) {
     const candidateModels = withFallbackCandidates(
       [normalizedDashed],

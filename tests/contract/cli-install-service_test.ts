@@ -36,8 +36,7 @@ Deno.test({
 });
 
 Deno.test({
-  name:
-    "CLI --help includes descriptions for install-service and uninstall-service",
+  name: "CLI --help includes descriptions for install-service and uninstall-service",
   fn() {
     const process = new Deno.Command(Deno.execPath(), {
       args: ["run", "--allow-all", CLI_PATH, "--help"],

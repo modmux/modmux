@@ -22,9 +22,7 @@ export type Key =
   | "Other";
 
 /** Map a KeyPressEvent to the TUI's Key enum. */
-export function mapKey(
-  event: { key?: string; ctrlKey?: boolean },
-): Key {
+export function mapKey(event: { key?: string; ctrlKey?: boolean }): Key {
   if (event.ctrlKey && event.key === "c") return "CtrlC";
   switch (event.key) {
     case "space":

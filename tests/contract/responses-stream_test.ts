@@ -22,19 +22,25 @@ async function withUpstream(
   globalThis.fetch = ((input: string | URL | Request) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url.includes("copilot_internal")) {
-      return Promise.resolve(Response.json({
-        token: "test-token",
-        expires_at: new Date(Date.now() + 1800000).toISOString(),
-        refresh_in: 1500,
-      }));
+      return Promise.resolve(
+        Response.json({
+          token: "test-token",
+          expires_at: new Date(Date.now() + 1800000).toISOString(),
+          refresh_in: 1500,
+        }),
+      );
     }
     if (url.endsWith("/models")) {
-      return Promise.resolve(Response.json({
-        data: [{
-          id: "gpt-5.3-codex",
-          supported_endpoints: ["/responses"],
-        }],
-      }));
+      return Promise.resolve(
+        Response.json({
+          data: [
+            {
+              id: "gpt-5.3-codex",
+              supported_endpoints: ["/responses"],
+            },
+          ],
+        }),
+      );
     }
     assertEquals(url, "https://api.githubcopilot.com/v1/responses");
     requests++;
@@ -166,8 +172,8 @@ for (const newline of ["\n", "\r\n"]) {
       if (copy.item) (copy.item as Event).id = canonical[index];
       if (copy.item_id) copy.item_id = canonical[index];
       if (copy.type === "response.completed") {
-        ((copy.response as Event).output as Event[]).forEach((item, i) =>
-          item.id = canonical[i]
+        ((copy.response as Event).output as Event[]).forEach(
+          (item, i) => (item.id = canonical[i]),
         );
       }
       return copy;
@@ -187,9 +193,12 @@ for (const newline of ["\n", "\r\n"]) {
       }),
       async (response) => {
         const text = await response.text();
-        const actual = text.split(/\r?\n/).filter((line) =>
-          line.startsWith("data: ") && line !== "data: [DONE]"
-        ).map((line) => JSON.parse(line.slice(6)));
+        const actual = text
+          .split(/\r?\n/)
+          .filter(
+            (line) => line.startsWith("data: ") && line !== "data: [DONE]",
+          )
+          .map((line) => JSON.parse(line.slice(6)));
         assertEquals(actual, expected);
         assertEquals(text.match(/data: \[DONE\]/g)?.length, 1);
       },
@@ -198,7 +207,9 @@ for (const newline of ["\n", "\r\n"]) {
 }
 
 Deno.test("Responses compliant SSE is preserved, including comments and unknown events", async () => {
-  const wire = ": heartbeat\n\n" + fixture(false).map(sse).join("") +
+  const wire =
+    ": heartbeat\n\n" +
+    fixture(false).map(sse).join("") +
     'event: custom\ndata: {"custom":true}\n\ndata: [DONE]\n\n';
   await withUpstream(
     new Response(wire, { headers: { "Content-Type": "text/event-stream" } }),
@@ -255,14 +266,23 @@ Deno.test("Responses preserves separate messages with identical text and repairs
     },
   ];
   // Multiline data, CR-only framing, and no final event delimiter.
-  const wire = events.map((event) =>
-    `data: ${JSON.stringify(event, null, 2).replaceAll("\n", "\rdata: ")}\r\r`
-  ).join("").trimEnd();
+  const wire = events
+    .map(
+      (event) =>
+        `data: ${JSON.stringify(event, null, 2).replaceAll("\n", "\rdata: ")}\r\r`,
+    )
+    .join("")
+    .trimEnd();
   await withUpstream(
     new Response(wire, { headers: { "Content-Type": "text/event-stream" } }),
     async (response) => {
       const actual = (await response.text()).split("\r\r").map((frame) =>
-        JSON.parse(frame.split("\r").map((line) => line.slice(6)).join("\n"))
+        JSON.parse(
+          frame
+            .split("\r")
+            .map((line) => line.slice(6))
+            .join("\n"),
+        ),
       );
       assertEquals(actual, [
         events[0],
@@ -282,61 +302,58 @@ Deno.test("Responses preserves separate messages with identical text and repairs
 });
 
 for (const newline of ["\n", "\r"]) {
-  Deno.test(
-    `Responses streams ${
-      JSON.stringify(newline)
-    } frames before EOF and propagates cancellation upstream`,
-    async () => {
-      const wire = sse({
-        type: "response.output_item.added",
-        output_index: 0,
-        item: { id: "live", type: "message" },
-      }).replaceAll("\n", newline);
-      const cancelled = Promise.withResolvers<unknown>();
-      const upstream = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new TextEncoder().encode(wire));
+  Deno.test(`Responses streams ${JSON.stringify(
+    newline,
+  )} frames before EOF and propagates cancellation upstream`, async () => {
+    const wire = sse({
+      type: "response.output_item.added",
+      output_index: 0,
+      item: { id: "live", type: "message" },
+    }).replaceAll("\n", newline);
+    const cancelled = Promise.withResolvers<unknown>();
+    const upstream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(wire));
+      },
+      cancel(reason) {
+        cancelled.resolve(reason);
+      },
+    });
+    await withUpstream(
+      new Response(upstream, {
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Content-Length": "999",
+          "Content-Encoding": "gzip",
+          "X-Request-Id": "keep-me",
         },
-        cancel(reason) {
-          cancelled.resolve(reason);
-        },
-      });
-      await withUpstream(
-        new Response(upstream, {
-          headers: {
-            "Content-Type": "text/event-stream; charset=utf-8",
-            "Content-Length": "999",
-            "Content-Encoding": "gzip",
-            "X-Request-Id": "keep-me",
-          },
-        }),
-        async (response) => {
-          assertEquals(response.headers.get("Content-Length"), null);
-          assertEquals(response.headers.get("Content-Encoding"), null);
-          assertEquals(response.headers.get("X-Request-Id"), "keep-me");
-          const reader = response.body!.getReader();
-          let timeoutId: ReturnType<typeof setTimeout> | undefined;
-          try {
-            const first = await Promise.race([
-              reader.read(),
-              new Promise<never>((_, reject) => {
-                timeoutId = setTimeout(
-                  () => reject(new Error("Frame was not streamed before EOF")),
-                  1000,
-                );
-              }),
-            ]);
-            assertEquals(new TextDecoder().decode(first.value), wire);
-            await reader.cancel("client disconnected");
-            assertEquals(await cancelled.promise, "client disconnected");
-          } finally {
-            if (timeoutId !== undefined) clearTimeout(timeoutId);
-            await reader.cancel();
-          }
-        },
-      );
-    },
-  );
+      }),
+      async (response) => {
+        assertEquals(response.headers.get("Content-Length"), null);
+        assertEquals(response.headers.get("Content-Encoding"), null);
+        assertEquals(response.headers.get("X-Request-Id"), "keep-me");
+        const reader = response.body!.getReader();
+        let timeoutId: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const first = await Promise.race([
+            reader.read(),
+            new Promise<never>((_, reject) => {
+              timeoutId = setTimeout(
+                () => reject(new Error("Frame was not streamed before EOF")),
+                1000,
+              );
+            }),
+          ]);
+          assertEquals(new TextDecoder().decode(first.value), wire);
+          await reader.cancel("client disconnected");
+          assertEquals(await cancelled.promise, "client disconnected");
+        } finally {
+          if (timeoutId !== undefined) clearTimeout(timeoutId);
+          await reader.cancel();
+        }
+      },
+    );
+  });
 }
 
 Deno.test("Responses preserves malformed data and error events", async () => {

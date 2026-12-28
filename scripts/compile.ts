@@ -20,9 +20,11 @@ function repoRoot(): string {
   return resolve(fromFileUrl(new URL("..", import.meta.url)));
 }
 
-export function buildCompileArgs(
-  { output, source = "cli/src/main.ts", target }: CompileOptions,
-): string[] {
+export function buildCompileArgs({
+  output,
+  source = "cli/src/main.ts",
+  target,
+}: CompileOptions): string[] {
   const args = [
     "compile",
     ...COMPILE_PERMISSIONS,

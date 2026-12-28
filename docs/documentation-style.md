@@ -9,7 +9,7 @@ Use this file to keep Modmux docs short, direct, and consistent.
 - **docs/getting-started.md** — shortest path from install to first working
   request
 - **docs/troubleshooting.md** — fix-oriented commands and common recovery steps
-- **docs/api/*.md** — endpoint reference, request and response details,
+- **docs/api/\*.md** — endpoint reference, request and response details,
   practical examples
 - **CONTRIBUTING.md** — contributor workflow, project structure, and code style
 

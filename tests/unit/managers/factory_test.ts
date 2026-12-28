@@ -18,13 +18,10 @@ Deno.test("getServiceManager — returns an object with required methods", () =>
   assertEquals(typeof svc.stop, "function");
 });
 
-Deno.test(
-  "getServiceManager — accepts home override without throwing",
-  () => {
-    const svc = getServiceManager({ home: "/tmp/test-home" });
-    assertEquals(typeof svc.isInstalled, "function");
-  },
-);
+Deno.test("getServiceManager — accepts home override without throwing", () => {
+  const svc = getServiceManager({ home: "/tmp/test-home" });
+  assertEquals(typeof svc.isInstalled, "function");
+});
 
 Deno.test(
   "getServiceManager — isInstalled returns false for a fresh temp home",

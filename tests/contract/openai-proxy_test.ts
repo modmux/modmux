@@ -57,18 +57,17 @@ function stubFetch(chatResponse: Response): () => void {
   clearModelResolverCache();
   clearModelCatalogCache();
   Deno.env.set("MODMUX_GITHUB_TOKEN", TEST_GITHUB_TOKEN);
-  globalThis.fetch = ((
-    input: string | URL | Request,
-    init?: RequestInit,
-  ) => {
-    const url = typeof input === "string"
-      ? input
-      : input instanceof URL
-      ? input.href
-      : input.url;
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
 
     if (
-      url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:")
+      url.startsWith("http://127.0.0.1:") ||
+      url.startsWith("http://localhost:")
     ) {
       return original(input, init);
     }
@@ -102,11 +101,13 @@ function makeSSEChatChunk(
   const chunk = {
     id: "chatcmpl-test",
     object: "chat.completion.chunk",
-    choices: [{
-      index: 0,
-      delta: { content },
-      finish_reason: finishReason,
-    }],
+    choices: [
+      {
+        index: 0,
+        delta: { content },
+        finish_reason: finishReason,
+      },
+    ],
     created: Date.now(),
   };
   return `data: ${JSON.stringify(chunk)}\n\n`;
@@ -163,7 +164,7 @@ function makeResponsesTextSSE(
         item_id: itemId,
         content_index: 0,
         delta,
-      })
+      }),
     ),
     sse("response.output_text.done", {
       type: "response.output_text.done",
@@ -201,11 +202,13 @@ function makeResponsesTextSSE(
         created_at: Math.floor(Date.now() / 1000),
         status: "completed",
         model: "gpt-4o",
-        output: [{
-          type: "message",
-          role: "assistant",
-          content: [{ type: "output_text", text: fullText }],
-        }],
+        output: [
+          {
+            type: "message",
+            role: "assistant",
+            content: [{ type: "output_text", text: fullText }],
+          },
+        ],
         output_text: fullText,
         usage: {
           input_tokens: inputTokens,
@@ -293,14 +296,16 @@ function makeResponsesFunctionCallSSE(
         created_at: Math.floor(Date.now() / 1000),
         status: "completed",
         model: "gpt-4o",
-        output: [{
-          type: "function_call",
-          id: itemId,
-          call_id: callId,
-          name,
-          arguments: args,
-          status: "completed",
-        }],
+        output: [
+          {
+            type: "function_call",
+            id: itemId,
+            call_id: callId,
+            name,
+            arguments: args,
+            status: "completed",
+          },
+        ],
         output_text: "",
         usage: {
           input_tokens: inputTokens,
@@ -315,11 +320,7 @@ function makeResponsesFunctionCallSSE(
   ].join("");
 }
 
-function post(
-  port: number,
-  path: string,
-  body: unknown,
-): Promise<Response> {
+function post(port: number, path: string, body: unknown): Promise<Response> {
   return fetch(`http://127.0.0.1:${port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -356,7 +357,7 @@ Deno.test("OpenAI /v1/chat/completions — missing model returns 400", async () 
       messages: [{ role: "user", content: "hi" }],
     });
     assertEquals(res.status, 400);
-    const body = await res.json() as Record<string, unknown>;
+    const body = (await res.json()) as Record<string, unknown>;
     assertEquals(
       (body.error as Record<string, unknown>).type,
       "invalid_request_error",
@@ -372,7 +373,7 @@ Deno.test("OpenAI /v1/chat/completions — missing messages returns 400", async 
   try {
     const res = await post(port, "/v1/chat/completions", { model: "gpt-4o" });
     assertEquals(res.status, 400);
-    const body = await res.json() as Record<string, unknown>;
+    const body = (await res.json()) as Record<string, unknown>;
     assertEquals(
       (body.error as Record<string, unknown>).type,
       "invalid_request_error",
@@ -408,7 +409,7 @@ Deno.test("OpenAI /v1/chat/completions — model:auto disabled returns 400", asy
       max_tokens: 8,
     });
     assertEquals(res.status, 400);
-    const body = await res.json() as { error?: { message?: string } };
+    const body = (await res.json()) as { error?: { message?: string } };
     assertStringIncludes(body.error?.message ?? "", "not enabled");
   } finally {
     await s.shutdown();
@@ -430,7 +431,7 @@ Deno.test("OpenAI /v1/chat/completions — non-streaming returns object:chat.com
     });
     // May be 200 (Copilot available) or 503 (no Copilot token in test env)
     if (res.status === 200) {
-      const body = await res.json() as Record<string, unknown>;
+      const body = (await res.json()) as Record<string, unknown>;
       assertEquals(body.object, "chat.completion");
       assertEquals(typeof body.id, "string");
       assertEquals(typeof body.created, "number");
@@ -505,7 +506,7 @@ Deno.test("OpenAI /v1/responses — missing model returns 400", async () => {
     });
 
     assertEquals(res.status, 400);
-    const body = await res.json() as Record<string, unknown>;
+    const body = (await res.json()) as Record<string, unknown>;
     assertEquals(
       (body.error as Record<string, unknown>).type,
       "invalid_request_error",
@@ -524,7 +525,7 @@ Deno.test("OpenAI /v1/responses — model:auto disabled returns 400", async () =
       input: "hello",
     });
     assertEquals(res.status, 400);
-    const body = await res.json() as { error?: { message?: string } };
+    const body = (await res.json()) as { error?: { message?: string } };
     assertStringIncludes(body.error?.message ?? "", "not enabled");
   } finally {
     await s.shutdown();
@@ -537,16 +538,15 @@ Deno.test("OpenAI /v1/responses — malformed text parts only returns 400", asyn
   try {
     const res = await post(port, "/v1/responses", {
       model: "gpt-4o",
-      input: [{
-        role: "user",
-        content: [
-          { type: "text" },
-          { type: "input_text", text: null },
-        ],
-      }],
+      input: [
+        {
+          role: "user",
+          content: [{ type: "text" }, { type: "input_text", text: null }],
+        },
+      ],
     });
     assertEquals(res.status, 400);
-    const body = await res.json() as Record<string, unknown>;
+    const body = (await res.json()) as Record<string, unknown>;
     assertEquals(
       (body.error as Record<string, unknown>).type,
       "invalid_request_error",
@@ -562,14 +562,16 @@ Deno.test("OpenAI /v1/responses — mixed valid and malformed text parts does no
   try {
     const res = await post(port, "/v1/responses", {
       model: "gpt-4o",
-      input: [{
-        role: "user",
-        content: [
-          { type: "text", text: "ping" },
-          { type: "text" },
-          { type: "input_text", text: null },
-        ],
-      }],
+      input: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "ping" },
+            { type: "text" },
+            { type: "input_text", text: null },
+          ],
+        },
+      ],
       stream: false,
     });
 
@@ -577,7 +579,7 @@ Deno.test("OpenAI /v1/responses — mixed valid and malformed text parts does no
     // endpoint), or 503 (no Copilot token in test env). Any non-500 is ok —
     // the key invariant is that malformed parts don't crash the handler.
     if (res.status === 200) {
-      const body = await res.json() as Record<string, unknown>;
+      const body = (await res.json()) as Record<string, unknown>;
       assertEquals(body.object, "response");
       assertEquals(typeof body.output_text, "string");
     } else {
@@ -598,19 +600,18 @@ Deno.test("Claude Code /v1/responses — malformed text parts return 400 not 500
       "/v1/responses",
       {
         model: "gpt-4o",
-        input: [{
-          role: "user",
-          content: [
-            { type: "text" },
-            { type: "input_text", text: null },
-          ],
-        }],
+        input: [
+          {
+            role: "user",
+            content: [{ type: "text" }, { type: "input_text", text: null }],
+          },
+        ],
       },
       { "User-Agent": "claude-code/1.0" },
     );
 
     assertEquals(res.status, 400);
-    const body = await res.json() as Record<string, unknown>;
+    const body = (await res.json()) as Record<string, unknown>;
     assertEquals(
       (body.error as Record<string, unknown>).type,
       "invalid_request_error",
@@ -632,7 +633,7 @@ Deno.test("OpenAI /v1/responses — non-streaming returns object:response", asyn
 
     // May be 200 (Copilot available) or 503 (no Copilot token in test env)
     if (res.status === 200) {
-      const body = await res.json() as Record<string, unknown>;
+      const body = (await res.json()) as Record<string, unknown>;
       assertEquals(body.object, "response");
       assertEquals(typeof body.id, "string");
       assertEquals(body.status, "completed");
@@ -699,8 +700,7 @@ Deno.test({
 });
 
 Deno.test({
-  name:
-    "OpenAI /v1/responses — streaming includes function call argument events",
+  name: "OpenAI /v1/responses — streaming includes function call argument events",
   async fn() {
     const s = server();
     const { port } = s.addr as Deno.NetAddr;
@@ -755,37 +755,34 @@ Deno.test({
   },
 });
 
-Deno.test(
-  "OpenAI /v1/responses — retries same-family fallback model on 503",
-  async () => {
-    clearModelResolverCache();
-    const s = server();
-    const { port } = s.addr as Deno.NetAddr;
-    const attemptedModels: string[] = [];
-    const original = globalThis.fetch;
-    globalThis.fetch = ((
-      input: string | URL | Request,
-      init?: RequestInit,
-    ) => {
-      const url = typeof input === "string"
+Deno.test("OpenAI /v1/responses — retries same-family fallback model on 503", async () => {
+  clearModelResolverCache();
+  const s = server();
+  const { port } = s.addr as Deno.NetAddr;
+  const attemptedModels: string[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    const url =
+      typeof input === "string"
         ? input
         : input instanceof URL
-        ? input.href
-        : input.url;
+          ? input.href
+          : input.url;
 
-      if (
-        url.startsWith("http://127.0.0.1:") ||
-        url.startsWith("http://localhost:")
-      ) {
-        return original(input, init);
-      }
+    if (
+      url.startsWith("http://127.0.0.1:") ||
+      url.startsWith("http://localhost:")
+    ) {
+      return original(input, init);
+    }
 
-      if (url.includes("copilot_internal")) {
-        return Promise.resolve(makeTokenResponse());
-      }
+    if (url.includes("copilot_internal")) {
+      return Promise.resolve(makeTokenResponse());
+    }
 
-      if (url.includes("/models")) {
-        return Promise.resolve(makeModelsResponse([
+    if (url.includes("/models")) {
+      return Promise.resolve(
+        makeModelsResponse([
           {
             id: "gpt-4o",
             name: "gpt-4o",
@@ -807,237 +804,234 @@ Deno.test(
             supported_endpoints: ["/responses"],
             model_picker_category: "powerful",
           },
-        ]));
-      }
-
-      const body = JSON.parse(init?.body as string ?? "{}");
-      attemptedModels.push(body.model);
-
-      if (attemptedModels.length === 1) {
-        return Promise.resolve(
-          new Response("We're currently experiencing high demand", {
-            status: 503,
-            headers: { "Content-Type": "text/plain" },
-          }),
-        );
-      }
-
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({
-            id: "resp_fallback",
-            object: "response",
-            created_at: Math.floor(Date.now() / 1000),
-            status: "completed",
-            model: body.model,
-            output: [],
-            output_text: "fallback worked",
-            usage: {
-              input_tokens: 5,
-              output_tokens: 2,
-              total_tokens: 7,
-              input_tokens_details: { cached_tokens: 0 },
-              output_tokens_details: { reasoning_tokens: 0 },
-            },
-          }),
-          {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          },
-        ),
+        ]),
       );
-    }) as typeof globalThis.fetch;
-
-    try {
-      const res = await post(port, "/v1/responses", {
-        model: "gpt-5.1",
-        input: "ping",
-        stream: false,
-      });
-
-      assertEquals(res.status, 200);
-      const body = await res.json() as Record<string, unknown>;
-      assertEquals(body.output_text, "fallback worked");
-      assertEquals(attemptedModels, ["gpt-4o", "gpt-4o-mini"]);
-    } finally {
-      globalThis.fetch = original;
-      clearModelResolverCache();
-      await s.shutdown();
     }
-  },
-);
 
-Deno.test(
-  "OpenAI /v1/responses — plain-text upstream error becomes OpenAI JSON",
-  async () => {
-    clearModelResolverCache();
-    const s = server();
-    const { port } = s.addr as Deno.NetAddr;
-    const original = globalThis.fetch;
-    globalThis.fetch = ((
-      input: string | URL | Request,
-      init?: RequestInit,
-    ) => {
-      const url = typeof input === "string"
-        ? input
-        : input instanceof URL
-        ? input.href
-        : input.url;
+    const body = JSON.parse((init?.body as string) ?? "{}");
+    attemptedModels.push(body.model);
 
-      if (
-        url.startsWith("http://127.0.0.1:") ||
-        url.startsWith("http://localhost:")
-      ) {
-        return original(input, init);
-      }
-
-      if (url.includes("copilot_internal")) {
-        return Promise.resolve(makeTokenResponse());
-      }
-
-      if (url.includes("/models")) {
-        return Promise.resolve(makeModelsResponse([{
-          id: "gpt-4o",
-          name: "gpt-4o",
-          vendor: "GitHub",
-          supported_endpoints: ["/responses"],
-          model_picker_category: "versatile",
-        }]));
-      }
-
+    if (attemptedModels.length === 1) {
       return Promise.resolve(
         new Response("We're currently experiencing high demand", {
           status: 503,
           headers: { "Content-Type": "text/plain" },
         }),
       );
-    }) as typeof globalThis.fetch;
-
-    try {
-      const res = await post(port, "/v1/responses", {
-        model: "gpt-4o",
-        input: "ping",
-        stream: false,
-      });
-
-      assertEquals(res.status, 503);
-      assertEquals(res.headers.get("content-type"), "application/json");
-      const body = await res.json() as Record<string, unknown>;
-      const error = body.error as Record<string, unknown>;
-      assertEquals(error.type, "api_error");
-      assertEquals(error.code, "service_unavailable");
-      assertStringIncludes(String(error.message), "high demand");
-    } finally {
-      globalThis.fetch = original;
-      clearModelResolverCache();
-      await s.shutdown();
     }
-  },
-);
 
-Deno.test(
-  "OpenAI /v1/responses — upstream JSON error is passed through",
-  async () => {
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          id: "resp_fallback",
+          object: "response",
+          created_at: Math.floor(Date.now() / 1000),
+          status: "completed",
+          model: body.model,
+          output: [],
+          output_text: "fallback worked",
+          usage: {
+            input_tokens: 5,
+            output_tokens: 2,
+            total_tokens: 7,
+            input_tokens_details: { cached_tokens: 0 },
+            output_tokens_details: { reasoning_tokens: 0 },
+          },
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      ),
+    );
+  }) as typeof globalThis.fetch;
+
+  try {
+    const res = await post(port, "/v1/responses", {
+      model: "gpt-5.1",
+      input: "ping",
+      stream: false,
+    });
+
+    assertEquals(res.status, 200);
+    const body = (await res.json()) as Record<string, unknown>;
+    assertEquals(body.output_text, "fallback worked");
+    assertEquals(attemptedModels, ["gpt-4o", "gpt-4o-mini"]);
+  } finally {
+    globalThis.fetch = original;
     clearModelResolverCache();
-    const s = server();
-    const { port } = s.addr as Deno.NetAddr;
-    const original = globalThis.fetch;
-    globalThis.fetch = ((
-      input: string | URL | Request,
-      init?: RequestInit,
-    ) => {
-      const url = typeof input === "string"
+    await s.shutdown();
+  }
+});
+
+Deno.test("OpenAI /v1/responses — plain-text upstream error becomes OpenAI JSON", async () => {
+  clearModelResolverCache();
+  const s = server();
+  const { port } = s.addr as Deno.NetAddr;
+  const original = globalThis.fetch;
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    const url =
+      typeof input === "string"
         ? input
         : input instanceof URL
-        ? input.href
-        : input.url;
+          ? input.href
+          : input.url;
 
-      if (
-        url.startsWith("http://127.0.0.1:") ||
-        url.startsWith("http://localhost:")
-      ) {
-        return original(input, init);
-      }
-
-      if (url.includes("copilot_internal")) {
-        return Promise.resolve(makeTokenResponse());
-      }
-
-      if (url.includes("/models")) {
-        return Promise.resolve(makeModelsResponse([{
-          id: "gpt-4o",
-          name: "gpt-4o",
-          vendor: "GitHub",
-          supported_endpoints: ["/responses"],
-          model_picker_category: "versatile",
-        }]));
-      }
-
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({
-            error: {
-              message: "copilot said no",
-              type: "invalid_request_error",
-              code: "invalid_value",
-            },
-          }),
-          {
-            status: 400,
-            headers: { "Content-Type": "application/json" },
-          },
-        ),
-      );
-    }) as typeof globalThis.fetch;
-
-    try {
-      const res = await post(port, "/v1/responses", {
-        model: "gpt-4o",
-        input: "ping",
-        stream: false,
-      });
-
-      assertEquals(res.status, 400);
-      assertEquals(res.headers.get("content-type"), "application/json");
-      const body = await res.json() as Record<string, unknown>;
-      const error = body.error as Record<string, unknown>;
-      assertEquals(error.message, "copilot said no");
-      assertEquals(error.type, "invalid_request_error");
-      assertEquals(error.code, "invalid_value");
-    } finally {
-      globalThis.fetch = original;
-      clearModelResolverCache();
-      await s.shutdown();
+    if (
+      url.startsWith("http://127.0.0.1:") ||
+      url.startsWith("http://localhost:")
+    ) {
+      return original(input, init);
     }
-  },
-);
+
+    if (url.includes("copilot_internal")) {
+      return Promise.resolve(makeTokenResponse());
+    }
+
+    if (url.includes("/models")) {
+      return Promise.resolve(
+        makeModelsResponse([
+          {
+            id: "gpt-4o",
+            name: "gpt-4o",
+            vendor: "GitHub",
+            supported_endpoints: ["/responses"],
+            model_picker_category: "versatile",
+          },
+        ]),
+      );
+    }
+
+    return Promise.resolve(
+      new Response("We're currently experiencing high demand", {
+        status: 503,
+        headers: { "Content-Type": "text/plain" },
+      }),
+    );
+  }) as typeof globalThis.fetch;
+
+  try {
+    const res = await post(port, "/v1/responses", {
+      model: "gpt-4o",
+      input: "ping",
+      stream: false,
+    });
+
+    assertEquals(res.status, 503);
+    assertEquals(res.headers.get("content-type"), "application/json");
+    const body = (await res.json()) as Record<string, unknown>;
+    const error = body.error as Record<string, unknown>;
+    assertEquals(error.type, "api_error");
+    assertEquals(error.code, "service_unavailable");
+    assertStringIncludes(String(error.message), "high demand");
+  } finally {
+    globalThis.fetch = original;
+    clearModelResolverCache();
+    await s.shutdown();
+  }
+});
+
+Deno.test("OpenAI /v1/responses — upstream JSON error is passed through", async () => {
+  clearModelResolverCache();
+  const s = server();
+  const { port } = s.addr as Deno.NetAddr;
+  const original = globalThis.fetch;
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
+
+    if (
+      url.startsWith("http://127.0.0.1:") ||
+      url.startsWith("http://localhost:")
+    ) {
+      return original(input, init);
+    }
+
+    if (url.includes("copilot_internal")) {
+      return Promise.resolve(makeTokenResponse());
+    }
+
+    if (url.includes("/models")) {
+      return Promise.resolve(
+        makeModelsResponse([
+          {
+            id: "gpt-4o",
+            name: "gpt-4o",
+            vendor: "GitHub",
+            supported_endpoints: ["/responses"],
+            model_picker_category: "versatile",
+          },
+        ]),
+      );
+    }
+
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          error: {
+            message: "copilot said no",
+            type: "invalid_request_error",
+            code: "invalid_value",
+          },
+        }),
+        {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        },
+      ),
+    );
+  }) as typeof globalThis.fetch;
+
+  try {
+    const res = await post(port, "/v1/responses", {
+      model: "gpt-4o",
+      input: "ping",
+      stream: false,
+    });
+
+    assertEquals(res.status, 400);
+    assertEquals(res.headers.get("content-type"), "application/json");
+    const body = (await res.json()) as Record<string, unknown>;
+    const error = body.error as Record<string, unknown>;
+    assertEquals(error.message, "copilot said no");
+    assertEquals(error.type, "invalid_request_error");
+    assertEquals(error.code, "invalid_value");
+  } finally {
+    globalThis.fetch = original;
+    clearModelResolverCache();
+    await s.shutdown();
+  }
+});
 
 // ---------------------------------------------------------------------------
 // /v1/responses — Responses API flat tool format
 // ---------------------------------------------------------------------------
 
-Deno.test(
-  "OpenAI /v1/responses — flat tool format does not crash (no 'Cannot read .name')",
-  async () => {
-    const s = server();
-    const { port } = s.addr as Deno.NetAddr;
-    const restore = stubFetch(
-      new Response(makeResponsesTextSSE(["hello"], 5, 2), {
-        status: 200,
-        headers: { "Content-Type": "text/event-stream" },
-      }),
-    );
-    try {
-      // Responses API sends tools flat: { type, name, description, parameters }
-      // NOT nested under .function like Chat Completions API does.
-      const res = await fetch(`http://127.0.0.1:${port}/v1/responses`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "gpt-4o",
-          input: "ping",
-          stream: true,
-          tools: [{
+Deno.test("OpenAI /v1/responses — flat tool format does not crash (no 'Cannot read .name')", async () => {
+  const s = server();
+  const { port } = s.addr as Deno.NetAddr;
+  const restore = stubFetch(
+    new Response(makeResponsesTextSSE(["hello"], 5, 2), {
+      status: 200,
+      headers: { "Content-Type": "text/event-stream" },
+    }),
+  );
+  try {
+    // Responses API sends tools flat: { type, name, description, parameters }
+    // NOT nested under .function like Chat Completions API does.
+    const res = await fetch(`http://127.0.0.1:${port}/v1/responses`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "gpt-4o",
+        input: "ping",
+        stream: true,
+        tools: [
+          {
             type: "function",
             name: "get_weather",
             description: "Get current weather",
@@ -1046,20 +1040,20 @@ Deno.test(
               properties: { location: { type: "string" } },
               required: ["location"],
             },
-          }],
-          tool_choice: "auto",
-        }),
-      });
+          },
+        ],
+        tool_choice: "auto",
+      }),
+    });
 
-      // Must not be 500 — handler must survive the flat-tool format
-      assert(res.status !== 500, `Expected non-500, got ${res.status}`);
-      await res.body?.cancel();
-    } finally {
-      restore();
-      await s.shutdown();
-    }
-  },
-);
+    // Must not be 500 — handler must survive the flat-tool format
+    assert(res.status !== 500, `Expected non-500, got ${res.status}`);
+    await res.body?.cancel();
+  } finally {
+    restore();
+    await s.shutdown();
+  }
+});
 
 // ---------------------------------------------------------------------------
 // GET /v1/models
@@ -1078,7 +1072,7 @@ Deno.test("GET /v1/models — returns 200 with object:list", async () => {
   try {
     const res = await get(port, "/v1/models");
     assertEquals(res.status, 200);
-    body = await res.json() as Record<string, unknown>;
+    body = (await res.json()) as Record<string, unknown>;
   } finally {
     restore();
     await s.shutdown();
@@ -1103,7 +1097,7 @@ Deno.test("GET /v1/models — each model has owned_by: github-copilot", async ()
   let models: Record<string, unknown>[];
   try {
     const res = await get(port, "/v1/models");
-    const body = await res.json() as Record<string, unknown>;
+    const body = (await res.json()) as Record<string, unknown>;
     models = body.data as Record<string, unknown>[];
   } finally {
     restore();
@@ -1121,18 +1115,17 @@ Deno.test("GET /v1/models — returns only live Copilot ids", async () => {
   clearModelCatalogCache();
   Deno.env.set("MODMUX_GITHUB_TOKEN", TEST_GITHUB_TOKEN);
 
-  globalThis.fetch = ((
-    input: string | URL | Request,
-    init?: RequestInit,
-  ) => {
-    const url = typeof input === "string"
-      ? input
-      : input instanceof URL
-      ? input.href
-      : input.url;
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
 
     if (
-      url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:")
+      url.startsWith("http://127.0.0.1:") ||
+      url.startsWith("http://localhost:")
     ) {
       return original(input, init);
     }
@@ -1168,7 +1161,7 @@ Deno.test("GET /v1/models — returns only live Copilot ids", async () => {
   try {
     const res = await get(port, "/v1/models");
     assertEquals(res.status, 200);
-    const body = await res.json() as Record<string, unknown>;
+    const body = (await res.json()) as Record<string, unknown>;
     const ids = (body.data as Array<{ id: string }>).map((model) => model.id);
 
     assertEquals(ids, ["claude-sonnet-4.6", "gpt-5.4", "auto"]);

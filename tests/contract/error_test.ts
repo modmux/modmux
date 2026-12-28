@@ -168,9 +168,7 @@ Deno.test("POST /v1/messages/count_tokens - empty messages returns 400 with para
 // 404 error format
 
 Deno.test("404 response has Anthropic error format", async () => {
-  const res = await handleRequest(
-    postJSON("/not/a/real/path", {}),
-  );
+  const res = await handleRequest(postJSON("/not/a/real/path", {}));
   assertEquals(res.status, 404);
   assertEquals(res.headers.get("Content-Type"), "application/json");
   const body = await res.json();

@@ -89,7 +89,7 @@ export interface StartResult {
 export async function startDaemon(): Promise<StartResult> {
   // Check if already running
   const existingPid = await readPid();
-  if (existingPid !== null && await isProcessAlive(existingPid)) {
+  if (existingPid !== null && (await isProcessAlive(existingPid))) {
     const config = await loadConfig();
     return { already: true, port: config.port };
   }
@@ -161,7 +161,7 @@ export async function stopDaemon(): Promise<boolean> {
   // Wait up to 3s for process to exit
   for (let i = 0; i < 30; i++) {
     await new Promise((r) => setTimeout(r, 100));
-    if (!await isProcessAlive(pid)) break;
+    if (!(await isProcessAlive(pid))) break;
   }
 
   await removePid();
@@ -173,7 +173,7 @@ export async function stopDaemon(): Promise<boolean> {
  */
 export async function getDaemonPid(): Promise<number | null> {
   const pid = await readPid();
-  if (pid !== null && await isProcessAlive(pid)) return pid;
+  if (pid !== null && (await isProcessAlive(pid))) return pid;
   if (pid !== null) await removePid();
   return null;
 }

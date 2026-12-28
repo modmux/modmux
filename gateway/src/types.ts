@@ -97,24 +97,29 @@ export type StreamEventType =
 export interface StreamEvent {
   type: StreamEventType;
   index?: number;
-  content_block?: {
-    type: "text";
-  } | {
-    type: "tool_use";
-    id: string;
-    name: string;
-    input: Record<string, unknown>;
-  };
-  delta?: {
-    type: "text_delta";
-    text: string;
-  } | {
-    type: "input_json_delta";
-    partial_json: string;
-  } | {
-    type: "stop_reason";
-    stop_reason: string;
-  };
+  content_block?:
+    | {
+        type: "text";
+      }
+    | {
+        type: "tool_use";
+        id: string;
+        name: string;
+        input: Record<string, unknown>;
+      };
+  delta?:
+    | {
+        type: "text_delta";
+        text: string;
+      }
+    | {
+        type: "input_json_delta";
+        partial_json: string;
+      }
+    | {
+        type: "stop_reason";
+        stop_reason: string;
+      };
   usage?: Usage;
   message?: {
     id: string;
@@ -250,10 +255,14 @@ export interface OpenAIChatRequest {
   top_p?: number;
   stream?: boolean;
   tools?: OpenAITool[];
-  tool_choice?: "auto" | "none" | "required" | {
-    type: "function";
-    function: { name: string };
-  };
+  tool_choice?:
+    | "auto"
+    | "none"
+    | "required"
+    | {
+        type: "function";
+        function: { name: string };
+      };
   stream_options?: { include_usage?: boolean };
 }
 

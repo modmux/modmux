@@ -72,9 +72,7 @@ let state: InternalState = createInitialState();
 let options: UsageMetricsRuntimeOptions = defaultOptions();
 let snapshotIntervalId: ReturnType<typeof setInterval> | null = null;
 
-async function fetchGitHubCopilotQuota(): Promise<
-  GitHubCopilotUsageData | null
-> {
+async function fetchGitHubCopilotQuota(): Promise<GitHubCopilotUsageData | null> {
   const { fetchGitHubCopilotQuota } = await import("./copilot-sdk.ts");
   return await fetchGitHubCopilotQuota();
 }
@@ -115,15 +113,16 @@ function resolveOptions(
 
   let filePath = defaults.filePath;
   if (
-    typeof initOptions?.filePath === "string" && initOptions.filePath.trim()
+    typeof initOptions?.filePath === "string" &&
+    initOptions.filePath.trim()
   ) {
     filePath = initOptions.filePath;
   }
 
   return {
     persist: initOptions?.persist ?? defaults.persist,
-    snapshotIntervalMs: initOptions?.snapshotIntervalMs ??
-      defaults.snapshotIntervalMs,
+    snapshotIntervalMs:
+      initOptions?.snapshotIntervalMs ?? defaults.snapshotIntervalMs,
     filePath,
   };
 }
@@ -156,7 +155,7 @@ function updateLatency(metrics: LatencyMetrics, elapsedMs: number): void {
 
   metrics.min = Math.min(metrics.min, latency);
   metrics.max = Math.max(metrics.max, latency);
-  metrics.avg = ((metrics.avg * (metrics.count - 1)) + latency) / metrics.count;
+  metrics.avg = (metrics.avg * (metrics.count - 1) + latency) / metrics.count;
 }
 
 function incrementDimension(
@@ -300,9 +299,7 @@ export function getUsageMetricsSnapshot(): UsageMetricsSnapshot {
   };
 }
 
-export async function getUsageMetricsSnapshotWithGitHub(): Promise<
-  UsageMetricsSnapshot
-> {
+export async function getUsageMetricsSnapshotWithGitHub(): Promise<UsageMetricsSnapshot> {
   const snapshot = getUsageMetricsSnapshot();
 
   try {

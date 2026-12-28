@@ -55,7 +55,7 @@ function buildHeaders(
   isAgentCall: boolean,
 ): Record<string, string> {
   return {
-    "Authorization": `Bearer ${copilotToken}`,
+    Authorization: `Bearer ${copilotToken}`,
     "Content-Type": "application/json",
     "editor-version": `vscode/${VSCODE_VERSION}`,
     "editor-plugin-version": `copilot-chat/${COPILOT_PLUGIN_VERSION}`,
@@ -222,8 +222,10 @@ function isModelNotSupported(status: number, errorBody: string): boolean {
   if (status !== 400) return false;
 
   const normalized = errorBody.toLowerCase();
-  return normalized.includes("model_not_supported") ||
-    normalized.includes("requested model is not supported");
+  return (
+    normalized.includes("model_not_supported") ||
+    normalized.includes("requested model is not supported")
+  );
 }
 
 interface ModelAttemptResult {
@@ -234,9 +236,11 @@ interface ModelAttemptResult {
 }
 
 function shouldRetryCandidate(status: number, errorBody: string): boolean {
-  return isModelAccessDenied(status, errorBody) ||
+  return (
+    isModelAccessDenied(status, errorBody) ||
     isModelNotSupported(status, errorBody) ||
-    status === 503;
+    status === 503
+  );
 }
 
 async function postWithModelFallback(
@@ -270,7 +274,8 @@ async function postWithModelFallback(
     }
 
     const errorBody = await response.text().catch(() => "");
-    const canRetry = index < candidates.length - 1 &&
+    const canRetry =
+      index < candidates.length - 1 &&
       shouldRetryCandidate(response.status, errorBody);
     if (canRetry) {
       continue;
@@ -298,9 +303,10 @@ export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
 
-export function messagesToText(
-  request: { system?: string; messages: { role: string; content: unknown }[] },
-): string {
+export function messagesToText(request: {
+  system?: string;
+  messages: { role: string; content: unknown }[];
+}): string {
   const parts: string[] = [];
   if (request.system) {
     parts.push(`System: ${request.system}`);
@@ -311,9 +317,12 @@ export function messagesToText(
       parts.push(`${label}: ${msg.content}`);
     } else if (Array.isArray(msg.content)) {
       const text = msg.content
-        .filter((b): b is { type: "text"; text: string } =>
-          typeof b === "object" && b !== null && "type" in b &&
-          b.type === "text"
+        .filter(
+          (b): b is { type: "text"; text: string } =>
+            typeof b === "object" &&
+            b !== null &&
+            "type" in b &&
+            b.type === "text",
         )
         .map((b) => b.text)
         .join(" ");
@@ -323,13 +332,11 @@ export function messagesToText(
   return parts.join("\n\n");
 }
 
-export function countTokens(
-  request: {
-    model: string;
-    messages: { role: string; content: unknown }[];
-    system?: string;
-  },
-): {
+export function countTokens(request: {
+  model: string;
+  messages: { role: string; content: unknown }[];
+  system?: string;
+}): {
   id: string;
   type: string;
   role: string;
@@ -376,13 +383,15 @@ export async function chat(
     messages: toOpenAIMessages(request),
     max_tokens: request.max_tokens ?? 4096,
     stream: false,
-    ...(request.temperature !== undefined &&
-      { temperature: request.temperature }),
+    ...(request.temperature !== undefined && {
+      temperature: request.temperature,
+    }),
     ...(request.top_p !== undefined && { top_p: request.top_p }),
-    ...(request.tools && request.tools.length > 0 &&
-      { tools: toOpenAITools(request.tools) }),
-    ...(request.tool_choice &&
-      { tool_choice: toOpenAIToolChoice(request.tool_choice) }),
+    ...(request.tools &&
+      request.tools.length > 0 && { tools: toOpenAITools(request.tools) }),
+    ...(request.tool_choice && {
+      tool_choice: toOpenAIToolChoice(request.tool_choice),
+    }),
   };
 
   const result = await postWithModelFallback(
@@ -398,12 +407,14 @@ export async function chat(
       id: generateMessageId(),
       type: "message",
       role: "assistant",
-      content: [{
-        type: "text",
-        text: `Error: ${errorType} (HTTP ${result.status})${
-          result.errorBody ? ` — ${result.errorBody}` : ""
-        }`,
-      }],
+      content: [
+        {
+          type: "text",
+          text: `Error: ${errorType} (HTTP ${result.status})${
+            result.errorBody ? ` — ${result.errorBody}` : ""
+          }`,
+        },
+      ],
       model: request.model,
       stop_reason: null,
       stop_sequence: null,
@@ -416,7 +427,7 @@ export async function chat(
     };
   }
 
-  const data = await result.response!.json() as OpenAIChatResponse;
+  const data = (await result.response!.json()) as OpenAIChatResponse;
   const choice = data.choices[0];
 
   const contentBlocks: ContentBlock[] = [];
@@ -637,13 +648,15 @@ export async function chatStream(
     max_tokens: request.max_tokens ?? 4096,
     stream: true,
     stream_options: { include_usage: true },
-    ...(request.temperature !== undefined &&
-      { temperature: request.temperature }),
+    ...(request.temperature !== undefined && {
+      temperature: request.temperature,
+    }),
     ...(request.top_p !== undefined && { top_p: request.top_p }),
-    ...(request.tools && request.tools.length > 0 &&
-      { tools: toOpenAITools(request.tools) }),
-    ...(request.tool_choice &&
-      { tool_choice: toOpenAIToolChoice(request.tool_choice) }),
+    ...(request.tools &&
+      request.tools.length > 0 && { tools: toOpenAITools(request.tools) }),
+    ...(request.tool_choice && {
+      tool_choice: toOpenAIToolChoice(request.tool_choice),
+    }),
   };
 
   const result = await postWithModelFallback(
@@ -860,10 +873,7 @@ export async function chatStream(
   };
 
   // Create enhanced streaming processor
-  const processor = new StreamingProcessor(
-    config,
-    processLine,
-  );
+  const processor = new StreamingProcessor(config, processLine);
 
   try {
     while (true) {
@@ -923,8 +933,12 @@ export async function proxyResponses(
       return response;
     }
 
-    const errorBody = await response.clone().text().catch(() => "");
-    const canRetry = index < candidates.length - 1 &&
+    const errorBody = await response
+      .clone()
+      .text()
+      .catch(() => "");
+    const canRetry =
+      index < candidates.length - 1 &&
       shouldRetryCandidate(response.status, errorBody);
     if (canRetry) {
       await response.body?.cancel();

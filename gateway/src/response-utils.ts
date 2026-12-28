@@ -4,7 +4,7 @@ import type { ErrorResponse } from "./types.ts";
 export const EVENT_STREAM_HEADERS: HeadersInit = {
   "Content-Type": "text/event-stream",
   "Cache-Control": "no-cache, no-store, must-revalidate",
-  "Connection": "keep-alive",
+  Connection: "keep-alive",
   "X-Accel-Buffering": "no", // Disable nginx buffering
   "X-Content-Type-Options": "nosniff",
   "Access-Control-Allow-Origin": "*",

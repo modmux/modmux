@@ -8,7 +8,7 @@ const ACCESS_TOKEN_URL = "https://github.com/login/oauth/access_token";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json",
-  "Accept": "application/json",
+  Accept: "application/json",
 };
 
 export interface DeviceFlowState {
@@ -56,7 +56,7 @@ export async function startDeviceFlow(): Promise<DeviceFlowState> {
     );
   }
 
-  const data = await response.json() as {
+  const data = (await response.json()) as {
     device_code: string;
     user_code: string;
     verification_uri: string;
@@ -115,7 +115,7 @@ export async function pollForToken(
       continue;
     }
 
-    const data = await response.json() as {
+    const data = (await response.json()) as {
       access_token?: string;
       error?: string;
     };

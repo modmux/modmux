@@ -32,11 +32,12 @@ Deno.test("handleModels returns only live Copilot model ids", async () => {
   Deno.env.set("MODMUX_GITHUB_TOKEN", TEST_GITHUB_TOKEN);
 
   globalThis.fetch = ((input: string | URL | Request) => {
-    const url = typeof input === "string"
-      ? input
-      : input instanceof URL
-      ? input.href
-      : input.url;
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
 
     if (url.includes("copilot_internal")) {
       return Promise.resolve(makeTokenResponse());
@@ -44,11 +45,7 @@ Deno.test("handleModels returns only live Copilot model ids", async () => {
 
     if (url.includes("/models")) {
       return Promise.resolve(
-        makeModelsResponse([
-          "claude-sonnet-4.6",
-          "claude-opus-4.8",
-          "gpt-5.4",
-        ]),
+        makeModelsResponse(["claude-sonnet-4.6", "claude-opus-4.8", "gpt-5.4"]),
       );
     }
 
@@ -57,7 +54,7 @@ Deno.test("handleModels returns only live Copilot model ids", async () => {
 
   try {
     const response = await handleModels();
-    const body = await response.json() as { data: Array<{ id: string }> };
+    const body = (await response.json()) as { data: Array<{ id: string }> };
     const ids = body.data.map((model) => model.id);
 
     assertEquals(ids, [
@@ -86,11 +83,12 @@ Deno.test("handleModels appends synthetic auto to refreshed live model list", as
   let modelFetchCount = 0;
 
   globalThis.fetch = ((input: string | URL | Request) => {
-    const url = typeof input === "string"
-      ? input
-      : input instanceof URL
-      ? input.href
-      : input.url;
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
 
     if (url.includes("copilot_internal")) {
       return Promise.resolve(makeTokenResponse());
@@ -112,24 +110,23 @@ Deno.test("handleModels appends synthetic auto to refreshed live model list", as
 
   try {
     const firstResponse = await handleModels();
-    const firstBody = await firstResponse.json() as {
+    const firstBody = (await firstResponse.json()) as {
       data: Array<{ id: string }>;
     };
-    assertEquals(firstBody.data.map((m) => m.id), [
-      "claude-sonnet-4.6",
-      "auto",
-    ]);
+    assertEquals(
+      firstBody.data.map((m) => m.id),
+      ["claude-sonnet-4.6", "auto"],
+    );
 
     clearModelCatalogCache();
     const secondResponse = await handleModels();
-    const secondBody = await secondResponse.json() as {
+    const secondBody = (await secondResponse.json()) as {
       data: Array<{ id: string }>;
     };
-    assertEquals(secondBody.data.map((m) => m.id), [
-      "claude-sonnet-4.6",
-      "claude-opus-4.8",
-      "auto",
-    ]);
+    assertEquals(
+      secondBody.data.map((m) => m.id),
+      ["claude-sonnet-4.6", "claude-opus-4.8", "auto"],
+    );
   } finally {
     globalThis.fetch = original;
     if (originalGithubToken === undefined) {

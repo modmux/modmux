@@ -70,13 +70,14 @@ async function spawnDetachedViaPS(
 
   // Use Start-Process with -PassThru to get the process ID
   // Start-Process manages window style; PassThru returns the new process object
-  const processExpr = args.length > 0
-    ? `$p = Start-Process -FilePath '${
-      esc(exe)
-    }' -ArgumentList ${argList} -WindowStyle Hidden -PassThru; $p.Id`
-    : `$p = Start-Process -FilePath '${
-      esc(exe)
-    }' -WindowStyle Hidden -PassThru; $p.Id`;
+  const processExpr =
+    args.length > 0
+      ? `$p = Start-Process -FilePath '${esc(
+          exe,
+        )}' -ArgumentList ${argList} -WindowStyle Hidden -PassThru; $p.Id`
+      : `$p = Start-Process -FilePath '${esc(
+          exe,
+        )}' -WindowStyle Hidden -PassThru; $p.Id`;
 
   const script = envPrefix.trim()
     ? `${envPrefix}; ${processExpr}`
@@ -91,9 +92,7 @@ async function spawnDetachedViaPS(
 
   if (!success) {
     const errMsg = new TextDecoder().decode(stderr).trim();
-    throw new Error(
-      `PowerShell spawn failed: ${errMsg || "unknown error"}`,
-    );
+    throw new Error(`PowerShell spawn failed: ${errMsg || "unknown error"}`);
   }
 
   const pidStr = new TextDecoder().decode(stdout).trim();

@@ -72,18 +72,20 @@ Deno.test("openAIToAnthropic — tools and tool_choice are mapped", () => {
   const req = openAIToAnthropic({
     model: "gpt-4o",
     messages: [{ role: "user", content: "Hi" }],
-    tools: [{
-      type: "function",
-      function: {
-        name: "apply_patch",
-        description: "Apply a patch",
-        parameters: {
-          type: "object",
-          properties: { input: { type: "string" } },
-          required: ["input"],
+    tools: [
+      {
+        type: "function",
+        function: {
+          name: "apply_patch",
+          description: "Apply a patch",
+          parameters: {
+            type: "object",
+            properties: { input: { type: "string" } },
+            required: ["input"],
+          },
         },
       },
-    }],
+    ],
     tool_choice: { type: "function", function: { name: "apply_patch" } },
   });
 
@@ -100,14 +102,16 @@ Deno.test("openAIToAnthropic — assistant tool_calls and role=tool map to tool 
       {
         role: "assistant",
         content: "I will call a tool",
-        tool_calls: [{
-          id: "call_1",
-          type: "function",
-          function: {
-            name: "apply_patch",
-            arguments: '{"input":"*** Begin Patch"}',
+        tool_calls: [
+          {
+            id: "call_1",
+            type: "function",
+            function: {
+              name: "apply_patch",
+              arguments: '{"input":"*** Begin Patch"}',
+            },
           },
-        }],
+        ],
       },
       {
         role: "tool",
@@ -184,12 +188,14 @@ Deno.test("anthropicToOpenAI — tool_use blocks become tool_calls", () => {
       id: "msg_tool",
       type: "message",
       role: "assistant",
-      content: [{
-        type: "tool_use",
-        id: "call_123",
-        name: "apply_patch",
-        input: { input: "*** Begin Patch" },
-      }],
+      content: [
+        {
+          type: "tool_use",
+          id: "call_123",
+          name: "apply_patch",
+          input: { input: "*** Begin Patch" },
+        },
+      ],
       model: "gpt-4o",
       stop_reason: "tool_use",
       stop_sequence: null,

@@ -33,9 +33,9 @@ export interface ConfigureOptions {
 function resolveHome(options?: ConfigureOptions): string {
   return (
     options?.homeDir ??
-      Deno.env.get("HOME") ??
-      Deno.env.get("USERPROFILE") ??
-      "."
+    Deno.env.get("HOME") ??
+    Deno.env.get("USERPROFILE") ??
+    "."
   );
 }
 
@@ -157,12 +157,12 @@ async function writeCline(
 
   // API key is stored in a separate secrets file (plain JSON in CLI version).
   const existingSecrets: Record<string, unknown> = (await fileExists(
-      secretsPath,
-    ))
-    ? JSON.parse(await Deno.readTextFile(secretsPath)) as Record<
-      string,
-      unknown
-    >
+    secretsPath,
+  ))
+    ? (JSON.parse(await Deno.readTextFile(secretsPath)) as Record<
+        string,
+        unknown
+      >)
     : {};
   await Deno.writeTextFile(
     secretsPath,
@@ -225,8 +225,8 @@ type AgentWriter = (
 
 const AGENT_WRITERS: Record<string, AgentWriter> = {
   "claude-code": writeClaudeCode,
-  "cline": writeCline,
-  "codex": writeCodex,
+  cline: writeCline,
+  codex: writeCodex,
 };
 
 // ---------------------------------------------------------------------------
@@ -281,10 +281,7 @@ export async function verifyAgentConfig(entry: ConfigEntry): Promise<boolean> {
       const providers = parsed.model_providers as Record<string, unknown>;
       if (!providers || typeof providers !== "object") return false;
 
-      const providerConfig = providers.modmux as Record<
-        string,
-        unknown
-      >;
+      const providerConfig = providers.modmux as Record<string, unknown>;
       if (!providerConfig || typeof providerConfig !== "object") return false;
 
       const baseUrl = providerConfig.base_url;
@@ -362,8 +359,8 @@ export async function syncConfiguredAgentsToPort(
   options?: ConfigureOptions,
 ): Promise<ModmuxConfig> {
   const endpoint = `http://127.0.0.1:${port}`;
-  const staleEntries = modmuxConfig.agents.filter((entry) =>
-    entry.endpoint !== endpoint
+  const staleEntries = modmuxConfig.agents.filter(
+    (entry) => entry.endpoint !== endpoint,
   );
 
   if (staleEntries.length === 0) {

@@ -16,9 +16,11 @@ export function normalizeResponsesStream(
 
   function normalizeEvent(event: unknown): boolean {
     if (
-      !isObject(event) || typeof event.type !== "string" ||
+      !isObject(event) ||
+      typeof event.type !== "string" ||
       !event.type.startsWith("response.")
-    ) return false;
+    )
+      return false;
     if (event.type === "response.created") ids.clear();
     let changed = false;
 
@@ -114,15 +116,18 @@ export function normalizeResponsesStream(
     }
   }
 
-  return body.pipeThrough(new TextDecoderStream()).pipeThrough(
-    new TransformStream<string, string>({
-      transform(chunk, controller) {
-        pending += chunk;
-        drain(controller);
-      },
-      flush(controller) {
-        drain(controller, true);
-      },
-    }),
-  ).pipeThrough(new TextEncoderStream());
+  return body
+    .pipeThrough(new TextDecoderStream())
+    .pipeThrough(
+      new TransformStream<string, string>({
+        transform(chunk, controller) {
+          pending += chunk;
+          drain(controller);
+        },
+        flush(controller) {
+          drain(controller, true);
+        },
+      }),
+    )
+    .pipeThrough(new TextEncoderStream());
 }

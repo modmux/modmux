@@ -111,27 +111,29 @@ Deno.test("fetchGitHubCopilotQuota returns error when all snapshots are placehol
     tokenValue: token(),
     fetchImpl: () => {
       fetchCalls += 1;
-      return Promise.resolve(makeResponse({
-        quota_reset_date: "2026-05-07T00:00:00.000Z",
-        quota_snapshots: {
-          chat: {
-            entitlement: 1,
-            remaining: 0,
-            unlimited: false,
-            overage_count: 0,
-            overage_permitted: false,
-            percent_remaining: 100,
+      return Promise.resolve(
+        makeResponse({
+          quota_reset_date: "2026-05-07T00:00:00.000Z",
+          quota_snapshots: {
+            chat: {
+              entitlement: 1,
+              remaining: 0,
+              unlimited: false,
+              overage_count: 0,
+              overage_permitted: false,
+              percent_remaining: 100,
+            },
+            completions: {
+              entitlement: 1,
+              remaining: 0,
+              unlimited: false,
+              overage_count: 0,
+              overage_permitted: false,
+              percent_remaining: 100,
+            },
           },
-          completions: {
-            entitlement: 1,
-            remaining: 0,
-            unlimited: false,
-            overage_count: 0,
-            overage_permitted: false,
-            percent_remaining: 100,
-          },
-        },
-      }));
+        }),
+      );
     },
   });
 
@@ -146,19 +148,21 @@ Deno.test("fetchGitHubCopilotQuota reuses cached data", async () => {
     tokenValue: token(),
     fetchImpl: () => {
       fetchCalls += 1;
-      return Promise.resolve(makeResponse({
-        quota_reset_date: "2026-05-07T00:00:00.000Z",
-        quota_snapshots: {
-          completions: {
-            entitlement: 300,
-            remaining: 275,
-            unlimited: false,
-            overage_count: 0,
-            overage_permitted: false,
-            percent_remaining: 92,
+      return Promise.resolve(
+        makeResponse({
+          quota_reset_date: "2026-05-07T00:00:00.000Z",
+          quota_snapshots: {
+            completions: {
+              entitlement: 300,
+              remaining: 275,
+              unlimited: false,
+              overage_count: 0,
+              overage_permitted: false,
+              percent_remaining: 92,
+            },
           },
-        },
-      }));
+        }),
+      );
     },
   });
 
@@ -178,19 +182,21 @@ Deno.test("fetchGitHubCopilotQuota resets cache after token change", async () =>
     tokenValue: null,
     fetchImpl: () => {
       fetchCalls += 1;
-      return Promise.resolve(makeResponse({
-        quota_reset_date: "2026-05-07T00:00:00.000Z",
-        quota_snapshots: {
-          completions: {
-            entitlement: 120,
-            remaining: 100,
-            unlimited: false,
-            overage_count: 0,
-            overage_permitted: false,
-            percent_remaining: 83,
+      return Promise.resolve(
+        makeResponse({
+          quota_reset_date: "2026-05-07T00:00:00.000Z",
+          quota_snapshots: {
+            completions: {
+              entitlement: 120,
+              remaining: 100,
+              unlimited: false,
+              overage_count: 0,
+              overage_permitted: false,
+              percent_remaining: 83,
+            },
           },
-        },
-      }));
+        }),
+      );
     },
   });
   __setCopilotSdkTestDeps({

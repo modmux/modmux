@@ -75,7 +75,7 @@ Deno.test("Server - /health endpoint returns 200 with status ok", async () => {
   try {
     const res = await fetch(`http://127.0.0.1:${port}/health`);
     assertEquals(res.status, 200);
-    const body = await res.json() as Record<string, unknown>;
+    const body = (await res.json()) as Record<string, unknown>;
     assertEquals(body.status, "ok");
   } finally {
     await server.shutdown();
@@ -99,17 +99,15 @@ Deno.test("Server - handles concurrent requests correctly", async () => {
   const { port } = server.addr as Deno.NetAddr;
 
   try {
-    const requests = Array.from(
-      { length: 3 },
-      (_, i) =>
-        fetch(`http://127.0.0.1:${port}/v1/messages/count_tokens`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model: "claude-3-5-sonnet-20241022",
-            messages: [{ role: "user", content: `Message ${i}` }],
-          }),
+    const requests = Array.from({ length: 3 }, (_, i) =>
+      fetch(`http://127.0.0.1:${port}/v1/messages/count_tokens`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-3-5-sonnet-20241022",
+          messages: [{ role: "user", content: `Message ${i}` }],
         }),
+      }),
     );
 
     const responses = await Promise.all(requests);

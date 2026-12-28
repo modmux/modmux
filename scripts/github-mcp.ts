@@ -74,8 +74,7 @@ async function ensureGithubMcpBinary(): Promise<string> {
     // not cached
   }
 
-  const url =
-    `https://github.com/github/github-mcp-server/releases/latest/download/${archiveName}`;
+  const url = `https://github.com/github/github-mcp-server/releases/latest/download/${archiveName}`;
   console.error(`Downloading GitHub MCP Server from ${url} ...`);
 
   const res = await fetch(url);
@@ -137,7 +136,8 @@ async function ensureGithubMcpBinary(): Promise<string> {
 // 3. Load GitHub token (env → gh CLI)
 // ------------------------------------------------------------
 async function loadGithubToken(): Promise<string> {
-  let token = Deno.env.get("GITHUB_PERSONAL_ACCESS_TOKEN") ??
+  let token =
+    Deno.env.get("GITHUB_PERSONAL_ACCESS_TOKEN") ??
     Deno.env.get("GITHUB_TOKEN") ??
     Deno.env.get("GH_TOKEN");
 

@@ -220,9 +220,7 @@ function applyEnvOverrides(config: ModmuxConfig): ModmuxConfig {
     next.updates = { ...config.updates };
   }
   if (updateCheckEnabledRaw !== undefined) {
-    if (
-      updateCheckEnabledRaw !== "true" && updateCheckEnabledRaw !== "false"
-    ) {
+    if (updateCheckEnabledRaw !== "true" && updateCheckEnabledRaw !== "false") {
       throw new Error(
         `Invalid MODMUX_UPDATE_CHECK_ENABLED value: ${updateCheckEnabledRaw}`,
       );
@@ -303,7 +301,8 @@ function applyEnvOverrides(config: ModmuxConfig): ModmuxConfig {
 
   if (autoRoutingResponsesRaw !== undefined) {
     if (
-      autoRoutingResponsesRaw !== "true" && autoRoutingResponsesRaw !== "false"
+      autoRoutingResponsesRaw !== "true" &&
+      autoRoutingResponsesRaw !== "false"
     ) {
       throw new Error(
         `Invalid MODMUX_AUTO_ROUTING_ENABLE_RESPONSES value: ${autoRoutingResponsesRaw}`,
@@ -323,7 +322,8 @@ function applyEnvOverrides(config: ModmuxConfig): ModmuxConfig {
 
   if (autoRoutingMessagesRaw !== undefined) {
     if (
-      autoRoutingMessagesRaw !== "true" && autoRoutingMessagesRaw !== "false"
+      autoRoutingMessagesRaw !== "true" &&
+      autoRoutingMessagesRaw !== "false"
     ) {
       throw new Error(
         `Invalid MODMUX_AUTO_ROUTING_ENABLE_MESSAGES value: ${autoRoutingMessagesRaw}`,
@@ -354,7 +354,8 @@ function validate(config: ModmuxConfig): void {
   }
   for (const entry of config.agents) {
     if (
-      !entry.agentName.trim() || !entry.configPath.trim() ||
+      !entry.agentName.trim() ||
+      !entry.configPath.trim() ||
       !entry.endpoint.trim()
     ) {
       throw new Error(
@@ -446,8 +447,8 @@ export async function loadConfig(): Promise<ModmuxConfig> {
         ...(parsed.usageMetrics || {}),
       },
       updates: {
-        checkEnabled: parsed.updates?.checkEnabled ??
-          DEFAULT_CONFIG.updates.checkEnabled,
+        checkEnabled:
+          parsed.updates?.checkEnabled ?? DEFAULT_CONFIG.updates.checkEnabled,
       },
       autoRouting: {
         ...DEFAULT_CONFIG.autoRouting,

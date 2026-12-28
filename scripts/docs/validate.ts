@@ -38,8 +38,9 @@ async function validateFile(filePath: string): Promise<FileResult> {
   const issues: Issue[] = [];
 
   // Basic metrics
-  const wordCount =
-    content.split(/\s+/).filter((word) => word.length > 0).length;
+  const wordCount = content
+    .split(/\s+/)
+    .filter((word) => word.length > 0).length;
   const readingTime = Math.ceil(wordCount / 200);
   const stat = await Deno.stat(filePath);
 
@@ -56,9 +57,7 @@ async function validateFile(filePath: string): Promise<FileResult> {
 
   return {
     path: filePath,
-    status: errorCount > 0
-      ? "error"
-      : (warningCount > 0 ? "warning" : "passed"),
+    status: errorCount > 0 ? "error" : warningCount > 0 ? "warning" : "passed",
     issues,
     metrics: {
       wordCount,
@@ -132,7 +131,9 @@ async function validateMarkdown(
     // Check if internal file exists
     try {
       if (
-        url.startsWith("./") || url.startsWith("../") || !url.startsWith("/")
+        url.startsWith("./") ||
+        url.startsWith("../") ||
+        !url.startsWith("/")
       ) {
         // Simple path resolution for internal links
         const baseDir = filePath.includes("/")
@@ -141,8 +142,8 @@ async function validateMarkdown(
         const resolvedPath = url.startsWith("./")
           ? `${baseDir}/${url.substring(2)}`
           : url.startsWith("../")
-          ? url
-          : `${baseDir}/${url}`;
+            ? url
+            : `${baseDir}/${url}`;
 
         // Remove anchor fragments for file existence check
         const pathWithoutAnchor = resolvedPath.split("#")[0];
@@ -257,11 +258,12 @@ Options:
   } else {
     // Human-readable output
     for (const file of results) {
-      const status = file.status === "passed"
-        ? "✅"
-        : file.status === "warning"
-        ? "⚠️"
-        : "❌";
+      const status =
+        file.status === "passed"
+          ? "✅"
+          : file.status === "warning"
+            ? "⚠️"
+            : "❌";
       console.log(`${status} ${file.path} - ${file.status}`);
 
       for (const issue of file.issues) {
@@ -280,7 +282,7 @@ Options:
   }
 
   // Exit with error if there are blocking issues
-  Deno.exit(errorCount > 0 ? 1 : (warningCount > 0 ? 2 : 0));
+  Deno.exit(errorCount > 0 ? 1 : warningCount > 0 ? 2 : 0);
 }
 
 if (import.meta.main) {

@@ -53,9 +53,7 @@ export async function authenticate(): Promise<AuthToken> {
     let clipboardSuccess = false;
     try {
       await copyToClipboard(flow.userCode);
-      console.log(
-        `  Device code copied to clipboard: ${flow.userCode}`,
-      );
+      console.log(`  Device code copied to clipboard: ${flow.userCode}`);
       clipboardSuccess = true;
     } catch {
       // Clipboard unavailable; just show the code
@@ -70,9 +68,7 @@ export async function authenticate(): Promise<AuthToken> {
         "\n  Press Enter to open browser (code is in clipboard)...",
       );
     } else {
-      await promptAndWaitForEnter(
-        "\n  Press Enter to open browser...",
-      );
+      await promptAndWaitForEnter("\n  Press Enter to open browser...");
     }
 
     // Try to open browser automatically
@@ -81,16 +77,10 @@ export async function authenticate(): Promise<AuthToken> {
     } catch (err) {
       // Browser open failed; guide user manually
       const errMsg = err instanceof Error ? err.message : String(err);
-      console.log(
-        `\n  Could not open browser automatically: ${errMsg}`,
-      );
-      console.log(
-        "  Please open manually at: " + flow.verificationUri,
-      );
+      console.log(`\n  Could not open browser automatically: ${errMsg}`);
+      console.log("  Please open manually at: " + flow.verificationUri);
       if (!clipboardSuccess) {
-        console.log(
-          `  Device code to paste: ${flow.userCode}`,
-        );
+        console.log(`  Device code to paste: ${flow.userCode}`);
       }
     }
 
@@ -123,7 +113,8 @@ export async function authenticate(): Promise<AuthToken> {
       if (
         error.message.includes("network") ||
         error.message.includes("connection")
-      ) throw new NetworkError();
+      )
+        throw new NetworkError();
       if (error.message.includes("subscription")) {
         throw new SubscriptionRequiredError();
       }
@@ -144,13 +135,13 @@ export async function getGitHubUsername(
   try {
     const res = await fetch("https://api.github.com/user", {
       headers: {
-        "Authorization": `token ${token.accessToken}`,
+        Authorization: `token ${token.accessToken}`,
         "User-Agent": `modmux/${VERSION}`,
-        "Accept": "application/vnd.github+json",
+        Accept: "application/vnd.github+json",
       },
     });
     if (!res.ok) return null;
-    const data = await res.json() as { login?: string };
+    const data = (await res.json()) as { login?: string };
     return typeof data.login === "string" ? data.login : null;
   } catch {
     return null;
