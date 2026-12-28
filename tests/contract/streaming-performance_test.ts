@@ -232,18 +232,42 @@ Deno.test(
       index: 0,
       delta: { type: "text_delta", text: "Hello" },
     };
+    const modelOutputEvent = `event: content_block_delta\ndata: ${
+      JSON.stringify(modelOutput)
+    }`;
+    const syntheticErrorEvent = `event: content_block_delta\ndata: ${
+      JSON.stringify(syntheticError)
+    }`;
+    const sseErrorEvent = `event: error\ndata: ${
+      JSON.stringify({
+        type: "error",
+        error: {
+          type: "overloaded_error",
+          message: "upstream failed",
+          param: null,
+        },
+      })
+    }`;
 
     assertEquals(
       hasSuccessfulModelOutput(
-        `event: content_block_delta\ndata: ${JSON.stringify(syntheticError)}`,
+        syntheticErrorEvent,
       ),
       false,
     );
     assertEquals(
-      hasSuccessfulModelOutput(
-        `event: content_block_delta\ndata: ${JSON.stringify(modelOutput)}`,
-      ),
+      hasSuccessfulModelOutput(modelOutputEvent),
       true,
+    );
+    assertEquals(
+      hasSuccessfulModelOutput(
+        `${modelOutputEvent}\n\n${syntheticErrorEvent}`,
+      ),
+      false,
+    );
+    assertEquals(
+      hasSuccessfulModelOutput(`${modelOutputEvent}\n\n${sseErrorEvent}`),
+      false,
     );
   },
 );
