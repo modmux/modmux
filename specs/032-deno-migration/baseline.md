@@ -36,45 +36,46 @@ GitHub Releases. Numbers are for relative comparison, not absolute claims.
 | `cli/`, `gateway/`, `providers/` src | 11,329 | TypeScript                  |
 | `tests/`                            | 7,188 | 37 files, 255 `Deno.test` cases |
 
-## Quality Gate Attempt
+## Quality Gate Attempts
 
-On 2026-12-28, `deno task quality` ran against release commit `57cd83b` on
-macOS arm64 with Deno 2.9.10. Lint, formatting, and checking completed, but
-the test stage failed: 246 passed, 1 failed, and 10 were ignored in 33 seconds.
-The failing test was `Server - graceful shutdown stops accepting new
-connections`; it also failed when run alone. The sandbox proxy reported a
-connection-refused upstream error, while the test expected `fetch` itself to
-throw, so this result does not establish a failure outside the sandbox.
+Two runs of `deno task quality` were made on 2026-12-28 against release commit
+`57cd83b` on macOS arm64 with Deno 2.9.10. Lint, formatting, and checking
+completed in both runs, but the test stage failed both times with 246 passed,
+1 failed, and 10 ignored. The failing test was
+`Server - graceful shutdown stops accepting new connections`; it also failed
+when run alone. The sandbox proxy reported an upstream connection-refused error,
+while the test expected `fetch` itself to throw, so these runs do not establish
+a failure outside the sandbox. The second full run took 17 seconds; the earlier
+run took 33 seconds. A successful quality run is still needed.
 
-The overall quality-gate wall time was not recorded. A successful run and its
-timing are still needed.
+## Streaming Test Attempt
 
-## Not Yet Captured
+`deno test --allow-all tests/contract/streaming-performance_test.ts` passed all
+5 tests in about 1 second. The performance test printed 348 ms to first chunk,
+1 chunk, and 348 ms total. Inspection of the actual stream showed that the
+HTTP 200 response contained one `error` event and no model text. These numbers
+are not a valid performance baseline. The test currently accepts this
+success-shaped error response, so its passing result must not be treated as
+successful model output.
 
-The following could not be measured in the authoring environment, so they must
-be captured on a machine where the quality gate and authenticated streaming
-request can complete before the first runtime change merges:
+A valid latency baseline requires:
 
-- A successful `deno task quality` result and wall time (lint, fmt, check, test).
-- Streaming-performance output (first-chunk latency, chunk count, total time)
-  from `tests/contract/streaming-performance_test.ts`. See the prerequisites
-  below before trusting the numbers.
-- Per-suite test wall time.
-
-### Streaming-performance prerequisites
-
-As written, the test runs with a temporary `HOME`, so it does not see a stored
-Copilot token. Without credentials it either passes on a `503` response or, on a
-`200` response, times an SSE stream that may only contain an error event; the
-test counts any chunk. A latency number is only a valid baseline when:
-
-1. A valid Copilot token is available to the test process inside the temporary
+1. A valid Copilot token available to the test process inside its temporary
    `HOME` (for example by seeding the token store before the request).
-2. The response is `200` and the stream carries model output.
-3. The stream contains no `error` events.
+2. An HTTP 200 response carrying model output.
+3. No `error` events in the stream.
 
 Discard runs that do not meet all three. If the test cannot be run this way,
 capture the baseline with a dedicated script instead and record it here.
+
+## Not Yet Captured
+
+The following still need to be captured before the first runtime change merges:
+
+- A successful `deno task quality` result.
+- Authenticated streaming-performance output (first-chunk latency, chunk count,
+  total time) with successful model output and no error events.
+- Per-suite test wall time.
 
 Reproduce:
 
@@ -83,5 +84,5 @@ time deno task quality
 deno test --allow-all tests/contract/streaming-performance_test.ts
 ```
 
-Append the results to this document in a follow-up commit. This issue stays
+Append valid results to this document in a follow-up commit. Issue #13 stays
 open until they are recorded.
