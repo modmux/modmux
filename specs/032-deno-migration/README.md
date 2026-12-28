@@ -46,6 +46,8 @@ durable decisions and measurements.
 
 - [baseline.md](baseline.md): pre-migration metrics (M0).
 - [adr-001-target-stack.md](adr-001-target-stack.md): target toolchain.
+- [adr-002-portability-rule.md](adr-002-portability-rule.md): runtime
+  portability rule.
 
 ## Later Exploration
 
