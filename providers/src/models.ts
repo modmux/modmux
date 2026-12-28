@@ -96,7 +96,7 @@ function prefixMatchedModelIds(
 
 function sortModelIdsDescending(modelIds: string[]): string[] {
   return [...modelIds].sort((a, b) =>
-    b.localeCompare(a, undefined, { numeric: true, sensitivity: "base" })
+    b.localeCompare(a, undefined, { numeric: true, sensitivity: "base" }),
   );
 }
 
@@ -105,18 +105,19 @@ function resolveClaudeTierAliasCandidates(
   available: Set<string>,
 ): string[] {
   const normalized = requestedModel.toLowerCase();
-  const requestedTier = normalized === "opus" || normalized === "claude-opus"
-    ? "opus"
-    : normalized === "sonnet" || normalized === "claude-sonnet"
-    ? "sonnet"
-    : normalized === "haiku" || normalized === "claude-haiku"
-    ? "haiku"
-    : null;
+  const requestedTier =
+    normalized === "opus" || normalized === "claude-opus"
+      ? "opus"
+      : normalized === "sonnet" || normalized === "claude-sonnet"
+        ? "sonnet"
+        : normalized === "haiku" || normalized === "claude-haiku"
+          ? "haiku"
+          : null;
 
   if (requestedTier === null) return [];
 
   const availableClaudeIds = Array.from(available).filter((id) =>
-    id.startsWith("claude-")
+    id.startsWith("claude-"),
   );
   const sameTier = sortModelIdsDescending(
     availableClaudeIds.filter((id) => id.includes(`-${requestedTier}-`)),
@@ -141,13 +142,11 @@ function resolveClaudeTierAliasCandidates(
 // Fetch
 // ---------------------------------------------------------------------------
 
-async function fetchModelIds(opts?: {
-  token?: string;
-}): Promise<Set<string>> {
+async function fetchModelIds(opts?: { token?: string }): Promise<Set<string>> {
   const { token } = opts?.token ? { token: opts.token } : await getToken();
   const response = await fetch("https://api.githubcopilot.com/models", {
     headers: {
-      "Authorization": `Bearer ${token}`,
+      Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
       "editor-version": `vscode/${VSCODE_VERSION}`,
       "editor-plugin-version": `copilot-chat/${COPILOT_PLUGIN_VERSION}`,
@@ -161,7 +160,7 @@ async function fetchModelIds(opts?: {
     return new Set();
   }
 
-  const body = await response.json() as CopilotModelsResponse;
+  const body = (await response.json()) as CopilotModelsResponse;
   return new Set(body.data.map((m) => m.id));
 }
 
@@ -179,7 +178,7 @@ export async function fetchModelList(opts?: {
   const { token } = opts?.token ? { token: opts.token } : await getToken();
   const response = await fetch("https://api.githubcopilot.com/models", {
     headers: {
-      "Authorization": `Bearer ${token}`,
+      Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
       "editor-version": `vscode/${VSCODE_VERSION}`,
       "editor-plugin-version": `copilot-chat/${COPILOT_PLUGIN_VERSION}`,
@@ -193,7 +192,7 @@ export async function fetchModelList(opts?: {
     return [];
   }
 
-  const body = await response.json() as CopilotModelsResponse;
+  const body = (await response.json()) as CopilotModelsResponse;
   const modelIds = body.data.map((m) => m.id);
   if (!opts?.token) {
     setCachedModelIds(modelIds);
@@ -215,7 +214,7 @@ export async function fetchModelEndpointSets(opts?: {
   const { token } = opts?.token ? { token: opts.token } : await getToken();
   const response = await fetch("https://api.githubcopilot.com/models", {
     headers: {
-      "Authorization": `Bearer ${token}`,
+      Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
       "editor-version": `vscode/${VSCODE_VERSION}`,
       "editor-plugin-version": `copilot-chat/${COPILOT_PLUGIN_VERSION}`,
@@ -229,7 +228,7 @@ export async function fetchModelEndpointSets(opts?: {
     return { chat: new Set(), responses: new Set(), all: [] };
   }
 
-  const body = await response.json() as CopilotModelsResponse;
+  const body = (await response.json()) as CopilotModelsResponse;
   const chat = new Set<string>();
   const responses = new Set<string>();
 
@@ -323,11 +322,12 @@ export async function resolveModelCandidates(
     }
   }
 
-  const fallbackPreference = family === "openai"
-    ? OPENAI_FALLBACK_PREFERENCE
-    : family === "claude"
-    ? CLAUDE_FALLBACK_PREFERENCE
-    : [];
+  const fallbackPreference =
+    family === "openai"
+      ? OPENAI_FALLBACK_PREFERENCE
+      : family === "claude"
+        ? CLAUDE_FALLBACK_PREFERENCE
+        : [];
 
   for (const preferred of fallbackPreference) {
     const availableCandidate = resolveAvailableModelId(preferred, available);
@@ -347,8 +347,8 @@ export async function resolveModelCandidates(
   }
 
   if (candidates.length === 0 && available.size > 0) {
-    const familyMatch = Array.from(available).find((id) =>
-      modelFamily(id) === family
+    const familyMatch = Array.from(available).find(
+      (id) => modelFamily(id) === family,
     );
     candidates.push(familyMatch ?? Array.from(available)[0]);
   }

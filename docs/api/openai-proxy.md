@@ -473,9 +473,7 @@ const openai = new OpenAI({
 
 const completion = await openai.chat.completions.create({
   model: "gpt-4o",
-  messages: [
-    { role: "user", content: "Explain async/await in JavaScript" },
-  ],
+  messages: [{ role: "user", content: "Explain async/await in JavaScript" }],
   max_tokens: 1500,
 });
 

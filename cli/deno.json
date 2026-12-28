@@ -6,9 +6,7 @@
     ".": "./src/main.ts"
   },
   "compilerOptions": {
-    "lib": [
-      "deno.window"
-    ],
+    "lib": ["deno.window"],
     "strict": true
   },
   "imports": {

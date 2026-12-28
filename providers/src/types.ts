@@ -60,10 +60,14 @@ export interface OpenAIChatRequest {
   temperature?: number;
   top_p?: number;
   tools?: OpenAITool[];
-  tool_choice?: "auto" | "none" | "required" | {
-    type: "function";
-    function: { name: string };
-  };
+  tool_choice?:
+    | "auto"
+    | "none"
+    | "required"
+    | {
+        type: "function";
+        function: { name: string };
+      };
   stream_options?: { include_usage?: boolean };
 }
 

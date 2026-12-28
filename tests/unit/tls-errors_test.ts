@@ -11,9 +11,6 @@ Deno.test("isTlsCertError detects certificate-related TypeErrors", () => {
 
 Deno.test("TlsCertificateError carries a useful message", () => {
   const err = new TlsCertificateError();
-  assertEquals(
-    err.message.includes("DENO_TLS_CA_STORE=system"),
-    true,
-  );
+  assertEquals(err.message.includes("DENO_TLS_CA_STORE=system"), true);
   assertEquals(err.name, "TlsCertificateError");
 });

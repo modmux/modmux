@@ -47,7 +47,8 @@ Deno.test({
     } catch (err) {
       // If modmux binary not found, that is expected in CI without global install
       if (
-        err instanceof Error && err.message.includes("not installed globally")
+        err instanceof Error &&
+        err.message.includes("not installed globally")
       ) {
         return;
       }
@@ -71,7 +72,8 @@ Deno.test({
       assertStringIncludes(result.configPath, "com.modmux.modmux.plist");
     } catch (err) {
       if (
-        err instanceof Error && err.message.includes("not installed globally")
+        err instanceof Error &&
+        err.message.includes("not installed globally")
       ) {
         return;
       }
@@ -101,7 +103,8 @@ Deno.test({
       assertEquals(exists, false, "dryRun should not write file to disk");
     } catch (err) {
       if (
-        err instanceof Error && err.message.includes("not installed globally")
+        err instanceof Error &&
+        err.message.includes("not installed globally")
       ) {
         return;
       }
@@ -135,7 +138,8 @@ Deno.test({
       assertEquals(result.installed, true);
     } catch (err) {
       if (
-        err instanceof Error && err.message.includes("not installed globally")
+        err instanceof Error &&
+        err.message.includes("not installed globally")
       ) {
         return;
       }
@@ -163,8 +167,8 @@ Deno.test({
       assertStringIncludes(result.configPath, "modmux.service");
     } catch (err) {
       if (
-        err instanceof Error &&
-          err.message.includes("not installed globally") ||
+        (err instanceof Error &&
+          err.message.includes("not installed globally")) ||
         err instanceof UnsupportedPlatformError
       ) {
         return;
@@ -212,8 +216,7 @@ Deno.test({
 });
 
 Deno.test({
-  name:
-    "isServiceInstalled — returns true when unit file exists (Linux legacy)",
+  name: "isServiceInstalled — returns true when unit file exists (Linux legacy)",
   ignore: Deno.build.os !== "linux",
   async fn() {
     const home = await makeTempHome();
@@ -271,8 +274,7 @@ Deno.test({
 });
 
 Deno.test({
-  name:
-    "isServiceInstalled — returns true when modmux unit file exists (Linux)",
+  name: "isServiceInstalled — returns true when modmux unit file exists (Linux)",
   ignore: Deno.build.os !== "linux",
   async fn() {
     const home = await makeTempHome();
@@ -289,8 +291,7 @@ Deno.test({
 });
 
 Deno.test({
-  name:
-    "uninstallService dryRun — returns removed: true when legacy file exists (macOS)",
+  name: "uninstallService dryRun — returns removed: true when legacy file exists (macOS)",
   ignore: Deno.build.os !== "darwin",
   async fn() {
     const home = await makeTempHome();
@@ -303,11 +304,12 @@ Deno.test({
       });
       assertEquals(result.removed, true);
       // dryRun should NOT actually remove the file
-      const stillExists = await Deno.stat(`${plistDir}/com.modmux.modmux.plist`)
-        .then(
-          () => true,
-          () => false,
-        );
+      const stillExists = await Deno.stat(
+        `${plistDir}/com.modmux.modmux.plist`,
+      ).then(
+        () => true,
+        () => false,
+      );
       assertEquals(stillExists, true, "dryRun should not remove file");
     } finally {
       await cleanup(home);
@@ -320,8 +322,7 @@ Deno.test({
 // ---------------------------------------------------------------------------
 
 Deno.test({
-  name:
-    "uninstallService dryRun — returns removed: true when modmux file exists (macOS)",
+  name: "uninstallService dryRun — returns removed: true when modmux file exists (macOS)",
   ignore: Deno.build.os !== "darwin",
   async fn() {
     const home = await makeTempHome();
@@ -333,11 +334,12 @@ Deno.test({
         dryRun: true,
       });
       assertEquals(result.removed, true);
-      const stillExists = await Deno.stat(`${plistDir}/com.modmux.modmux.plist`)
-        .then(
-          () => true,
-          () => false,
-        );
+      const stillExists = await Deno.stat(
+        `${plistDir}/com.modmux.modmux.plist`,
+      ).then(
+        () => true,
+        () => false,
+      );
       assertEquals(stillExists, true, "dryRun should not remove file");
     } finally {
       await cleanup(home);

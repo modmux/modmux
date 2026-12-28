@@ -25,10 +25,7 @@ interface BinaryUpgradePlan {
   downloadUrl: string;
 }
 
-function detectAssetNameFor(
-  os: string,
-  arch: string,
-): string | null {
+function detectAssetNameFor(os: string, arch: string): string | null {
   if (os === "darwin" && arch === "aarch64") return "modmux-darwin-arm64";
   if (os === "darwin" && arch === "x86_64") return "modmux-darwin-x64";
   if (os === "linux" && arch === "x86_64") return "modmux-linux-x64";
@@ -67,9 +64,7 @@ async function upgradeMise(): Promise<void> {
   }
 }
 
-async function fetchLatestBinaryUpgradePlan(): Promise<
-  BinaryUpgradePlan | null
-> {
+async function fetchLatestBinaryUpgradePlan(): Promise<BinaryUpgradePlan | null> {
   const assetName = detectAssetName();
   if (!assetName) {
     console.error(
@@ -82,13 +77,13 @@ async function fetchLatestBinaryUpgradePlan(): Promise<
   let release: GithubRelease;
   try {
     const res = await fetch(GITHUB_API, {
-      headers: { "Accept": "application/vnd.github+json" },
+      headers: { Accept: "application/vnd.github+json" },
     });
     if (!res.ok) {
       console.error(`Error: GitHub API returned ${res.status}`);
       Deno.exit(1);
     }
-    release = await res.json() as GithubRelease;
+    release = (await res.json()) as GithubRelease;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`Error: Failed to fetch release info: ${msg}`);

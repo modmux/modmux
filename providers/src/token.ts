@@ -54,8 +54,8 @@ async function fetchTokenEndpoint(
     response = await fetch(endpoint, {
       method: "GET",
       headers: {
-        "Authorization": `token ${githubToken}`,
-        "Accept": "application/json",
+        Authorization: `token ${githubToken}`,
+        Accept: "application/json",
         "Content-Type": "application/json",
         "editor-version": `vscode/${VSCODE_VERSION}`,
         "editor-plugin-version": `copilot-chat/${COPILOT_PLUGIN_VERSION}`,
@@ -120,7 +120,7 @@ export async function exchangeToken(
     throw new NetworkError(`Token exchange failed: HTTP ${response.status}`);
   }
 
-  const data = await response.json() as {
+  const data = (await response.json()) as {
     token: string;
     expires_at: string;
     refresh_in?: number;

@@ -67,13 +67,15 @@ export class StreamingDiagnostics {
 
     return {
       totalChunks: this.chunkSizes.length,
-      avgChunkSize: this.chunkSizes.length > 0
-        ? this.chunkSizes.reduce((a, b) => a + b, 0) / this.chunkSizes.length
-        : 0,
+      avgChunkSize:
+        this.chunkSizes.length > 0
+          ? this.chunkSizes.reduce((a, b) => a + b, 0) / this.chunkSizes.length
+          : 0,
       maxBufferSize: this.maxBuffer,
-      avgFlushInterval: this.flushTimes.length > 0
-        ? this.flushTimes.reduce((a, b) => a + b, 0) / this.flushTimes.length
-        : 0,
+      avgFlushInterval:
+        this.flushTimes.length > 0
+          ? this.flushTimes.reduce((a, b) => a + b, 0) / this.flushTimes.length
+          : 0,
       endToEndLatency: now - this.startTime,
       forcedFlushes: this.forcedFlushCount,
       lineFlushes: this.lineFlushCount,
@@ -107,9 +109,10 @@ export class StreamingDiagnostics {
     // - Too many forced flushes relative to line flushes (> 50%)
     const avgInterval = metrics.avgFlushInterval;
     const bufferSize = metrics.maxBufferSize;
-    const forcedRatio = metrics.totalChunks > 0
-      ? metrics.forcedFlushes / (metrics.forcedFlushes + metrics.lineFlushes)
-      : 0;
+    const forcedRatio =
+      metrics.totalChunks > 0
+        ? metrics.forcedFlushes / (metrics.forcedFlushes + metrics.lineFlushes)
+        : 0;
 
     return avgInterval < 500 && bufferSize < 10240 && forcedRatio < 0.5;
   }

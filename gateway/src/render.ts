@@ -129,9 +129,7 @@ export function buildTUIState(
 /**
  * Build settings rows from a config object, or use defaults if null.
  */
-export function buildSettingsRows(
-  config: ModmuxConfig | null,
-): SettingsRow[] {
+export function buildSettingsRows(config: ModmuxConfig | null): SettingsRow[] {
   const c = config ?? {
     updates: { checkEnabled: true },
     modelMappingPolicy: "compatible",
@@ -219,9 +217,10 @@ function renderAgents(state: TUIState): void {
     ? `Status:  Running on http://localhost:${serviceState.port}`
     : "Status:  Not running";
   const versionLine = `Version: v${state.installedVersion}`;
-  const authLine = serviceState.authStatus === "authenticated"
-    ? "Copilot: Authenticated ✓"
-    : "Copilot: Not authenticated";
+  const authLine =
+    serviceState.authStatus === "authenticated"
+      ? "Copilot: Authenticated ✓"
+      : "Copilot: Not authenticated";
 
   tty.cursorHide.eraseScreen.cursorTo(0, 0)();
 
@@ -248,9 +247,7 @@ function renderAgents(state: TUIState): void {
     lines.push(DIVIDER);
   }
 
-  lines.push(
-    "Space: toggle   Enter: apply   s: settings   Esc: quit",
-  );
+  lines.push("Space: toggle   Enter: apply   s: settings   Esc: quit");
 
   console.log(lines.join("\n"));
 }
@@ -262,9 +259,10 @@ function renderSettings(state: TUIState): void {
     ? `Status:  Running on http://localhost:${serviceState.port}`
     : "Status:  Not running";
   const versionLine = `Version: v${state.installedVersion}`;
-  const authLine = serviceState.authStatus === "authenticated"
-    ? "Copilot: Authenticated ✓"
-    : "Copilot: Not authenticated";
+  const authLine =
+    serviceState.authStatus === "authenticated"
+      ? "Copilot: Authenticated ✓"
+      : "Copilot: Not authenticated";
 
   tty.cursorHide.eraseScreen.cursorTo(0, 0)();
 

@@ -44,7 +44,8 @@ const APP_NAME = "Modmux";
 const CANONICAL_CLI_NAME = "modmux";
 
 function showHelp() {
-  console.log(`
+  console.log(
+    `
 ${APP_NAME} - GitHub Copilot gateway
 
 Usage: ${CANONICAL_CLI_NAME} [COMMAND] [OPTIONS]
@@ -70,7 +71,8 @@ Commands:
 Options:
   --help, -h           Show this help message
   --version, -v        Show version
-`.trim());
+`.trim(),
+  );
 }
 
 function showVersion() {
@@ -103,9 +105,7 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
 
   if (sub !== undefined && sub !== "status") {
     console.error(`Error: Unknown auth subcommand '${sub}'.`);
-    console.error(
-      `Usage: ${CANONICAL_CLI_NAME} auth [login|logout|status]`,
-    );
+    console.error(`Usage: ${CANONICAL_CLI_NAME} auth [login|logout|status]`);
     Deno.exit(1);
   }
 
@@ -113,9 +113,7 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
   const token = await getStoredToken();
   if (!token || !isTokenValid(token)) {
     console.log("Auth status: not authenticated");
-    console.log(
-      `\nRun '${CANONICAL_CLI_NAME} auth login' to authenticate.`,
-    );
+    console.log(`\nRun '${CANONICAL_CLI_NAME} auth login' to authenticate.`);
     return;
   }
 
@@ -235,9 +233,7 @@ async function cmdConfigure(agentName: string | undefined): Promise<void> {
     const message = err instanceof Error ? err.message : String(err);
     if (message.includes("Unknown agent")) {
       console.error(`Error: Unknown agent "${agentName}".`);
-      console.error(
-        "Valid agents: claude-code, cline, codex",
-      );
+      console.error("Valid agents: claude-code, cline, codex");
     } else {
       console.error(`Error: ${message}`);
     }
@@ -503,13 +499,14 @@ async function runTUI(updateVersion: string | null): Promise<void> {
         const row = state.settings[state.settingsCursorIndex];
         const currentIdx = row.options.indexOf(row.value);
         const len = row.options.length;
-        const nextIdx = key === "Right"
-          ? (currentIdx + 1) % len
-          : (currentIdx - 1 + len) % len;
+        const nextIdx =
+          key === "Right"
+            ? (currentIdx + 1) % len
+            : (currentIdx - 1 + len) % len;
         const newValue = row.options[nextIdx];
 
         const updatedSettings = state.settings.map((s, i) =>
-          i === state.settingsCursorIndex ? { ...s, value: newValue } : s
+          i === state.settingsCursorIndex ? { ...s, value: newValue } : s,
         );
 
         currentConfig = applySettingChange(row.id, newValue, currentConfig);
@@ -560,7 +557,7 @@ async function runTUI(updateVersion: string | null): Promise<void> {
       const row = state.agents[state.cursorIndex];
       if (row.state !== "not-installed") {
         const agents = state.agents.map((a, i) =>
-          i === state.cursorIndex ? { ...a, selected: !a.selected } : a
+          i === state.cursorIndex ? { ...a, selected: !a.selected } : a,
         );
         state = { ...state, agents };
         renderFull(state);

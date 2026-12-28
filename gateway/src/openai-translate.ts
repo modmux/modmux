@@ -48,11 +48,13 @@ export function openAIToAnthropic(req: OpenAIChatRequest): ProxyRequest {
     } else if (msg.role === "tool" && msg.tool_call_id) {
       messages.push({
         role: "user",
-        content: [{
-          type: "tool_result",
-          tool_use_id: msg.tool_call_id,
-          content: msg.content ?? "",
-        }],
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: msg.tool_call_id,
+            content: msg.content ?? "",
+          },
+        ],
       });
     }
   }
@@ -82,16 +84,18 @@ export function anthropicToOpenAI(
   requestedModel: string,
 ): OpenAIChatResponse {
   const text = res.content
-    .filter((b): b is Extract<ContentBlock, { type: "text" }> =>
-      b.type === "text" && typeof b.text === "string"
+    .filter(
+      (b): b is Extract<ContentBlock, { type: "text" }> =>
+        b.type === "text" && typeof b.text === "string",
     )
     .map((b) => b.text)
     .join("");
 
   const finishReason = stopReasonToFinishReason(res.stop_reason);
   const toolCalls = res.content
-    .filter((b): b is Extract<ContentBlock, { type: "tool_use" }> =>
-      b.type === "tool_use"
+    .filter(
+      (b): b is Extract<ContentBlock, { type: "tool_use" }> =>
+        b.type === "tool_use",
     )
     .map((b): OpenAIToolCall => ({
       id: b.id,
@@ -173,18 +177,21 @@ export function anthropicStreamEventToOpenAI(
         object: "chat.completion.chunk",
         created,
         model: state.model,
-        choices: [{
-          index: 0,
-          delta: { role: "assistant", content: "" },
-          finish_reason: null,
-        }],
+        choices: [
+          {
+            index: 0,
+            delta: { role: "assistant", content: "" },
+            finish_reason: null,
+          },
+        ],
       };
       return `data: ${JSON.stringify(chunk)}\n\n`;
     }
 
     case "content_block_start": {
       if (
-        !event.content_block || typeof event.index !== "number" ||
+        !event.content_block ||
+        typeof event.index !== "number" ||
         event.content_block.type !== "tool_use"
       ) {
         return null;
@@ -198,21 +205,25 @@ export function anthropicStreamEventToOpenAI(
         object: "chat.completion.chunk",
         created,
         model: state.model,
-        choices: [{
-          index: 0,
-          delta: {
-            tool_calls: [{
-              index: toolCallIndex,
-              id: event.content_block.id,
-              type: "function",
-              function: {
-                name: event.content_block.name,
-                arguments: "",
-              },
-            }],
+        choices: [
+          {
+            index: 0,
+            delta: {
+              tool_calls: [
+                {
+                  index: toolCallIndex,
+                  id: event.content_block.id,
+                  type: "function",
+                  function: {
+                    name: event.content_block.name,
+                    arguments: "",
+                  },
+                },
+              ],
+            },
+            finish_reason: null,
           },
-          finish_reason: null,
-        }],
+        ],
       };
       return `data: ${JSON.stringify(chunk)}\n\n`;
     }
@@ -229,16 +240,20 @@ export function anthropicStreamEventToOpenAI(
           object: "chat.completion.chunk",
           created,
           model: state.model,
-          choices: [{
-            index: 0,
-            delta: {
-              tool_calls: [{
-                index: toolCallIndex,
-                function: { arguments: event.delta.partial_json },
-              }],
+          choices: [
+            {
+              index: 0,
+              delta: {
+                tool_calls: [
+                  {
+                    index: toolCallIndex,
+                    function: { arguments: event.delta.partial_json },
+                  },
+                ],
+              },
+              finish_reason: null,
             },
-            finish_reason: null,
-          }],
+          ],
         };
         return `data: ${JSON.stringify(chunk)}\n\n`;
       }
@@ -249,11 +264,13 @@ export function anthropicStreamEventToOpenAI(
         object: "chat.completion.chunk",
         created,
         model: state.model,
-        choices: [{
-          index: 0,
-          delta: { content: event.delta.text },
-          finish_reason: null,
-        }],
+        choices: [
+          {
+            index: 0,
+            delta: { content: event.delta.text },
+            finish_reason: null,
+          },
+        ],
       };
       return `data: ${JSON.stringify(chunk)}\n\n`;
     }
@@ -267,11 +284,13 @@ export function anthropicStreamEventToOpenAI(
         object: "chat.completion.chunk",
         created,
         model: state.model,
-        choices: [{
-          index: 0,
-          delta: {},
-          finish_reason: stopReasonToFinishReason(stopReason),
-        }],
+        choices: [
+          {
+            index: 0,
+            delta: {},
+            finish_reason: stopReasonToFinishReason(stopReason),
+          },
+        ],
       };
       // Capture usage from the Anthropic message_delta event
       if (event.usage) {
@@ -349,8 +368,9 @@ function toAnthropicTools(tools?: OpenAITool[]): Tool[] | undefined {
 
   return tools.map((tool) => ({
     name: tool.function.name,
-    ...(tool.function.description &&
-      { description: tool.function.description }),
+    ...(tool.function.description && {
+      description: tool.function.description,
+    }),
     input_schema: toToolInputSchema(tool.function.parameters),
   }));
 }

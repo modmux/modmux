@@ -116,7 +116,9 @@ class MacOSKeychainStore implements TokenStore {
           KEYCHAIN_ACCOUNT,
         ],
         stderr: "piped",
-      }).output().catch(() => {});
+      })
+        .output()
+        .catch(() => {});
     }
   }
 
@@ -270,15 +272,11 @@ class SecretServiceStore implements TokenStore {
     if (await this.isAvailable()) {
       for (const service of [KEYCHAIN_SERVICE, LEGACY_KEYCHAIN_SERVICE]) {
         await new Deno.Command("secret-tool", {
-          args: [
-            "clear",
-            "service",
-            service,
-            "account",
-            KEYCHAIN_ACCOUNT,
-          ],
+          args: ["clear", "service", service, "account", KEYCHAIN_ACCOUNT],
           stderr: "piped",
-        }).output().catch(() => {});
+        })
+          .output()
+          .catch(() => {});
       }
     }
     await this.fallback.clear();
@@ -303,13 +301,7 @@ class SecretServiceStore implements TokenStore {
 
   private async loadForService(service: string): Promise<AuthToken | null> {
     const { success, stdout } = await new Deno.Command("secret-tool", {
-      args: [
-        "lookup",
-        "service",
-        service,
-        "account",
-        KEYCHAIN_ACCOUNT,
-      ],
+      args: ["lookup", "service", service, "account", KEYCHAIN_ACCOUNT],
       stdout: "piped",
       stderr: "piped",
     }).output();
@@ -331,7 +323,10 @@ export class FileTokenStore implements TokenStore {
   private readonly path: string;
   private readonly legacyPath: string | null;
 
-  constructor(private readonly dir: string, legacyDir?: string) {
+  constructor(
+    private readonly dir: string,
+    legacyDir?: string,
+  ) {
     this.path = `${this.dir}/tokens.json`;
     this.legacyPath = legacyDir ? `${legacyDir}/tokens.json` : null;
   }

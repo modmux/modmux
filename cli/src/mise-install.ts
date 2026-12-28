@@ -27,8 +27,9 @@ export function isExecPathInMiseInstall(execPath: string): boolean {
     ? installsRoot
     : `${installsRoot}${separator}`;
 
-  return normalizedExecPath === installsRoot ||
-    normalizedExecPath.startsWith(prefix);
+  return (
+    normalizedExecPath === installsRoot || normalizedExecPath.startsWith(prefix)
+  );
 }
 
 export function isRunningFromMiseInstall(): boolean {

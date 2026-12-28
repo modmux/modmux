@@ -38,9 +38,9 @@ function getExecutableName(): string {
 function isInSessionPath(installDir: string): boolean {
   const pathEnv = Deno.env.get("PATH") ?? "";
   const sep = Deno.build.os === "windows" ? ";" : ":";
-  return pathEnv.split(sep).some((p) =>
-    p.toLowerCase() === installDir.toLowerCase()
-  );
+  return pathEnv
+    .split(sep)
+    .some((p) => p.toLowerCase() === installDir.toLowerCase());
 }
 
 // ---------------------------------------------------------------------------
@@ -113,7 +113,9 @@ async function stopRunningDaemon(): Promise<number | null> {
 
   try {
     await Deno.remove(join(getModmuxConfigDir(), "modmux.pid"));
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 
   return pid;
 }
@@ -131,14 +133,16 @@ function restartDaemon(binaryPath: string): void {
         args: [
           "-NonInteractive",
           "-Command",
-          `Start-Process -FilePath '${
-            esc(binaryPath)
-          }' -ArgumentList 'start' -WindowStyle Hidden`,
+          `Start-Process -FilePath '${esc(
+            binaryPath,
+          )}' -ArgumentList 'start' -WindowStyle Hidden`,
         ],
         stdin: "null",
         stdout: "null",
         stderr: "null",
-      }).spawn().unref();
+      })
+        .spawn()
+        .unref();
     } else {
       new Deno.Command(binaryPath, {
         args: ["start"],
@@ -146,7 +150,9 @@ function restartDaemon(binaryPath: string): void {
         stdout: "null",
         stderr: "null",
         detached: true,
-      }).spawn().unref();
+      })
+        .spawn()
+        .unref();
     }
   } catch {
     // Non-fatal — daemon will need to be started manually
@@ -231,8 +237,7 @@ async function addToUnixProfile(installDir: string): Promise<boolean> {
     return false; // Already patched
   }
 
-  const block =
-    `\n${PATH_GUARD_BEGIN}\nexport PATH="${installDir}:$PATH"\n${PATH_GUARD_END}\n`;
+  const block = `\n${PATH_GUARD_BEGIN}\nexport PATH="${installDir}:$PATH"\n${PATH_GUARD_END}\n`;
   await Deno.writeTextFile(profilePath, existing + block);
   return true;
 }
@@ -258,11 +263,12 @@ async function addToWindowsUserPath(installDir: string): Promise<boolean> {
   if (!success) return false;
 
   const currentPath = new TextDecoder().decode(stdout).trim();
-  const entries = currentPath.split(";").map((e) => e.trim()).filter(Boolean);
+  const entries = currentPath
+    .split(";")
+    .map((e) => e.trim())
+    .filter(Boolean);
 
-  if (
-    entries.some((e) => e.toLowerCase() === installDir.toLowerCase())
-  ) {
+  if (entries.some((e) => e.toLowerCase() === installDir.toLowerCase())) {
     return false; // Already present
   }
 
@@ -282,8 +288,8 @@ async function addToWindowsUserPath(installDir: string): Promise<boolean> {
 }
 
 async function main(): Promise<void> {
-  const installDir = Deno.env.get("MODMUX_INSTALL_DIR") ??
-    getDefaultInstallDir();
+  const installDir =
+    Deno.env.get("MODMUX_INSTALL_DIR") ?? getDefaultInstallDir();
   const outputPath = join(installDir, getExecutableName());
 
   // Resolve repository root from this script location so invocation cwd does not matter.

@@ -121,7 +121,7 @@ export class LinuxServiceManager implements ServiceManager {
   async install(
     opts: ServiceInstallOptions = {},
   ): Promise<ServiceInstallResult> {
-    if (!await hasSystemctl()) {
+    if (!(await hasSystemctl())) {
       throw new UnsupportedPlatformError("Linux (non-systemd)");
     }
 
@@ -175,7 +175,7 @@ export class LinuxServiceManager implements ServiceManager {
   async uninstall(
     opts: ServiceInstallOptions = {},
   ): Promise<ServiceUninstallResult> {
-    if (!await hasSystemctl()) {
+    if (!(await hasSystemctl())) {
       throw new UnsupportedPlatformError("Linux (non-systemd)");
     }
 

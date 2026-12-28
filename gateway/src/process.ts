@@ -16,10 +16,7 @@ export async function findBinary(name: string): Promise<string | null> {
   // Extra locations not always on PATH
   const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? "";
   if (home) {
-    dirs.push(
-      `${home}/.local/bin`,
-      `${home}/go/bin`,
-    );
+    dirs.push(`${home}/.local/bin`, `${home}/go/bin`);
   }
   if (isWindows) {
     // Add Windows-specific paths if needed

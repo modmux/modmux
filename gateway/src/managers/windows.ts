@@ -95,8 +95,7 @@ export class WindowsServiceManager implements ServiceManager {
         cmd,
       });
     } catch {
-      configContent =
-        `sc create ${SERVICE_NAME} binPath="${modmuxPath} --daemon"`;
+      configContent = `sc create ${SERVICE_NAME} binPath="${modmuxPath} --daemon"`;
     }
     const configPath = "Windows SCM registry";
 
@@ -124,7 +123,7 @@ export class WindowsServiceManager implements ServiceManager {
   async uninstall(
     opts: ServiceInstallOptions = {},
   ): Promise<ServiceUninstallResult> {
-    if (!await isRegistered()) return { removed: false };
+    if (!(await isRegistered())) return { removed: false };
     if (opts.dryRun) return { removed: true };
     await crossUninstallService({ system: false, name: SERVICE_NAME });
     return { removed: true };

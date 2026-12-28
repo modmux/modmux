@@ -253,9 +253,9 @@ public class CredMan {
 }
 "@
 $Ptr = [IntPtr]::Zero
-if (-not [CredMan]::CredReadW('${
-    q(target)
-  }', 1, 0, [ref]$Ptr)) { throw 'Credential not found' }
+if (-not [CredMan]::CredReadW('${q(
+    target,
+  )}', 1, 0, [ref]$Ptr)) { throw 'Credential not found' }
 try {
     $Cred = [System.Runtime.InteropServices.Marshal]::PtrToStructure($Ptr, [type][CredMan+CREDENTIAL])
     $Bytes = New-Object byte[] $Cred.CredentialBlobSize
@@ -277,9 +277,9 @@ public class CredMan {
     public static extern bool CredDeleteW(string targetName, int type, int flags);
 }
 "@
-if (-not [CredMan]::CredDeleteW('${
-    q(target)
-  }', 1, 0)) { throw 'CredDeleteW failed' }`.trim();
+if (-not [CredMan]::CredDeleteW('${q(
+    target,
+  )}', 1, 0)) { throw 'CredDeleteW failed' }`.trim();
 }
 
 async function psInvoke(script: string, capture = false): Promise<string> {

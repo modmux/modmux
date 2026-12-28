@@ -33,9 +33,10 @@ interface SignalSummary {
   keywordScore: number;
 }
 
-function inferTextAndMessageCount(
-  value: unknown,
-): { chars: number; count: number } {
+function inferTextAndMessageCount(value: unknown): {
+  chars: number;
+  count: number;
+} {
   if (typeof value === "string") {
     return { chars: value.length, count: value.trim().length > 0 ? 1 : 0 };
   }
@@ -66,9 +67,8 @@ function collectSignals(
   endpoint: "chat_completions" | "responses" | "messages",
   requestBody: Record<string, unknown>,
 ): SignalSummary {
-  const messagesInput = endpoint === "responses"
-    ? requestBody.input
-    : requestBody.messages;
+  const messagesInput =
+    endpoint === "responses" ? requestBody.input : requestBody.messages;
   const { chars, count } = inferTextAndMessageCount(messagesInput);
 
   const tools = requestBody.tools;
@@ -147,8 +147,11 @@ function modelTier(modelId: string, family: ModelFamily): AutoTier {
   }
   if (id.includes("mini")) return "haiku";
   if (
-    id.includes("gpt-5") || id.startsWith("o1") || id.startsWith("o3") ||
-    id.includes("gpt-4.1") || id.includes("gpt-41")
+    id.includes("gpt-5") ||
+    id.startsWith("o1") ||
+    id.startsWith("o3") ||
+    id.includes("gpt-4.1") ||
+    id.includes("gpt-41")
   ) {
     return "opus";
   }
@@ -198,8 +201,7 @@ export async function resolveAutoModel(
       reasons: [...reasons, "reject:endpoint_disabled"],
       tier: "sonnet",
       rejected: true,
-      rejectReason:
-        `"auto" model selection is disabled for endpoint ${input.endpoint}.`,
+      rejectReason: `"auto" model selection is disabled for endpoint ${input.endpoint}.`,
     };
   }
 
@@ -219,11 +221,12 @@ export async function resolveAutoModel(
   const order = tierOrder(selectedTier, input.autoRouting.fallbackMode);
   const available = endpointSet(input.endpoint, catalog.sets);
   const candidates = catalog.sets.all
-    .filter((model) =>
-      available.has(model.id) && modelFamily(model.id) === family
+    .filter(
+      (model) => available.has(model.id) && modelFamily(model.id) === family,
     )
     .sort((a, b) => {
-      const tierDiff = rankTier(modelTier(a.id, family), order) -
+      const tierDiff =
+        rankTier(modelTier(a.id, family), order) -
         rankTier(modelTier(b.id, family), order);
       if (tierDiff !== 0) return tierDiff;
       return b.id.localeCompare(a.id);
@@ -239,8 +242,7 @@ export async function resolveAutoModel(
       reasons: [...reasons, "reject:no_candidates"],
       tier: selectedTier,
       rejected: true,
-      rejectReason:
-        `No compatible live ${family} models available for endpoint ${input.endpoint}.`,
+      rejectReason: `No compatible live ${family} models available for endpoint ${input.endpoint}.`,
     };
   }
 

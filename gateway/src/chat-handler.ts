@@ -63,71 +63,75 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
     const config = await loadConfig();
     const state = makeStreamState(resolvedModel);
 
-    const stream = new ReadableStream({
-      async start(controller) {
-        const encoder = new TextEncoder();
-        let backpressureCount = 0;
-        let isClosed = false;
+    const stream = new ReadableStream(
+      {
+        async start(controller) {
+          const encoder = new TextEncoder();
+          let backpressureCount = 0;
+          let isClosed = false;
 
-        const queueChunk = async (data: string): Promise<void> => {
-          if (isClosed) return;
+          const queueChunk = async (data: string): Promise<void> => {
+            if (isClosed) return;
+
+            try {
+              controller.enqueue(encoder.encode(data));
+            } catch (err) {
+              if (err instanceof TypeError && err.message.includes("full")) {
+                backpressureCount++;
+                // Implement exponential backoff for backpressure
+                const delay = Math.min(100 * backpressureCount, 1000);
+                await new Promise((resolve) => setTimeout(resolve, delay));
+
+                if (!isClosed) {
+                  // Retry the enqueue
+                  controller.enqueue(encoder.encode(data));
+                }
+              } else if (
+                err instanceof TypeError &&
+                err.message.includes("close")
+              ) {
+                // Stream is already closed, ignore
+                isClosed = true;
+              } else {
+                throw err;
+              }
+            }
+          };
 
           try {
-            controller.enqueue(encoder.encode(data));
-          } catch (err) {
-            if (err instanceof TypeError && err.message.includes("full")) {
-              backpressureCount++;
-              // Implement exponential backoff for backpressure
-              const delay = Math.min(100 * backpressureCount, 1000);
-              await new Promise((resolve) => setTimeout(resolve, delay));
-
-              if (!isClosed) {
-                // Retry the enqueue
-                controller.enqueue(encoder.encode(data));
+            let pendingWrites: Promise<void> = Promise.resolve();
+            await chatStream(anthropicReq, (event) => {
+              const line = anthropicStreamEventToOpenAI(event, state);
+              if (line) {
+                pendingWrites = pendingWrites.then(() => queueChunk(line));
               }
-            } else if (
-              err instanceof TypeError && err.message.includes("close")
-            ) {
-              // Stream is already closed, ignore
+            });
+            await pendingWrites;
+
+            if (!isClosed) {
+              await queueChunk("data: [DONE]\n\n");
+            }
+          } catch (err) {
+            if (!isClosed) {
+              const errorBody = openAIErrorBody(
+                err instanceof Error ? err.message : "Service unavailable",
+                "api_error",
+                "service_unavailable",
+              );
+              await queueChunk(`data: ${JSON.stringify(errorBody)}\n\n`);
+            }
+          } finally {
+            if (!isClosed) {
               isClosed = true;
-            } else {
-              throw err;
+              controller.close();
             }
           }
-        };
-
-        try {
-          let pendingWrites: Promise<void> = Promise.resolve();
-          await chatStream(anthropicReq, (event) => {
-            const line = anthropicStreamEventToOpenAI(event, state);
-            if (line) {
-              pendingWrites = pendingWrites.then(() => queueChunk(line));
-            }
-          });
-          await pendingWrites;
-
-          if (!isClosed) {
-            await queueChunk("data: [DONE]\n\n");
-          }
-        } catch (err) {
-          if (!isClosed) {
-            const errorBody = openAIErrorBody(
-              err instanceof Error ? err.message : "Service unavailable",
-              "api_error",
-              "service_unavailable",
-            );
-            await queueChunk(`data: ${JSON.stringify(errorBody)}\n\n`);
-          }
-        } finally {
-          if (!isClosed) {
-            isClosed = true;
-            controller.close();
-          }
-        }
+        },
       },
-    }, {
-      highWaterMark: config.streaming.highWaterMark,
-    });
+      {
+        highWaterMark: config.streaming.highWaterMark,
+      },
+    );
 
     return new Response(stream, {
       status: 200,

@@ -39,7 +39,7 @@ Deno.test("GET /v1/usage returns expected top-level contract", async () => {
     assertEquals(response.status, 200);
     assertEquals(response.headers.get("Content-Type"), "application/json");
 
-    const body = await response.json() as Record<string, unknown>;
+    const body = (await response.json()) as Record<string, unknown>;
     assertEquals(typeof body.process, "object");
     assertEquals(typeof body.totals, "object");
     assertEquals(typeof body.endpoints, "object");
@@ -132,7 +132,7 @@ Deno.test("usage endpoint reflects live updates on a real server", async () => {
 
       const secondUsage = await fetch(`http://127.0.0.1:${port}/v1/usage`);
       assertEquals(secondUsage.status, 200);
-      const payload = await secondUsage.json() as {
+      const payload = (await secondUsage.json()) as {
         endpoints: Record<string, { calls: number }>;
       };
 

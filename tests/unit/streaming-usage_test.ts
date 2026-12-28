@@ -96,75 +96,63 @@ Deno.test("estimateTokens — rounds up fractional tokens", () => {
 // Streaming usage propagation through openai-translate (Phases 3+4)
 // ---------------------------------------------------------------------------
 
-Deno.test(
-  "anthropicStreamEventToOpenAI — message_delta with usage emits stop chunk + usage chunk",
-  () => {
-    const state = makeStreamState("gpt-4o");
-    const event: StreamEvent = {
-      type: "message_delta",
-      delta: { type: "stop_reason", stop_reason: "end_turn" },
-      usage: { input_tokens: 42, output_tokens: 18 },
-    };
-    const result = anthropicStreamEventToOpenAI(event, state);
-    assertEquals(result !== null, true);
+Deno.test("anthropicStreamEventToOpenAI — message_delta with usage emits stop chunk + usage chunk", () => {
+  const state = makeStreamState("gpt-4o");
+  const event: StreamEvent = {
+    type: "message_delta",
+    delta: { type: "stop_reason", stop_reason: "end_turn" },
+    usage: { input_tokens: 42, output_tokens: 18 },
+  };
+  const result = anthropicStreamEventToOpenAI(event, state);
+  assertEquals(result !== null, true);
 
-    // Should contain two SSE lines
-    const lines = result!.split("\n\n").filter((l) =>
-      l.trim().startsWith("data:")
-    );
-    assertEquals(lines.length, 2);
+  // Should contain two SSE lines
+  const lines = result!
+    .split("\n\n")
+    .filter((l) => l.trim().startsWith("data:"));
+  assertEquals(lines.length, 2);
 
-    // First line: stop chunk
-    const stopChunk = JSON.parse(lines[0].replace("data: ", "").trim());
-    assertEquals(stopChunk.choices[0].finish_reason, "stop");
+  // First line: stop chunk
+  const stopChunk = JSON.parse(lines[0].replace("data: ", "").trim());
+  assertEquals(stopChunk.choices[0].finish_reason, "stop");
 
-    // Second line: usage chunk with empty choices
-    const usageChunk = JSON.parse(lines[1].replace("data: ", "").trim());
-    assertEquals(usageChunk.choices.length, 0);
-    assertEquals(usageChunk.usage.prompt_tokens, 42);
-    assertEquals(usageChunk.usage.completion_tokens, 18);
-    assertEquals(usageChunk.usage.total_tokens, 60);
-    assertEquals(usageChunk.usage.prompt_tokens_details.cached_tokens, 0);
-    assertEquals(
-      usageChunk.usage.completion_tokens_details.reasoning_tokens,
-      0,
-    );
-  },
-);
+  // Second line: usage chunk with empty choices
+  const usageChunk = JSON.parse(lines[1].replace("data: ", "").trim());
+  assertEquals(usageChunk.choices.length, 0);
+  assertEquals(usageChunk.usage.prompt_tokens, 42);
+  assertEquals(usageChunk.usage.completion_tokens, 18);
+  assertEquals(usageChunk.usage.total_tokens, 60);
+  assertEquals(usageChunk.usage.prompt_tokens_details.cached_tokens, 0);
+  assertEquals(usageChunk.usage.completion_tokens_details.reasoning_tokens, 0);
+});
 
-Deno.test(
-  "anthropicStreamEventToOpenAI — message_delta without usage emits only stop chunk",
-  () => {
-    const state = makeStreamState("gpt-4o");
-    const event: StreamEvent = {
-      type: "message_delta",
-      delta: { type: "stop_reason", stop_reason: "end_turn" },
-    };
-    const result = anthropicStreamEventToOpenAI(event, state);
-    assertEquals(result !== null, true);
+Deno.test("anthropicStreamEventToOpenAI — message_delta without usage emits only stop chunk", () => {
+  const state = makeStreamState("gpt-4o");
+  const event: StreamEvent = {
+    type: "message_delta",
+    delta: { type: "stop_reason", stop_reason: "end_turn" },
+  };
+  const result = anthropicStreamEventToOpenAI(event, state);
+  assertEquals(result !== null, true);
 
-    const lines = result!.split("\n\n").filter((l) =>
-      l.trim().startsWith("data:")
-    );
-    assertEquals(lines.length, 1);
+  const lines = result!
+    .split("\n\n")
+    .filter((l) => l.trim().startsWith("data:"));
+  assertEquals(lines.length, 1);
 
-    const chunk = JSON.parse(lines[0].replace("data: ", "").trim());
-    assertEquals(chunk.choices[0].finish_reason, "stop");
-  },
-);
+  const chunk = JSON.parse(lines[0].replace("data: ", "").trim());
+  assertEquals(chunk.choices[0].finish_reason, "stop");
+});
 
-Deno.test(
-  "anthropicStreamEventToOpenAI — usage state stored on StreamState after message_delta with usage",
-  () => {
-    const state = makeStreamState("gpt-4o");
-    const event: StreamEvent = {
-      type: "message_delta",
-      delta: { type: "stop_reason", stop_reason: "end_turn" },
-      usage: { input_tokens: 10, output_tokens: 5 },
-    };
-    anthropicStreamEventToOpenAI(event, state);
-    assertEquals(state.usage?.prompt_tokens, 10);
-    assertEquals(state.usage?.completion_tokens, 5);
-    assertEquals(state.usage?.total_tokens, 15);
-  },
-);
+Deno.test("anthropicStreamEventToOpenAI — usage state stored on StreamState after message_delta with usage", () => {
+  const state = makeStreamState("gpt-4o");
+  const event: StreamEvent = {
+    type: "message_delta",
+    delta: { type: "stop_reason", stop_reason: "end_turn" },
+    usage: { input_tokens: 10, output_tokens: 5 },
+  };
+  anthropicStreamEventToOpenAI(event, state);
+  assertEquals(state.usage?.prompt_tokens, 10);
+  assertEquals(state.usage?.completion_tokens, 5);
+  assertEquals(state.usage?.total_tokens, 15);
+});

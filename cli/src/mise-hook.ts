@@ -38,11 +38,13 @@ function hookToml(): string {
 
 function miseConfDDir(): string {
   const xdgConfigHome = Deno.env.get("XDG_CONFIG_HOME");
-  const base = xdgConfigHome ? join(xdgConfigHome, "mise") : join(
-    Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".",
-    ".config",
-    "mise",
-  );
+  const base = xdgConfigHome
+    ? join(xdgConfigHome, "mise")
+    : join(
+        Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".",
+        ".config",
+        "mise",
+      );
   return join(base, "conf.d");
 }
 

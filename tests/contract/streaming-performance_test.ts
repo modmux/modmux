@@ -19,10 +19,12 @@ function postJSON(path: string, body: unknown): Request {
 
 const VALID_STREAMING_BODY = {
   model: "claude-3-5-sonnet-20241022",
-  messages: [{
-    role: "user",
-    content: "Say 'Hello' and then count to 5 slowly.",
-  }],
+  messages: [
+    {
+      role: "user",
+      content: "Say 'Hello' and then count to 5 slowly.",
+    },
+  ],
   max_tokens: 50,
   stream: true,
 };
@@ -98,9 +100,9 @@ function hasSuccessfulModelOutput(stream: string): boolean {
       hasError = true;
     }
 
-    const dataLine = event.split(/\r?\n/).find((line) =>
-      line.startsWith("data:")
-    );
+    const dataLine = event
+      .split(/\r?\n/)
+      .find((line) => line.startsWith("data:"));
     if (!dataLine) continue;
 
     try {
@@ -216,61 +218,46 @@ Deno.test(
   },
 );
 
-Deno.test(
-  "Streaming performance excludes synthetic upstream error text",
-  () => {
-    const syntheticError = {
-      type: "content_block_delta",
-      index: 0,
-      delta: {
-        type: "text_delta",
-        text: "Error: overloaded_error (HTTP 503)",
-      },
-    };
-    const modelOutput = {
-      type: "content_block_delta",
-      index: 0,
-      delta: { type: "text_delta", text: "Hello" },
-    };
-    const modelOutputEvent = `event: content_block_delta\ndata: ${
-      JSON.stringify(modelOutput)
-    }`;
-    const syntheticErrorEvent = `event: content_block_delta\ndata: ${
-      JSON.stringify(syntheticError)
-    }`;
-    const sseErrorEvent = `event: error\ndata: ${
-      JSON.stringify({
-        type: "error",
-        error: {
-          type: "overloaded_error",
-          message: "upstream failed",
-          param: null,
-        },
-      })
-    }`;
+Deno.test("Streaming performance excludes synthetic upstream error text", () => {
+  const syntheticError = {
+    type: "content_block_delta",
+    index: 0,
+    delta: {
+      type: "text_delta",
+      text: "Error: overloaded_error (HTTP 503)",
+    },
+  };
+  const modelOutput = {
+    type: "content_block_delta",
+    index: 0,
+    delta: { type: "text_delta", text: "Hello" },
+  };
+  const modelOutputEvent = `event: content_block_delta\ndata: ${JSON.stringify(
+    modelOutput,
+  )}`;
+  const syntheticErrorEvent = `event: content_block_delta\ndata: ${JSON.stringify(
+    syntheticError,
+  )}`;
+  const sseErrorEvent = `event: error\ndata: ${JSON.stringify({
+    type: "error",
+    error: {
+      type: "overloaded_error",
+      message: "upstream failed",
+      param: null,
+    },
+  })}`;
 
-    assertEquals(
-      hasSuccessfulModelOutput(
-        syntheticErrorEvent,
-      ),
-      false,
-    );
-    assertEquals(
-      hasSuccessfulModelOutput(modelOutputEvent),
-      true,
-    );
-    assertEquals(
-      hasSuccessfulModelOutput(
-        `${modelOutputEvent}\n\n${syntheticErrorEvent}`,
-      ),
-      false,
-    );
-    assertEquals(
-      hasSuccessfulModelOutput(`${modelOutputEvent}\n\n${sseErrorEvent}`),
-      false,
-    );
-  },
-);
+  assertEquals(hasSuccessfulModelOutput(syntheticErrorEvent), false);
+  assertEquals(hasSuccessfulModelOutput(modelOutputEvent), true);
+  assertEquals(
+    hasSuccessfulModelOutput(`${modelOutputEvent}\n\n${syntheticErrorEvent}`),
+    false,
+  );
+  assertEquals(
+    hasSuccessfulModelOutput(`${modelOutputEvent}\n\n${sseErrorEvent}`),
+    false,
+  );
+});
 
 Deno.test(
   "POST /v1/messages - streaming performance baseline",

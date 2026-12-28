@@ -7,16 +7,16 @@ interface DisclosureSection {
 }
 
 const SECTION_EMOJIS: Record<string, string> = {
-  "quick": "🚀",
-  "start": "🚀",
-  "install": "📦",
-  "config": "🔧",
-  "advanced": "🔧",
-  "troubleshoot": "🆘",
-  "help": "❓",
-  "example": "📖",
-  "api": "📚",
-  "reference": "📚",
+  quick: "🚀",
+  start: "🚀",
+  install: "📦",
+  config: "🔧",
+  advanced: "🔧",
+  troubleshoot: "🆘",
+  help: "❓",
+  example: "📖",
+  api: "📚",
+  reference: "📚",
 };
 
 function getEmojiForSection(title: string): string {

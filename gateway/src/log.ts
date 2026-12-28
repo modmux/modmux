@@ -74,7 +74,10 @@ export async function readLastLogLines(
   const logPath = await resolveReadableLogPath();
   try {
     const text = await Deno.readTextFile(logPath);
-    const lines = text.trim().split("\n").filter((l) => l.trim());
+    const lines = text
+      .trim()
+      .split("\n")
+      .filter((l) => l.trim());
     return lines
       .filter((line) => {
         try {

@@ -16,9 +16,11 @@ import { startDeviceFlow } from "@modmux/gateway";
 const FAKE_GITHUB_TOKEN = "ghp_fake_test_token";
 
 function makeTokenResponse(
-  overrides: Partial<
-    { token: string; expires_at: string; refresh_in: number }
-  > = {},
+  overrides: Partial<{
+    token: string;
+    expires_at: string;
+    refresh_in: number;
+  }> = {},
 ): Response {
   const body = {
     token: "tid=test123;exp=9999999999",
@@ -73,10 +75,7 @@ Deno.test("getToken() - uses GH_TOKEN env when present", async () => {
   Deno.env.set("GH_TOKEN", FAKE_GITHUB_TOKEN);
 
   const seenAuthHeaders: string[] = [];
-  globalThis.fetch = ((
-    _input: string | URL | Request,
-    init?: RequestInit,
-  ) => {
+  globalThis.fetch = ((_input: string | URL | Request, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     seenAuthHeaders.push(headers.get("Authorization") ?? "");
 
@@ -279,22 +278,18 @@ Deno.test("getToken() - TLS TypeError → throws TlsCertificateError", async () 
 // Test: device flow TLS failure → throws TlsCertificateError
 // ---------------------------------------------------------------------------
 
-Deno.test(
-  "startDeviceFlow() - TLS TypeError → throws TlsCertificateError",
-  async () => {
-    const original = globalThis.fetch;
-    globalThis.fetch =
-      ((_input: string | URL | Request, _init?: RequestInit) => {
-        return Promise.reject(new TypeError("certificate verify failed"));
-      }) as typeof globalThis.fetch;
+Deno.test("startDeviceFlow() - TLS TypeError → throws TlsCertificateError", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = ((_input: string | URL | Request, _init?: RequestInit) => {
+    return Promise.reject(new TypeError("certificate verify failed"));
+  }) as typeof globalThis.fetch;
 
-    try {
-      await assertRejects(() => startDeviceFlow(), TlsCertificateError);
-    } finally {
-      globalThis.fetch = original;
-    }
-  },
-);
+  try {
+    await assertRejects(() => startDeviceFlow(), TlsCertificateError);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
 
 // ---------------------------------------------------------------------------
 // Test: v2 404 → v1 200 fallback succeeds
@@ -306,11 +301,12 @@ Deno.test("getToken() - v2 404 then v1 200 → succeeds via fallback", async () 
   const seenUrls: string[] = [];
   const original = globalThis.fetch;
   globalThis.fetch = ((input: string | URL | Request, _init?: RequestInit) => {
-    const url = typeof input === "string"
-      ? input
-      : input instanceof URL
-      ? input.toString()
-      : input.url;
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
     seenUrls.push(url);
 
     if (url.endsWith("/copilot_internal/v2/token")) {
@@ -348,11 +344,12 @@ Deno.test("getToken() - v2 404 and v1 404 → throws diagnostic NetworkError", a
   const seenUrls: string[] = [];
   const original = globalThis.fetch;
   globalThis.fetch = ((input: string | URL | Request, _init?: RequestInit) => {
-    const url = typeof input === "string"
-      ? input
-      : input instanceof URL
-      ? input.toString()
-      : input.url;
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
     seenUrls.push(url);
     return Promise.resolve(new Response("Not Found", { status: 404 }));
   }) as typeof globalThis.fetch;

@@ -101,21 +101,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isQuotaSnapshot(value: unknown): value is GitHubQuotaSnapshot {
   if (!isRecord(value)) return false;
-  return typeof value.entitlement === "number" &&
+  return (
+    typeof value.entitlement === "number" &&
     typeof value.remaining === "number" &&
     typeof value.unlimited === "boolean" &&
     typeof value.overage_count === "number" &&
     typeof value.overage_permitted === "boolean" &&
     typeof value.percent_remaining === "number" &&
     (value.quota_id === undefined || typeof value.quota_id === "string") &&
-    (value.reset_date === undefined || typeof value.reset_date === "string");
+    (value.reset_date === undefined || typeof value.reset_date === "string")
+  );
 }
 
 function isPlaceholderQuotaSnapshot(snapshot: GitHubQuotaSnapshot): boolean {
-  return snapshot.entitlement === 1 &&
+  return (
+    snapshot.entitlement === 1 &&
     snapshot.remaining === 0 &&
     snapshot.percent_remaining === 100 &&
-    snapshot.overage_count === 0;
+    snapshot.overage_count === 0
+  );
 }
 
 export function selectGitHubQuotaSnapshot(
@@ -184,14 +188,16 @@ function toUsageData(
 function isAuthenticationError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   const message = error.message.toLowerCase();
-  return message.includes("401") ||
+  return (
+    message.includes("401") ||
     message.includes("403") ||
     message.includes("unauthorized") ||
     message.includes("forbidden") ||
     message.includes("authentication") ||
     message.includes("invalid token") ||
     message.includes("expired token") ||
-    message.includes("not logged in");
+    message.includes("not logged in")
+  );
 }
 
 async function loadStoredToken(): Promise<AuthToken | null> {
@@ -241,21 +247,22 @@ async function fetchCopilotUser(
     throw new Error(body || `HTTP ${response.status}`);
   }
 
-  const parsed = await response.json() as unknown;
+  const parsed = (await response.json()) as unknown;
   if (!isRecord(parsed)) {
     throw new Error("Invalid Copilot usage payload");
   }
 
   return {
-    quota_reset_date: typeof parsed.quota_reset_date === "string"
-      ? parsed.quota_reset_date
-      : undefined,
+    quota_reset_date:
+      typeof parsed.quota_reset_date === "string"
+        ? parsed.quota_reset_date
+        : undefined,
     quota_snapshots: isRecord(parsed.quota_snapshots)
       ? Object.fromEntries(
-        Object.entries(parsed.quota_snapshots).filter(([, value]) =>
-          isQuotaSnapshot(value)
-        ) as Array<[string, GitHubQuotaSnapshot]>,
-      )
+          Object.entries(parsed.quota_snapshots).filter(([, value]) =>
+            isQuotaSnapshot(value),
+          ) as Array<[string, GitHubQuotaSnapshot]>,
+        )
       : undefined,
   };
 }
@@ -269,7 +276,7 @@ async function fetchInternalUsage(
     cachedQuotaData &&
     cachedTokenFingerprint === fingerprint &&
     cachedQuotaData.status === "authenticated" &&
-    (copilotSdkRuntimeDeps.now() - lastFetchTime) < CACHE_DURATION_MS
+    copilotSdkRuntimeDeps.now() - lastFetchTime < CACHE_DURATION_MS
   ) {
     return cachedQuotaData;
   }
@@ -313,9 +320,7 @@ export function shutdownCopilotSdkTracking(): void {
   // Nothing persistent to stop.
 }
 
-export async function fetchGitHubCopilotQuota(): Promise<
-  GitHubCopilotUsageData | null
-> {
+export async function fetchGitHubCopilotQuota(): Promise<GitHubCopilotUsageData | null> {
   const token = await loadStoredToken();
   if (!token || token.expiresAt <= Date.now()) {
     return buildUsageData("unauthenticated");
@@ -337,7 +342,7 @@ export function __resetCopilotSdkTestState(): void {
 
 export function getCachedQuotaData(): GitHubCopilotUsageData | null {
   const now = Date.now();
-  if (cachedQuotaData && (now - lastFetchTime) < CACHE_DURATION_MS) {
+  if (cachedQuotaData && now - lastFetchTime < CACHE_DURATION_MS) {
     return cachedQuotaData;
   }
   return null;

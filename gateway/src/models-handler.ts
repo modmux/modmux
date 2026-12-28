@@ -12,13 +12,12 @@ export async function handleModels(): Promise<Response> {
     advertisedModelIds.push("auto");
   }
 
-  const models: OpenAIModel[] = advertisedModelIds
-    .map((id) => ({
-      id,
-      object: "model" as const,
-      created,
-      owned_by: "github-copilot",
-    }));
+  const models: OpenAIModel[] = advertisedModelIds.map((id) => ({
+    id,
+    object: "model" as const,
+    created,
+    owned_by: "github-copilot",
+  }));
 
   const list: OpenAIModelList = { object: "list", data: models };
   return jsonResponse(list);

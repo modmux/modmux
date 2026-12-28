@@ -33,7 +33,7 @@ export const DEFAULT_MODEL_MAP: Record<string, string> = {
   // Codex defaults
   "codex-mini-latest": "gpt-4o-mini",
   // Generic aliases
-  "default": "gpt-41-copilot",
+  default: "gpt-41-copilot",
 };
 
 /**

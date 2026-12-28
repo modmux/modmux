@@ -4,7 +4,8 @@ export function modelFamily(model: string): ModelFamily {
   const lower = model.toLowerCase();
   if (lower.includes("claude")) return "claude";
   if (
-    lower.includes("codex") || lower.startsWith("gpt") ||
+    lower.includes("codex") ||
+    lower.startsWith("gpt") ||
     /^o[134]\b/.test(lower)
   ) {
     return "openai";
@@ -28,9 +29,7 @@ export function subfamilyRank(
   if (requested.includes("haiku")) return candidate.includes("haiku") ? 2 : 0;
   if (requested.includes("codex")) return candidate.includes("codex") ? 2 : 0;
   if (requested.includes("gpt-4o")) return candidate.includes("gpt-4o") ? 2 : 0;
-  if (
-    requested.includes("gpt-4.1") || requested.includes("gpt-41")
-  ) {
+  if (requested.includes("gpt-4.1") || requested.includes("gpt-41")) {
     return candidate.includes("gpt-4.1") || candidate.includes("gpt-41")
       ? 2
       : 0;

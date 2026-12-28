@@ -33,8 +33,7 @@ async function checkPort(port: number): Promise<boolean> {
 // ---------------------------------------------------------------------------
 
 Deno.test({
-  name:
-    "daemon — modmux start binds to 127.0.0.1:11435 and /health returns 200",
+  name: "daemon — modmux start binds to 127.0.0.1:11435 and /health returns 200",
   ignore: true, // TODO: enable after T014/T016/T017 complete
   async fn() {
     const stat = await Deno.stat("bin/modmux").catch(() => null);
@@ -65,7 +64,7 @@ Deno.test({
 
     const resp = await fetch("http://127.0.0.1:11435/health");
     assertEquals(resp.status, 200);
-    const body = await resp.json() as Record<string, unknown>;
+    const body = (await resp.json()) as Record<string, unknown>;
     assertEquals(body.status, "ok");
 
     const stop = await new Deno.Command("bin/modmux", {

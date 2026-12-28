@@ -20,9 +20,7 @@ interface StatusRuntimeDeps {
   fetchGitHubCopilotQuota: () => Promise<GitHubCopilotUsageData | null>;
 }
 
-async function defaultFetchGitHubCopilotQuota(): Promise<
-  GitHubCopilotUsageData | null
-> {
+async function defaultFetchGitHubCopilotQuota(): Promise<GitHubCopilotUsageData | null> {
   const { fetchGitHubCopilotQuota } = await import("./copilot-sdk.ts");
   return await fetchGitHubCopilotQuota();
 }
@@ -199,15 +197,15 @@ export function formatStatus(
     stateLine = "State:    Not running";
   }
 
-  const agentsLine = agents.length > 0
-    ? `Agents:   ${agents.join(", ")}`
-    : "Agents:   none";
+  const agentsLine =
+    agents.length > 0 ? `Agents:   ${agents.join(", ")}` : "Agents:   none";
 
-  const authLine = state.authStatus === "authenticated"
-    ? "Copilot:  Authenticated \u2713"
-    : state.authStatus === "unauthenticated"
-    ? "Copilot:  Not authenticated"
-    : "Copilot:  Unknown";
+  const authLine =
+    state.authStatus === "authenticated"
+      ? "Copilot:  Authenticated \u2713"
+      : state.authStatus === "unauthenticated"
+        ? "Copilot:  Not authenticated"
+        : "Copilot:  Unknown";
 
   const versionLine = `Version:  v${version}`;
 
@@ -216,9 +214,9 @@ export function formatStatus(
   if (state.copilotUsage) {
     const { used, total, remainingPercentage, status } = state.copilotUsage;
     if (status === "authenticated") {
-      usageLine = `Usage:    ${used}/${total} requests (${
-        remainingPercentage.toFixed(0)
-      }% remaining)`;
+      usageLine = `Usage:    ${used}/${total} requests (${remainingPercentage.toFixed(
+        0,
+      )}% remaining)`;
     } else {
       usageLine = `Usage:    Not available (${status})`;
     }

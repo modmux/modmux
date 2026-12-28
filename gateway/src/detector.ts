@@ -43,10 +43,7 @@ function resolveBinaryDirs(overrides?: string[]): string[] {
 
   const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? "";
   if (home) {
-    dirs.push(
-      `${home}/.local/bin`,
-      `${home}/go/bin`,
-    );
+    dirs.push(`${home}/.local/bin`, `${home}/go/bin`);
   }
   if (isWindows) {
     // Add Windows-specific paths if needed

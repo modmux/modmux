@@ -56,7 +56,7 @@ async function extractUsageDimensions(
   }
 
   try {
-    const body = await req.clone().json() as Record<string, unknown>;
+    const body = (await req.clone().json()) as Record<string, unknown>;
     if (typeof body.model === "string" && body.model.trim()) {
       dimensions.model = body.model;
     }
@@ -104,11 +104,13 @@ export async function handleRequest(req: Request): Promise<Response> {
     } else if (req.method === "POST" && url.pathname === "/v1/messages") {
       response = await handleMessages(req);
     } else if (
-      req.method === "POST" && url.pathname === "/v1/messages/count_tokens"
+      req.method === "POST" &&
+      url.pathname === "/v1/messages/count_tokens"
     ) {
       response = await handleCountTokens(req);
     } else if (
-      req.method === "POST" && url.pathname === "/v1/chat/completions"
+      req.method === "POST" &&
+      url.pathname === "/v1/chat/completions"
     ) {
       response = await handleChatCompletions(req);
     } else if (req.method === "POST" && url.pathname === "/v1/responses") {
@@ -118,12 +120,7 @@ export async function handleRequest(req: Request): Promise<Response> {
     } else if (req.method === "GET" && url.pathname === "/v1/usage") {
       response = jsonResponse(await getUsageMetricsSnapshotWithGitHub());
     } else {
-      response = errorResponse(
-        404,
-        "invalid_request_error",
-        "Not found",
-        null,
-      );
+      response = errorResponse(404, "invalid_request_error", "Not found", null);
     }
 
     if (endpoint !== null) {
@@ -163,9 +160,11 @@ export async function handleRequest(req: Request): Promise<Response> {
   }
 }
 
-export async function startServer(): Promise<
-  { port: number; finished: Promise<void>; stop: () => Promise<void> }
-> {
+export async function startServer(): Promise<{
+  port: number;
+  finished: Promise<void>;
+  stop: () => Promise<void>;
+}> {
   await initializeServerRuntime();
   const config = await getConfig();
   await initializeUsageMetrics(config.usageMetrics);

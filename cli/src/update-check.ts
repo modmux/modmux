@@ -49,11 +49,11 @@ async function fetchLatestVersion(): Promise<string | null> {
   try {
     const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
     const res = await fetch(GITHUB_API, {
-      headers: { "Accept": "application/vnd.github+json" },
+      headers: { Accept: "application/vnd.github+json" },
       signal,
     });
     if (!res.ok) return null;
-    const release = await res.json() as GithubRelease;
+    const release = (await res.json()) as GithubRelease;
     return release.tag_name.replace(/^v/, "");
   } catch {
     return null;
@@ -121,10 +121,10 @@ function isNewerVersion(candidate: string, current: string): boolean {
   if (candidateStable !== currentStable) return candidateStable;
   if (candidateStable) return false;
 
-  return comparePrerelease(
-    candidateVersion.prerelease,
-    currentVersion.prerelease,
-  ) > 0;
+  return (
+    comparePrerelease(candidateVersion.prerelease, currentVersion.prerelease) >
+    0
+  );
 }
 
 /**
