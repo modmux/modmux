@@ -119,6 +119,29 @@ Deno lint does not check. Only the `no-useless-escape`, `unicorn/*` and
 parity config; the others are parity work (convert the suppression, compare
 the `no-unused-vars` semantics).
 
+### Result with the shared config (#21)
+
+`.oxlintrc.json` turns oxlint's default category off and lists every rule. For
+each Deno rule, a snippet that breaks it was run through `deno lint`, oxlint
+1.99.0 and tsc 7.1.2 with the shared tsconfig. `no-delete-var` and `no-with`
+were not probed, because modules reject that syntax anyway.
+
+| Deno rules                                             | Now caught by |
+| ------------------------------------------------------ | ------------- |
+| 57 same-named rules                                    | oxlint        |
+| `no-new-symbol`                                        | oxlint `no-new-native-nonconstructor`, and tsc |
+| `no-window`, `no-window-prefix`                        | oxlint `no-restricted-globals` for `window` |
+| `getter-return`, `no-dupe-class-members`               | tsc only; oxlint reports nothing for them in `.ts` files |
+| `no-await-in-sync-fn`, `no-dupe-args`, `no-octal`, `no-import-assertions` | tsc |
+| `no-empty-enum`                                        | nothing; accepted, as the code has no enums |
+| `no-invalid-triple-slash-reference`                    | nothing; accepted, as the code has no such references |
+| `ban-unknown-rule-code`, `ban-untagged-ignore`         | nothing; accepted |
+| `ban-unused-ignore`                                    | oxlint `reportUnusedDisableDirectives` |
+| `no-deprecated-deno-api`, `no-sloppy-imports`, `no-unversioned-import` | obsolete after migration |
+
+The versions are the newest that were at least seven days old, so they are
+slightly behind the table above.
+
 ## 3. Format Parity
 
 `deno fmt` defaults: 80 columns, 2-space indent, double quotes, semicolons. The

@@ -2,3 +2,5 @@ packages:
   - cli
   - gateway
   - providers
+# Skip releases younger than 7 days, in case one is compromised.
+minimumReleaseAge: 10080
