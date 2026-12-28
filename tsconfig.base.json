@@ -2,6 +2,7 @@
   "compilerOptions": {
     // Deno's type-checking defaults, stated explicitly (specs/032-deno-migration, ADR-001).
     "strict": true,
+    "isolatedModules": true,
     "noImplicitOverride": true,
     "useUnknownInCatchVariables": true,
     "allowUnreachableCode": false,

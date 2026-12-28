@@ -31,6 +31,7 @@ explicitly.
 | ------------------------------ | ------------ | ------------------- |
 | `strict` (and sub-flags)       | true         | true                |
 | `noImplicitOverride`           | true         | true (**not** implied by `strict`) |
+| `isolatedModules`              | true         | true (**not** implied by `strict`) |
 | `useUnknownInCatchVariables`   | true         | true                |
 | `allowUnreachableCode`         | false        | false               |
 | `allowUnusedLabels`            | false        | false               |
