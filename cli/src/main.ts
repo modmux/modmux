@@ -612,7 +612,6 @@ async function runTUI(updateVersion: string | null): Promise<void> {
 
       showCursor();
       Deno.exit(applyError ? 1 : 0);
-      return;
     }
   }
 }
@@ -760,7 +759,6 @@ async function main() {
         const agentNames = config?.agents.map((a) => a.agentName) ?? [];
         console.log(formatStatus(state, agentNames, VERSION));
         Deno.exit(0);
-        return;
       }
       // T037: TTY bare invocation → open TUI
       await runTUI(await checkForNewerVersion());

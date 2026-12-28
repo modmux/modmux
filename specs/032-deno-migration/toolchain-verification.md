@@ -31,6 +31,7 @@ explicitly.
 | ------------------------------ | ------------ | ------------------- |
 | `strict` (and sub-flags)       | true         | true                |
 | `noImplicitOverride`           | true         | true (**not** implied by `strict`) |
+| `isolatedModules`              | true         | true (**not** implied by `strict`) |
 | `useUnknownInCatchVariables`   | true         | true                |
 | `allowUnreachableCode`         | false        | false               |
 | `allowUnusedLabels`            | false        | false               |
@@ -52,6 +53,21 @@ errors that are all explained by missing Deno and JSR type declarations
 (`Deno` namespace, unresolved `jsr:` modules and the `undefined` values that
 cascade from them). A real type-check result needs the `Deno.*` removal work
 (M2) first, so that part is **not** yet verifiable.
+
+### Result with the shared tsconfig (#20)
+
+`pnpm typecheck` covers the same 98 files as `deno task check` and reports 790
+errors: 774 name the missing `Deno` namespace, and 16 follow from it. With
+Deno's own type declarations supplied temporarily, the same config reports
+none, so M2 should bring the count to zero. Until then the script is
+informational and is not a required check.
+
+- The `lib` is `ESNext` plus `DOM`. `@types/node` alone left 37 errors that are
+  unrelated to `Deno`, mostly because it types `Response.json()` as `unknown`.
+- Deno documents `allowUnreachableCode: false` but does not report violations.
+  tsc does, and found two redundant `return` statements after `Deno.exit`.
+- tsc's `TextDecoderStream` accepts only `ArrayBuffer`-backed chunks, so
+  `normalizeResponsesStream` now says so in its parameter type.
 
 ## 2. Lint Parity
 

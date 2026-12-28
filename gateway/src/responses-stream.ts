@@ -10,7 +10,7 @@ function isObject(value: unknown): value is JsonObject {
  * ID seen at each output_index. Text and lifecycle events must not be deduped.
  */
 export function normalizeResponsesStream(
-  body: ReadableStream<Uint8Array>,
+  body: ReadableStream<Uint8Array<ArrayBuffer>>,
 ): ReadableStream<Uint8Array> {
   const ids = new Map<number, string>();
 
