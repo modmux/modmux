@@ -44,9 +44,25 @@ must be captured on a machine with network access before the first runtime
 change merges:
 
 - `deno task quality` result and wall time (lint, fmt, check, test).
-- Streaming-performance output from
-  `tests/contract/streaming-performance_test.ts` (prints a latency summary).
+- Streaming-performance output (first-chunk latency, chunk count, total time)
+  from `tests/contract/streaming-performance_test.ts`. See the prerequisites
+  below before trusting the numbers.
 - Per-suite test wall time.
+
+### Streaming-performance prerequisites
+
+As written, the test runs with a temporary `HOME`, so it does not see a stored
+Copilot token. Without credentials it either passes on a `503` response or, on a
+`200` response, times an SSE stream that may only contain an error event; the
+test counts any chunk. A latency number is only a valid baseline when:
+
+1. A valid Copilot token is available to the test process inside the temporary
+   `HOME` (for example by seeding the token store before the request).
+2. The response is `200` and the stream carries model output.
+3. The stream contains no `error` events.
+
+Discard runs that do not meet all three. If the test cannot be run this way,
+capture the baseline with a dedicated script instead and record it here.
 
 Reproduce:
 
