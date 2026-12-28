@@ -123,21 +123,29 @@ the `no-unused-vars` semantics).
 
 `.oxlintrc.json` turns oxlint's default category off and lists every rule. For
 each Deno rule, a snippet that breaks it was run through `deno lint`, oxlint
-1.99.0 and tsc 7.1.2 with the shared tsconfig. `no-delete-var` and `no-with`
-were not probed, because modules reject that syntax anyway.
+1.99.0 and tsc 7.1.2 with the shared tsconfig, followed by 157 variants of the
+rules most likely to differ. `no-delete-var` and `no-with` were not probed,
+because modules reject that syntax anyway. Five rules need options to match
+Deno: `no-unused-vars`, `valid-typeof`, `prefer-const`, `ban-ts-comment` and
+`no-namespace`.
 
 | Deno rules                                             | Now caught by |
 | ------------------------------------------------------ | ------------- |
 | 57 same-named rules                                    | oxlint        |
 | `no-new-symbol`                                        | oxlint `no-new-native-nonconstructor`, and tsc |
 | `no-window`, `no-window-prefix`                        | oxlint `no-restricted-globals` for `window` |
-| `getter-return`, `no-dupe-class-members`               | tsc only; oxlint reports nothing for them in `.ts` files |
+| `no-dupe-class-members`                                | tsc only; oxlint reports nothing for it in `.ts` files |
+| `getter-return`                                        | partly: tsc reports getters with no `return` at all. Accepted: getters that return on only some paths, use a bare `return;`, or are defined with `Object.defineProperty` |
 | `no-await-in-sync-fn`, `no-dupe-args`, `no-octal`, `no-import-assertions` | tsc |
 | `no-empty-enum`                                        | nothing; accepted, as the code has no enums |
 | `no-invalid-triple-slash-reference`                    | nothing; accepted, as the code has no such references |
 | `ban-unknown-rule-code`, `ban-untagged-ignore`         | nothing; accepted |
 | `ban-unused-ignore`                                    | oxlint `reportUnusedDisableDirectives` |
 | `no-deprecated-deno-api`, `no-sloppy-imports`, `no-unversioned-import` | obsolete after migration |
+
+Two smaller differences are accepted. oxlint misses self-assignment through an
+index (`a[0] = a[0]`), and it is slightly stricter in a few cases, such as
+unused type declarations and `do {} while (false)`.
 
 The versions are the newest that were at least seven days old, so they are
 slightly behind the table above.
