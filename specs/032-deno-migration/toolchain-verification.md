@@ -146,7 +146,7 @@ Takeaways:
 
 ## Still To Verify
 
-- TTY, Vitest, Windows, and full type-check coverage noted in the
+- Linux and Windows TTY, Windows service, and full type-check coverage noted in the
   [JSR compatibility report](jsr-compatibility.md).
 - tsc 7 type-check of the real code after Deno APIs are removed (M2).
 - Confirm the "expected to be covered by tsc" rules once the code type-checks.
