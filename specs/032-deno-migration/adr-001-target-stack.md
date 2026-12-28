@@ -24,7 +24,7 @@ self-contained binary per platform with a self-upgrade command.
 | Type checking       | TypeScript 7 (`tsc --noEmit`)                             |
 | Tests               | Vitest                                                    |
 | Runtime for CLI     | Bun, used to compile and run the CLI binary only          |
-| Libraries           | Runtime-neutral; portability rule planned as ADR-002 (#15) |
+| Portability         | Web standards (WinterTC) first, then `node:*`, then Bun, as a last resort; see [ADR-002](adr-002-portability-rule.md) |
 
 ### Notes per choice
 
