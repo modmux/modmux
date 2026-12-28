@@ -76,7 +76,7 @@ report (#17); the resulting configs are implemented in #20 and #21.
 - **Bun for everything** (runtime, tests, package manager): smallest migration,
   but repeats the Deno mistake of coupling the whole codebase to one runtime.
 - **Node SEA instead of Bun for binaries**: keeps one runtime, but binary
-  tooling is less mature and cross-compilation is more work. Remains the
+tooling is less mature and cross-compilation is more work. Remains the
   fallback if Bun becomes unsuitable.
 - **Biome instead of oxc**: viable, but oxc was the stated preference.
 - **Go or Rust rewrite now**: deferred; evaluated separately in milestone M6
@@ -93,7 +93,10 @@ report (#17); the resulting configs are implemented in #20 and #21.
 
 ## Verification
 
-Pending. Availability and versions of the chosen tools are to be recorded in
-the toolchain verification report (#17), and `jsr:` package compatibility in
-the JSR compatibility report (#16). Neither result is recorded yet, so this ADR
-stays *proposed* until those reports are added and confirm the choices.
+The [toolchain verification report](toolchain-verification.md) records tool
+versions and rule-parity measurements. The
+[JSR compatibility report](jsr-compatibility.md) records package metadata,
+pnpm installation, and Node/Bun import smoke tests. TTY behavior, Vitest,
+Windows service behavior, and type-checking the migrated application remain
+unverified. This ADR stays *proposed* until the outstanding checks confirm
+the choices.

@@ -13,9 +13,9 @@ linting, formatting).
 | ---------- | -------- | ----------------------------------------------------------- |
 | TypeScript | 7.1.2    | `latest` (stable). `@typescript/native-preview` is superseded. |
 | oxlint     | 1.100.0  | 889 rules, 111 enabled by default.                          |
-| oxfmt      | 0.85.0   | Pre-1.0. Requires Node `^20.19.0 \|\| >=22.12.0`. Pin exactly. |
+| oxfmt      | 0.85.0   | Pre-1.0. Requires Node `^20.19.0 || >=22.12.0`. Pin exactly. |
 | Vitest     | 5.1.2    | `latest`.                                                   |
-| pnpm       | 12.31.0  | `jsr:` specifier support on this version not yet verified.  |
+| pnpm       | 12.31.0  | Installed the declared dependencies using `jsr:` specifiers. |
 | Bun        | 1.5.0    | Used for `bun build --compile` only.                        |
 
 `tsc -v` reports `Version 7.1.2`, `oxfmt --version` 0.85.0, and
@@ -146,6 +146,7 @@ Takeaways:
 
 ## Still To Verify
 
-- Whether pnpm 12 resolves `jsr:` specifiers (see the JSR compatibility report).
+- TTY, Vitest, Windows, and full type-check coverage noted in the
+  [JSR compatibility report](jsr-compatibility.md).
 - tsc 7 type-check of the real code after Deno APIs are removed (M2).
 - Confirm the "expected to be covered by tsc" rules once the code type-checks.
