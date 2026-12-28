@@ -27,10 +27,10 @@
     "dev": "deno run -A cli/src/main.ts",
     "test": "deno test --allow-all",
     "lint": "deno lint",
-    "fmt": "deno fmt",
-    "fmt:check": "deno fmt --check",
+    "fmt": "node node_modules/oxfmt/bin/oxfmt",
+    "fmt:check": "node node_modules/oxfmt/bin/oxfmt --check",
     "check": "deno check cli/src/**/*.ts gateway/src/**/*.ts providers/src/**/*.ts tests/**/*.ts",
-    "quality": "deno lint && deno fmt --check && deno check && deno test --allow-all",
+    "quality": "deno lint && deno task fmt:check && deno check && deno test --allow-all",
     "compile": "deno run -A scripts/compile.ts"
   },
   "workspace": ["cli", "gateway", "providers"]
