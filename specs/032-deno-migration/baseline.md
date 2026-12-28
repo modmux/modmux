@@ -36,14 +36,26 @@ GitHub Releases. Numbers are for relative comparison, not absolute claims.
 | `cli/`, `gateway/`, `providers/` src | 11,329 | TypeScript                  |
 | `tests/`                            | 7,188 | 37 files, 255 `Deno.test` cases |
 
+## Quality Gate Attempt
+
+On 2026-12-28, `deno task quality` ran against release commit `57cd83b` on
+macOS arm64 with Deno 2.9.10. Lint, formatting, and checking completed, but
+the test stage failed: 246 passed, 1 failed, and 10 were ignored in 33 seconds.
+The failing test was `Server - graceful shutdown stops accepting new
+connections`; it also failed when run alone. The sandbox proxy reported a
+connection-refused upstream error, while the test expected `fetch` itself to
+throw, so this result does not establish a failure outside the sandbox.
+
+The overall quality-gate wall time was not recorded. A successful run and its
+timing are still needed.
+
 ## Not Yet Captured
 
-The following could not be measured in the authoring environment because
-`jsr.io` is unreachable there, so Deno could not resolve dependencies. They
-must be captured on a machine with network access before the first runtime
-change merges:
+The following could not be measured in the authoring environment, so they must
+be captured on a machine where the quality gate and authenticated streaming
+request can complete before the first runtime change merges:
 
-- `deno task quality` result and wall time (lint, fmt, check, test).
+- A successful `deno task quality` result and wall time (lint, fmt, check, test).
 - Streaming-performance output (first-chunk latency, chunk count, total time)
   from `tests/contract/streaming-performance_test.ts`. See the prerequisites
   below before trusting the numbers.

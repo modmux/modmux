@@ -9,21 +9,54 @@ which must be replaced.
 
 ## Method and Limits
 
-`jsr.io` was unreachable in the authoring environment, so the per-package
-compatibility badges on JSR could **not** be read. Instead each dependency was
-checked from upstream source (`denoland/std`, `c4spar/deno-cliffy`,
-`cross-org/service`, each at its default branch) for use of `Deno.*` APIs and
-for documented runtime support, and usage in modmux was mapped with `grep`.
-Source evidence shows what the code does; it is not the same as a passing
-install and test on each runtime.
+The initial source review used the default branches of `denoland/std`,
+`c4spar/deno-cliffy`, and `cross-org/service`. On 2026-12-28, a follow-up
+checked JSR's package metadata and ran the import tests below on macOS arm64.
+Package-level compatibility declarations and import smoke tests do not establish
+full runtime or platform compatibility.
 
-Remaining verification (needs network access to jsr.io):
+Remaining verification:
 
-- [ ] Confirm the JSR compatibility badge for each package below.
-- [ ] `pnpm add jsr:<pkg>` in a scratch workspace and import each used entry
-      point under Node and Bun.
-- [ ] `tsc` 7 type-check with no Deno types, since some declarations mention
-      `Deno.*` types (see `@cliffy/ansi`).
+- [ ] Exercise Cliffy's TTY and raw-mode behavior on Node and Bun.
+- [ ] Check assertion behavior under Vitest and the Windows service replacement.
+- [ ] Resolve Cliffy's Deno type references and type-check actual migrated code.
+
+## JSR Metadata and Runtime Checks
+
+JSR package metadata reported the following Node and Bun compatibility. A dash
+means the metadata did not specify the runtime, not that it is incompatible.
+
+| Package | Node | Bun |
+| ------- | ---- | --- |
+| `@std/path` | yes | no |
+| `@std/toml` | yes | yes |
+| `@std/cli` | no | - |
+| `@std/assert` | yes | yes |
+| `@std/fmt` | yes | yes |
+| `@std/yaml` | yes | yes |
+| `@cliffy/ansi` | yes | yes |
+| `@cliffy/keypress` | yes | yes |
+| `@cross/service` | - | - |
+
+In a scratch workspace, pnpm 12.31.0 installed all nine declared `jsr:`
+dependencies at the versions specified by `deno.json`. Node 26.15.1 and
+Bun 1.5.0 imported every used entry point: `@std/path`, `@std/toml`,
+`@std/cli/parse-args`, `@std/assert`, `@cliffy/ansi/tty`,
+`@cliffy/ansi/colors`, `@cliffy/keypress`, and `@cross/service`. Basic path,
+TOML, argument parsing, and assertion operations passed on both runtimes.
+`@std/fmt/colors` and `@std/yaml` also imported. `@std/fmt` has no root export;
+the failed root import does not affect the colors subpath used by Cliffy.
+
+These are smoke tests only: in particular, `@std/path` on Bun and
+`@std/cli/parse-args` on Node passed despite their package-level metadata.
+Cliffy exports and service functions were loaded but not exercised on a TTY or
+Windows.
+
+TypeScript 7.1.2 checked the installed declaration entry points without Deno
+ambient types. Without `skipLibCheck`, `@cliffy/ansi`'s `tty` and
+`cursor_position` declarations failed with missing `Deno` namespace errors.
+With `skipLibCheck`, the declaration-root check passed, but that option skips
+declaration validation and does not prove a migrated application type-checks.
 
 ## Usage in modmux
 
@@ -80,5 +113,5 @@ A replacement must register the service without Deno. Candidates to evaluate in
    `@std/encoding`, `@std/io`, `@cliffy/internal`, `@cliffy/keycode`) must be
    exercised by the same import tests.
 3. Replace `@cross/service` as part of #31.
-4. Re-run this report's verification once jsr.io is reachable, and update the
-   verdicts.
+4. Complete the remaining TTY, Vitest, Windows, and migrated-code checks before
+   treating the provisional verdicts as fully verified.
