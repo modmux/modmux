@@ -64,7 +64,8 @@ modmux/
 2. Create a feature branch: `git checkout -b feature/your-feature-name`
 3. Install Deno if not already available (see [README](README.md) for
    instructions)
-4. Verify your environment: `deno task quality`
+4. Install the pnpm dependencies, which include the formatter: `pnpm install`
+5. Verify your environment: `deno task quality`
 
 ## Development Process
 
@@ -86,7 +87,8 @@ deno run -A cli/src/main.ts start    # Run daemon directly
 deno task quality                    # lint + fmt + check + test
 
 deno lint                            # Lint
-deno fmt --check                     # Check formatting
+deno task fmt                        # Format with oxfmt (needs pnpm install)
+deno task fmt:check                  # Check formatting
 deno check cli/src/**/*.ts gateway/src/**/*.ts providers/src/**/*.ts tests/**/*.ts
 
 # pnpm toolchain (Deno migration; reports known Deno.* errors until M2)
