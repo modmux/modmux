@@ -1,0 +1,15 @@
+{
+  "name": "modmux",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@modmux/cli": "workspace:*",
+    "@modmux/gateway": "workspace:*",
+    "@modmux/providers": "workspace:*",
+    "@std/assert": "jsr:1.0.19",
+    "@std/cli": "jsr:^1.0.32",
+    "@std/path": "jsr:^1.1.6",
+    "@std/toml": "jsr:^1.0.11"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@modmux/cli",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/main.ts"
+  },
+  "dependencies": {
+    "@modmux/gateway": "workspace:*",
+    "@modmux/providers": "workspace:*",
+    "@std/path": "jsr:^1.1.6"
+  }
+}

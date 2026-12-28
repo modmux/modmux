@@ -8,6 +8,8 @@ on the codebase.
 ```text
 modmux/
 ├── deno.json              # Workspace root
+├── package.json           # pnpm workspace root (Deno migration, spec 032)
+├── pnpm-workspace.yaml    # pnpm workspace packages
 ├── cli/                   # Command-line interface
 │   └── src/
 │       ├── main.ts        # Entry point + all sub-command handlers
