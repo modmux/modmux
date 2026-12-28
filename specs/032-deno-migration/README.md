@@ -45,6 +45,7 @@ durable decisions and measurements.
 ## Documents
 
 - [baseline.md](baseline.md): pre-migration metrics (M0).
+- [adr-001-target-stack.md](adr-001-target-stack.md): target toolchain.
 
 ## Later Exploration
 
