@@ -48,6 +48,7 @@ durable decisions and measurements.
 - [adr-001-target-stack.md](adr-001-target-stack.md): target toolchain.
 - [adr-002-portability-rule.md](adr-002-portability-rule.md): runtime
   portability rule.
+- [jsr-compatibility.md](jsr-compatibility.md): JSR dependency compatibility.
 
 ## Later Exploration
 
