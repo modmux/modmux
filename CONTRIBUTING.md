@@ -89,6 +89,10 @@ deno lint                            # Lint
 deno fmt --check                     # Check formatting
 deno check cli/src/**/*.ts gateway/src/**/*.ts providers/src/**/*.ts tests/**/*.ts
 
+# pnpm toolchain (Deno migration; reports known Deno.* errors until M2)
+pnpm install
+pnpm typecheck
+
 # Testing
 deno test --allow-all                # All tests
 deno test tests/unit/                # Unit tests

@@ -26,6 +26,9 @@ export function buildCompileArgs(
   const args = [
     "compile",
     ...COMPILE_PERMISSIONS,
+    // Deno embeds an existing pnpm node_modules (including TypeScript) otherwise.
+    "--exclude",
+    "node_modules",
   ];
 
   if (target?.trim()) {

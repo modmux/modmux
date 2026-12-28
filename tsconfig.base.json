@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    // Deno's type-checking defaults, stated explicitly (specs/032-deno-migration, ADR-001).
+    "strict": true,
+    "noImplicitOverride": true,
+    "useUnknownInCatchVariables": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "esnext",
+
+    // Off in Deno too. Turning one on is a separate change from the migration.
+    "noFallthroughCasesInSwitch": false,
+    "noImplicitReturns": false,
+    "noUncheckedIndexedAccess": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+
+    // Sources import "./x.ts" and are never emitted by tsc.
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+
+    // DOM supplies the web standard globals (fetch, streams, crypto) that deno.window did.
+    "lib": ["ESNext", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": [],
+
+    // @cliffy/ansi's declarations reference the Deno namespace.
+    "skipLibCheck": true
+  }
+}

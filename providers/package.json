@@ -5,5 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/mod.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
   }
 }

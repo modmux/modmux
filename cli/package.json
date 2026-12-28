@@ -6,6 +6,9 @@
   "exports": {
     ".": "./src/main.ts"
   },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
   "dependencies": {
     "@modmux/gateway": "workspace:*",
     "@modmux/providers": "workspace:*",
