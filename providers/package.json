@@ -1,0 +1,9 @@
+{
+  "name": "@modmux/providers",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/mod.ts"
+  }
+}
