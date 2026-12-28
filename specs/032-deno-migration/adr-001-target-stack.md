@@ -76,7 +76,7 @@ report (#17); the resulting configs are implemented in #20 and #21.
 - **Bun for everything** (runtime, tests, package manager): smallest migration,
   but repeats the Deno mistake of coupling the whole codebase to one runtime.
 - **Node SEA instead of Bun for binaries**: keeps one runtime, but binary
-tooling is less mature and cross-compilation is more work. Remains the
+  tooling is less mature and cross-compilation is more work. Remains the
   fallback if Bun becomes unsuitable.
 - **Biome instead of oxc**: viable, but oxc was the stated preference.
 - **Go or Rust rewrite now**: deferred; evaluated separately in milestone M6
