@@ -13,7 +13,7 @@ linting, formatting).
 | ---------- | -------- | ----------------------------------------------------------- |
 | TypeScript | 7.1.2    | `latest` (stable). `@typescript/native-preview` is superseded. |
 | oxlint     | 1.100.0  | 889 rules, 111 enabled by default.                          |
-| oxfmt      | 0.85.0   | Pre-1.0. Requires Node `^20.19.0 || >=22.12.0`. Pin exactly. |
+| oxfmt      | 0.85.0   | Pre-1.0. Requires Node `^20.19.0 \|\| >=22.12.0`. Pin exactly. |
 | Vitest     | 5.1.2    | `latest`.                                                   |
 | pnpm       | 12.31.0  | Installed the declared dependencies using `jsr:` specifiers. |
 | Bun        | 1.5.0    | Used for `bun build --compile` only.                        |
