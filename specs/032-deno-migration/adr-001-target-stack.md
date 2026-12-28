@@ -42,6 +42,34 @@ self-contained binary per platform with a self-upgrade command.
   (`bun build --compile`). Bun-specific code stays in the CLI package behind an
   adapter, so replacing Bun later means replacing that one adapter.
 
+## Rule Parity With Deno
+
+The new toolchain must enforce rules as close as possible to what Deno enforced
+and what the codebase already conforms to, so the migration does not silently
+loosen or tighten standards. This applies to type checking, linting, and
+formatting.
+
+- **Type checking.** `deno.json` only sets `strict: true` and
+  `lib: ["deno.window"]`, but Deno's documented defaults add more (for example
+  `noImplicitOverride: true`, which `tsc` leaves off even under `strict`). The
+  shared `tsconfig` states every Deno default explicitly rather than relying on
+  `tsc` defaults, and keeps the ones Deno leaves off (`noUnusedLocals`,
+  `noUnusedParameters`, `noImplicitReturns`, `noUncheckedIndexedAccess`,
+  `noFallthroughCasesInSwitch`) off as well. Only the Deno-specific `lib` goes
+  away.
+- **Linting.** `deno lint` ran the `recommended` rule set (87 rules, 76 excluding
+  JSX). oxlint gets an explicit config that enables the equivalent rules, and
+  existing `deno-lint-ignore` comments are converted. Recommended rules with no
+  oxlint equivalent are listed as known gaps and either covered another way or
+  accepted explicitly.
+- **Formatting.** `deno fmt` used its defaults (80 columns, 2-space indent,
+  double quotes, semicolons). oxfmt is configured to the same values. The two
+  formatters do not produce identical output, so a one-time reformat is
+  expected and lands as its own commit.
+
+The measured mapping and gaps are recorded in the toolchain verification
+report (#17); the resulting configs are implemented in #20 and #21.
+
 ## Alternatives Considered
 
 - **Bun for everything** (runtime, tests, package manager): smallest migration,
