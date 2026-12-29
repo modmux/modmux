@@ -71,6 +71,8 @@ modmux/
 ## Development Process
 
 1. Write failing tests first (TDD) in the appropriate `tests/` subdirectory
+   - Name the file `*.test.ts` to run it with Vitest, or `*_test.ts` if the code
+     it covers still uses `Deno.*`
 2. Implement the feature following the code style guidelines below
 3. Update documentation if API or behavior changes
 4. Run quality gates before committing: `pnpm quality`
@@ -85,7 +87,7 @@ pnpm dev                             # Open the TUI from source
 pnpm dev start                       # Pass a command to modmux
 
 # Quality gate (run before committing)
-pnpm quality                         # lint + fmt:check + check + test
+pnpm quality                         # lint + fmt:check + check + test + test:vitest
 
 pnpm lint                            # oxlint, plus deno lint until Deno is removed
 pnpm fmt                             # Format with oxfmt
@@ -94,7 +96,8 @@ pnpm check                           # Type-check with Deno
 pnpm typecheck                       # Type-check with tsc (known Deno.* errors until M2)
 
 # Testing
-pnpm test                            # All tests
+pnpm test                            # Tests not yet migrated to Vitest (*_test.ts)
+pnpm test:vitest                     # Tests migrated to Vitest (*.test.ts)
 pnpm test tests/unit/                # Unit tests
 pnpm test tests/contract/            # Contract tests
 pnpm test tests/integration/         # Integration tests

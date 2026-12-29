@@ -14,7 +14,7 @@ contribution workflow, code style, and commands.
 ## Quality Gate
 
 ```bash
-pnpm quality   # lint + fmt + check + test (must pass before merging)
+pnpm quality   # lint + fmt + check + both test runners (must pass before merging)
 ```
 
 Full command reference in [CONTRIBUTING.md](CONTRIBUTING.md#commands).

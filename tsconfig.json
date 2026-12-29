@@ -1,4 +1,10 @@
 {
   "extends": "./tsconfig.base.json",
-  "include": ["cli/src", "gateway/src", "providers/src", "tests"]
+  "include": [
+    "cli/src",
+    "gateway/src",
+    "providers/src",
+    "tests",
+    "vitest.config.ts"
+  ]
 }
