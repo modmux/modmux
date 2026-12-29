@@ -83,20 +83,22 @@ function parseToken(raw: string): AuthToken | null {
 // macOS Keychain  (security CLI -- ships with every macOS install)
 // ---------------------------------------------------------------------------
 
-class MacOSKeychainStore implements TokenStore {
+/** `security -i` splits longer lines, which would run part of the token as a command. */
+const MAX_SECURITY_COMMAND_LENGTH = 4000;
+
+export class MacOSKeychainStore implements TokenStore {
   async save(token: AuthToken): Promise<void> {
-    const value = JSON.stringify(token);
+    const hexValue = Buffer.from(JSON.stringify(token)).toString("hex");
     // -U updates an existing entry; creates a new one if absent
-    const { success, stderr } = await runProcess("security", [
-      "add-generic-password",
-      "-s",
-      KEYCHAIN_SERVICE,
-      "-a",
-      KEYCHAIN_ACCOUNT,
-      "-w",
-      value,
-      "-U",
-    ]);
+    const command = `add-generic-password -s ${KEYCHAIN_SERVICE} -a ${KEYCHAIN_ACCOUNT} -U -X ${hexValue}\n`;
+    if (command.length > MAX_SECURITY_COMMAND_LENGTH) {
+      throw new Error("Keychain save failed: the token is too long");
+    }
+
+    // Other programs can read a command's arguments, so send the token as input.
+    const { success, stderr } = await runProcess("security", ["-i"], {
+      input: command,
+    });
 
     if (!success) {
       const msg = stderr.trim();

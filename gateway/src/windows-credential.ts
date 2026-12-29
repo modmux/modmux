@@ -190,8 +190,6 @@ function q(s: string): string {
 
 // Inline C# struct shared by read/write scripts
 const CS_CREDENTIAL_STRUCT = `
-using System;
-using System.Runtime.InteropServices;
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public struct CREDENTIAL {
     public int Flags;
@@ -208,11 +206,8 @@ public struct CREDENTIAL {
     public string UserName;
 }`.trim();
 
-function buildWriteScript(
-  target: string,
-  username: string,
-  password: string,
-): string {
+/** The script reads the password from stdin, as Base64 of its UTF-16 bytes. */
+function buildWriteScript(target: string, username: string): string {
   return `
 $ErrorActionPreference = 'Stop'
 Add-Type @"
@@ -229,7 +224,7 @@ $Cred.Type = 1
 $Cred.TargetName = '${q(target)}'
 $Cred.UserName = '${q(username)}'
 $Cred.Persist = 2
-$Bytes = [System.Text.Encoding]::Unicode.GetBytes('${q(password)}')
+$Bytes = [Convert]::FromBase64String([Console]::In.ReadToEnd())
 $Cred.CredentialBlobSize = $Bytes.Length
 $Cred.CredentialBlob = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($Bytes.Length)
 try {
@@ -240,6 +235,7 @@ try {
 }`.trim();
 }
 
+/** The script prints the password as `TOKEN=` and Base64 of its UTF-16 bytes. */
 function buildReadScript(target: string): string {
   return `
 $ErrorActionPreference = 'Stop'
@@ -262,7 +258,7 @@ try {
     $Cred = [System.Runtime.InteropServices.Marshal]::PtrToStructure($Ptr, [type][CredMan+CREDENTIAL])
     $Bytes = New-Object byte[] $Cred.CredentialBlobSize
     [System.Runtime.InteropServices.Marshal]::Copy($Cred.CredentialBlob, $Bytes, 0, $Cred.CredentialBlobSize)
-    Write-Host ('TOKEN=' + [System.Text.Encoding]::Unicode.GetString($Bytes))
+    Write-Host ('TOKEN=' + [Convert]::ToBase64String($Bytes))
 } finally {
     [CredMan]::CredFree($Ptr)
 }`.trim();
@@ -284,12 +280,16 @@ if (-not [CredMan]::CredDeleteW('${q(
   )}', 1, 0)) { throw 'CredDeleteW failed' }`.trim();
 }
 
-async function psInvoke(script: string, capture = false): Promise<string> {
+async function psInvoke(
+  script: string,
+  { capture = false, input }: { capture?: boolean; input?: string } = {},
+): Promise<string> {
   const args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script];
   let lastErr: Error = new Error("PowerShell unavailable");
   for (const exe of ["pwsh", "powershell.exe"]) {
     try {
       const out = await runProcess(exe, args, {
+        input,
         output: capture ? "capture" : "ignore",
       });
       if (out.success) {
@@ -310,14 +310,20 @@ async function psWrite(
   username: string,
   password: string,
 ): Promise<void> {
-  await psInvoke(buildWriteScript(target, username, password));
+  // Other programs can read a command's arguments, so send the password as input.
+  await psInvoke(buildWriteScript(target, username), {
+    input: Buffer.from(password, "utf16le").toString("base64"),
+  });
 }
 
 async function psRead(target: string): Promise<string | null> {
   try {
-    const out = await psInvoke(buildReadScript(target), true);
+    const out = await psInvoke(buildReadScript(target), { capture: true });
     for (const line of out.split(/\r?\n/)) {
-      if (line.startsWith("TOKEN=")) return line.slice(6).trim() || null;
+      if (!line.startsWith("TOKEN=")) continue;
+      const bytes = Buffer.from(line.slice("TOKEN=".length), "base64");
+      // The FFI path stores a terminating null character.
+      return bytes.toString("utf16le").replace(/\0$/, "") || null;
     }
     return null;
   } catch {
