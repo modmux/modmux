@@ -190,22 +190,11 @@ async function cmdStop(): Promise<void> {
 async function cmdRestart(): Promise<void> {
   const svc = getServiceManager();
   const daemonStopped = await getDaemonManager().stop();
-  const serviceStopped = (await svc.isInstalled()) && (await svc.isRunning());
-  if (serviceStopped) {
-    await svc.stop();
-    await waitForServiceToStop(svc);
-  }
+  const serviceInstalled = await svc.isInstalled();
+  const serviceStopped = serviceInstalled && (await svc.isRunning());
+  if (serviceInstalled) await svc.stop();
   if (daemonStopped || serviceStopped) console.log(`${APP_NAME} stopped.`);
   await cmdStart();
-}
-
-/** launchctl and sc.exe return before the service has exited. */
-async function waitForServiceToStop(
-  svc: ReturnType<typeof getServiceManager>,
-): Promise<void> {
-  for (let i = 0; i < 50 && (await svc.isRunning()); i++) {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
 }
 
 /** Where agents should send requests: the running daemon, or else the config. */

@@ -11,6 +11,7 @@ import type {
   ServiceUninstallResult,
 } from "../autostart.ts";
 import type { ServiceManager } from "./interfaces.ts";
+import { waitUntilStopped } from "./wait-until-stopped.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -31,6 +32,12 @@ async function isRegistered(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** A service that is still shutting down reports STOP_PENDING. */
+async function isStopped(): Promise<boolean> {
+  const { code, stdout } = await runProcess("sc.exe", ["query", SERVICE_NAME]);
+  return code !== 0 || stdout.includes("STOPPED");
 }
 
 // ---------------------------------------------------------------------------
@@ -139,5 +146,6 @@ export class WindowsServiceManager implements ServiceManager {
   async stop(): Promise<void> {
     await runProcess("sc.exe", ["stop", SERVICE_NAME], { output: "ignore" });
     // ignoreFailure — already stopped is not an error
+    await waitUntilStopped(isStopped);
   }
 }

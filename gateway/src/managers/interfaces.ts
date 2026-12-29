@@ -11,6 +11,7 @@ export interface ServiceManager {
   install(opts?: ServiceInstallOptions): Promise<ServiceInstallResult>;
   uninstall(opts?: ServiceInstallOptions): Promise<ServiceUninstallResult>;
   start(): Promise<void>;
+  /** Resolves once the service has stopped. Throws if it does not stop. */
   stop(): Promise<void>;
 }
 

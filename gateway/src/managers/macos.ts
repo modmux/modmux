@@ -14,6 +14,7 @@ import type {
   ServiceUninstallResult,
 } from "../autostart.ts";
 import type { ServiceManager } from "./interfaces.ts";
+import { waitUntilStopped } from "./wait-until-stopped.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -207,5 +208,6 @@ export class MacOSServiceManager implements ServiceManager {
     await runCommand(["launchctl", "stop", PLIST_LABEL], {
       ignoreFailure: true,
     });
+    await waitUntilStopped(async () => !(await this.isRunning()));
   }
 }
