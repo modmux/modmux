@@ -24,6 +24,13 @@ export {
   stdoutIsTerminal,
   type TerminationSignal,
 } from "./process.ts";
+export { promptAndWaitForEnter } from "./prompt.ts";
+export {
+  type HttpServer,
+  isPortFree,
+  serveHttp,
+  type ServeOptions,
+} from "./server.ts";
 export {
   type ProcessResult,
   runProcess,

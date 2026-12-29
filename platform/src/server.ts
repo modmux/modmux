@@ -1,0 +1,182 @@
+import {
+  createServer as createHttpServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import { type AddressInfo, createServer as createTcpServer } from "node:net";
+import { Readable } from "node:stream";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
+
+const NO_TIMEOUT = 0;
+
+export interface ServeOptions {
+  hostname: string;
+  /** Use 0 to let the operating system choose a free port. */
+  port: number;
+  /**
+   * Answers a request. If the client disconnects first, `request.signal` aborts
+   * and the response body is cancelled. Throwing answers with a plain 500.
+   */
+  handler: (request: Request) => Response | Promise<Response>;
+}
+
+export interface HttpServer {
+  /** The port the server listens on. */
+  port: number;
+  /** Resolves when the server has stopped. */
+  finished: Promise<void>;
+  /** Refuses new connections and resolves when active responses have ended. */
+  stop: () => Promise<void>;
+}
+
+/** Starts an HTTP server. Rejects if it cannot listen, such as on a used port. */
+export async function serveHttp({
+  hostname,
+  port,
+  handler,
+}: ServeOptions): Promise<HttpServer> {
+  let stopping = false;
+  const server = createHttpServer((incoming, outgoing) => {
+    outgoing.on("close", () => {
+      if (stopping) incoming.socket.end();
+    });
+    void respond(incoming, outgoing, handler);
+  });
+  // A client may reuse an idle connection just as a timeout closes it, and the
+  // request would fail.
+  server.keepAliveTimeout = NO_TIMEOUT;
+
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, hostname, () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+  const finished = new Promise<void>((resolve) => {
+    server.once("close", () => resolve());
+  });
+
+  return {
+    port: (server.address() as AddressInfo).port,
+    finished,
+    stop: () => {
+      stopping = true;
+      server.close();
+      server.closeIdleConnections();
+      return finished;
+    },
+  };
+}
+
+/** Whether a server could listen on `port` now. */
+export function isPortFree(hostname: string, port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = createTcpServer();
+    server.once("error", () => resolve(false));
+    server.listen(port, hostname, () => server.close(() => resolve(true)));
+  });
+}
+
+async function respond(
+  incoming: IncomingMessage,
+  outgoing: ServerResponse,
+  handler: ServeOptions["handler"],
+): Promise<void> {
+  const disconnected = new AbortController();
+  outgoing.on("close", () => {
+    if (!outgoing.writableFinished) disconnected.abort();
+  });
+
+  let request: Request;
+  try {
+    request = toRequest(incoming, disconnected.signal);
+  } catch {
+    outgoing.writeHead(400).end();
+    return;
+  }
+
+  let response: Response;
+  try {
+    response = await handler(request);
+  } catch (error) {
+    console.error(error);
+    response = new Response("Internal Server Error", { status: 500 });
+  }
+
+  try {
+    await send(response, outgoing, disconnected.signal);
+    // An unread body would block the connection's next request.
+    if (!request.bodyUsed) await request.body?.pipeTo(new WritableStream());
+  } catch (error) {
+    // The status is already sent, so a broken connection reports the failure.
+    if (!disconnected.signal.aborted) console.error(error);
+    outgoing.destroy();
+  }
+}
+
+/** Throws if the request line or `Host` header is not valid. */
+function toRequest(incoming: IncomingMessage, signal: AbortSignal): Request {
+  const { method = "GET", url = "/", rawHeaders } = incoming;
+  const origin = `http://${incoming.headers.host ?? "localhost"}`;
+  const headers = new Headers();
+  for (let i = 0; i < rawHeaders.length; i += 2) {
+    headers.append(rawHeaders[i], rawHeaders[i + 1]);
+  }
+  const hasBody = method !== "GET" && method !== "HEAD";
+  const init: RequestInit & { duplex: "half" } = {
+    method,
+    headers,
+    signal,
+    body: hasBody ? toWebStream(incoming) : null,
+    duplex: "half",
+  };
+  return new Request(url.startsWith("/") ? origin + url : url, init);
+}
+
+function toWebStream(incoming: IncomingMessage): ReadableStream<Uint8Array> {
+  const stream: NodeReadableStream = Readable.toWeb(incoming);
+  return stream as ReadableStream<Uint8Array>;
+}
+
+async function send(
+  { status, headers, body }: Response,
+  outgoing: ServerResponse,
+  disconnected: AbortSignal,
+): Promise<void> {
+  outgoing.statusCode = status;
+  for (const [name, value] of headers) outgoing.appendHeader(name, value);
+  if (!body) {
+    outgoing.end();
+    return;
+  }
+
+  // Send the headers now: the first event of a stream may take a while.
+  outgoing.flushHeaders();
+  const reader = body.getReader();
+  const cancel = () => {
+    reader.cancel(disconnected.reason).catch(() => {});
+  };
+  if (disconnected.aborted) cancel();
+  disconnected.addEventListener("abort", cancel);
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done || disconnected.aborted) break;
+    if (!outgoing.write(value)) await writable(outgoing);
+  }
+  outgoing.end();
+}
+
+/** Resolves when `outgoing` accepts more data or its client disconnected. */
+function writable(outgoing: ServerResponse): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      outgoing.off("drain", done);
+      outgoing.off("close", done);
+      resolve();
+    };
+    outgoing.on("drain", done);
+    outgoing.on("close", done);
+  });
+}

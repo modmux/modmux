@@ -108,7 +108,7 @@ export async function startDaemon(): Promise<StartResult> {
   }
 
   const config = await loadConfig();
-  const port = findFreePort(config.port);
+  const port = await findFreePort(config.port);
 
   if (port !== config.port) {
     log("info", `Port ${config.port} occupied; using ${port}`);

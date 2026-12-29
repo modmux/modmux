@@ -1,3 +1,4 @@
+import { serveHttp } from "@modmux/platform";
 import { handleChatCompletions } from "./chat-handler.ts";
 import { handleCountTokens, handleMessages } from "./messages-handler.ts";
 import { handleModels } from "./models-handler.ts";
@@ -15,8 +16,6 @@ import {
   recordUsage,
 } from "./usage-metrics.ts";
 import { log } from "./log.ts";
-
-const server = Deno.serve;
 
 function detectAgentFromUserAgent(
   userAgent: string | null,
@@ -170,38 +169,18 @@ export async function startServer(): Promise<{
   await initializeUsageMetrics(config.usageMetrics);
   addShutdownHandler();
 
-  let resolveStart: (() => void) | undefined;
-  const serverReady = new Promise<void>((resolve) => {
-    resolveStart = resolve;
-  });
-
-  const httpServer = server({
+  const { port, finished, stop } = await serveHttp({
     hostname: config.hostname,
     port: config.port,
     handler: handleRequest,
-    onListen: ({ port, hostname }) => {
-      log("info", "Server started", { port, hostname });
-      resolveStart?.();
-    },
   });
-
-  // Wait for server to start listening. Race against httpServer.finished so that
-  // a bind failure (port in use, permission denied) surfaces immediately rather
-  // than hanging forever on serverReady, which only resolves via onListen.
-  await Promise.race([
-    serverReady,
-    httpServer.finished.then(() => {
-      throw new Error("Server stopped before it finished starting");
-    }),
-  ]);
-
-  const { port } = httpServer.addr as Deno.NetAddr;
+  log("info", "Server started", { port, hostname: config.hostname });
 
   return {
     port,
-    finished: httpServer.finished,
+    finished,
     stop: async () => {
-      await httpServer.shutdown();
+      await stop();
       await shutdown();
     },
   };
