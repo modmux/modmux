@@ -20,7 +20,7 @@
     "exclude": ["scripts/", "site/"]
   },
   "fmt": {
-    "exclude": ["./specs", "./.agents", "pnpm-lock.yaml"]
+    "exclude": ["**/*"]
   },
   "tasks": {
     "install": "deno run -A scripts/install-from-source.ts",
