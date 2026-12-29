@@ -158,14 +158,15 @@ For more detail, see the [specs folder](./specs) and
 Run the full quality gate before you commit:
 
 ```bash
-deno task quality
+pnpm install
+pnpm quality
 ```
 
 Common development commands:
 
 ```bash
-deno task dev
-deno task compile
+pnpm dev
+pnpm compile
 ```
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for project structure, commands, and

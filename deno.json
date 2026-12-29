@@ -23,15 +23,7 @@
     "exclude": ["**/*"]
   },
   "tasks": {
-    "install": "deno run -A scripts/install-from-source.ts",
-    "dev": "deno run -A cli/src/main.ts",
-    "test": "deno test --allow-all",
-    "lint": "deno lint",
-    "fmt": "node node_modules/oxfmt/bin/oxfmt",
-    "fmt:check": "node node_modules/oxfmt/bin/oxfmt --check",
-    "check": "deno check cli/src/**/*.ts gateway/src/**/*.ts providers/src/**/*.ts tests/**/*.ts",
-    "quality": "deno lint && deno task fmt:check && deno check && deno test --allow-all",
-    "compile": "deno run -A scripts/compile.ts"
+    "install": "deno run -A scripts/install-from-source.ts"
   },
   "workspace": ["cli", "gateway", "providers"]
 }

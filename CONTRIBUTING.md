@@ -62,17 +62,18 @@ modmux/
 
 1. Fork and clone the repository
 2. Create a feature branch: `git checkout -b feature/your-feature-name`
-3. Install Deno if not already available (see [README](README.md) for
-   instructions)
-4. Install the pnpm dependencies, which include the formatter: `pnpm install`
-5. Verify your environment: `deno task quality`
+3. Install the pinned Node, pnpm, Bun and Deno versions with
+   [mise](https://mise.jdx.dev/): `mise install`. Without mise, use the versions
+   in `.mise.toml`.
+4. Install dependencies: `pnpm install`
+5. Verify your environment: `pnpm quality`
 
 ## Development Process
 
 1. Write failing tests first (TDD) in the appropriate `tests/` subdirectory
 2. Implement the feature following the code style guidelines below
 3. Update documentation if API or behavior changes
-4. Run quality gates before committing: `deno task quality`
+4. Run quality gates before committing: `pnpm quality`
 5. Commit using [conventional commit](https://www.conventionalcommits.org/)
    format
 
@@ -80,31 +81,27 @@ modmux/
 
 ```bash
 # Development
-deno task dev                        # Start with file watching
-deno run -A cli/src/main.ts start    # Run daemon directly
+pnpm dev                             # Open the TUI from source
+pnpm dev start                       # Pass a command to modmux
 
 # Quality gate (run before committing)
-deno task quality                    # lint + fmt + check + test
+pnpm quality                         # lint + fmt:check + check + test
 
-deno lint                            # Lint
-deno task fmt                        # Format with oxfmt (needs pnpm install)
-deno task fmt:check                  # Check formatting
-deno check cli/src/**/*.ts gateway/src/**/*.ts providers/src/**/*.ts tests/**/*.ts
-
-# pnpm toolchain (Deno migration; reports known Deno.* errors until M2)
-pnpm install
-pnpm lint
-pnpm typecheck
+pnpm lint                            # oxlint, plus deno lint until Deno is removed
+pnpm fmt                             # Format with oxfmt
+pnpm fmt:check                       # Check formatting
+pnpm check                           # Type-check with Deno
+pnpm typecheck                       # Type-check with tsc (known Deno.* errors until M2)
 
 # Testing
-deno test --allow-all                # All tests
-deno test tests/unit/                # Unit tests
-deno test tests/contract/            # Contract tests
-deno test tests/integration/         # Integration tests
+pnpm test                            # All tests
+pnpm test tests/unit/                # Unit tests
+pnpm test tests/contract/            # Contract tests
+pnpm test tests/integration/         # Integration tests
 
 # Building
-deno task compile                    # Compile binary → bin/modmux
-deno task sync-version               # Sync version across artifacts
+pnpm compile                         # Compile binary → bin/modmux
+pnpm sync-version                    # Sync version across artifacts
 
 # Specs
 lean-spec board                      # View spec status

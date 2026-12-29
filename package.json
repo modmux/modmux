@@ -4,9 +4,15 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "check": "deno check",
+    "compile": "deno run -A scripts/compile.ts",
+    "dev": "deno run -A cli/src/main.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "lint": "oxlint",
+    "lint": "oxlint && deno lint",
+    "quality": "pnpm lint && pnpm fmt:check && pnpm check && pnpm test",
+    "sync-version": "deno run -A scripts/sync-version.ts && oxfmt cli/deno.json",
+    "test": "deno test --allow-all",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
@@ -23,5 +29,6 @@
   },
   "engines": {
     "pnpm": ">=10.30.1"
-  }
+  },
+  "packageManager": "pnpm@12.23.0"
 }
