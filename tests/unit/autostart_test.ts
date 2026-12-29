@@ -348,12 +348,12 @@ Deno.test({
 });
 
 Deno.test({
-  name: "installService dryRun — Windows returns SCM config metadata",
+  name: "installService dryRun — Windows returns Task Scheduler metadata",
   ignore: Deno.build.os !== "windows",
   async fn() {
     const result = await getServiceManager().install({ dryRun: true });
     assertEquals(result.installed, true);
-    assertStringIncludes(result.configPath, "Windows SCM registry");
+    assertStringIncludes(result.configPath, "Task Scheduler: modmux-S-1-");
     assertStringIncludes(result.configContent, "modmux");
     assertStringIncludes(result.configContent, "--daemon");
   },

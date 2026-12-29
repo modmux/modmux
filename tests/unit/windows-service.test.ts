@@ -16,18 +16,11 @@ import { WindowsServiceManager } from "../../gateway/src/managers/windows.ts";
 let dir: string;
 let manager: WindowsServiceManager;
 
-/** Puts a program on PATH that records its arguments, then runs `script`. */
+/** Puts a program on PATH that runs `script`. */
 async function installProgram(name: string, script: string): Promise<void> {
   const path = join(dir, name);
-  await writeFile(
-    path,
-    `#!/bin/sh\necho "${name} $*" >> "${dir}/calls"\n${script}\n`,
-  );
+  await writeFile(path, `#!/bin/sh\n${script}\n`);
   await chmod(path, 0o755);
-}
-
-async function calls(): Promise<string[]> {
-  return (await readFile(join(dir, "calls"), "utf8")).trim().split("\n");
 }
 
 beforeEach(async () => {
@@ -44,16 +37,36 @@ beforeEach(async () => {
     `cd "${dir}"
     case "$1" in
       /create) cp "$5" created.xml; echo 0 > task ;;
-      /run) echo 267009 > task ;;
+      /run) echo 267009 > task
+        (sleep \${START_DELAY:-0}; sleep 30 & echo $! | tee daemon > .modmux/service.pid) > /dev/null 2>&1 & ;;
       /end) echo 267014 > task ;;
       /delete) rm task ;;
       /query) test -f task && echo "\\"pc\\",\\"$(cat task)\\"" ;;
     esac`,
   );
+  // Only the process that the task started is modmux.
+  await installProgram(
+    "tasklist.exe",
+    `cd "${dir}"; [ "$2" = "PID eq $(cat daemon)" ] && kill -0 $(cat daemon) && echo '"modmux.exe","1"'; exit 0`,
+  );
   manager = new WindowsServiceManager(dir);
 });
 
+function daemonIsRunning(): Promise<boolean> {
+  return readFile(join(dir, "daemon"), "utf8").then(
+    (pid) => {
+      try {
+        return process.kill(Number(pid), 0);
+      } catch {
+        return false;
+      }
+    },
+    () => false,
+  );
+}
+
 afterEach(async () => {
+  await manager.stop();
   vi.unstubAllEnvs();
   await rm(dir, { recursive: true });
 });
@@ -70,12 +83,20 @@ describe.skipIf(process.platform === "win32")("WindowsServiceManager", () => {
     expect(task).toMatch(
       /--headless &#34;.*-&#233;&#38;-.*modmux&#34; --daemon --pid-file &#34;.*service\.pid&#34;/,
     );
-    expect(await readdir(join(dir, ".modmux"))).toEqual([]);
+    expect(await readdir(join(dir, ".modmux"))).not.toContain(
+      "windows-task.xml",
+    );
   });
 
-  test("does not install twice", async () => {
+  test("replaces and restarts the task when installed again", async () => {
     await manager.install();
-    expect((await manager.install()).installed).toBe(false);
+    await writeFile(join(dir, "created.xml"), "outdated");
+    const result = await manager.install();
+    expect(result.installed).toBe(true);
+    expect(await readFile(join(dir, "created.xml"), "utf8")).toBe(
+      result.configContent,
+    );
+    expect(await manager.isRunning()).toBe(true);
   });
 
   test("stops and removes the task", async () => {
@@ -85,24 +106,44 @@ describe.skipIf(process.platform === "win32")("WindowsServiceManager", () => {
     expect(await manager.uninstall()).toEqual({ removed: false });
   });
 
-  test("ends the daemon inside the task", async () => {
+  test("ends a daemon that has not written its PID yet", async () => {
+    vi.stubEnv("START_DELAY", "0.5");
     await manager.install();
-    const daemon = spawn("sleep", ["30"]);
-    const ended = new Promise((resolve) => daemon.on("exit", resolve));
-    await writeFile(join(dir, ".modmux", "service.pid"), `${daemon.pid}\n`);
     await manager.stop();
-    await ended;
-    expect(daemon.signalCode).toBe("SIGTERM");
+    expect(await readFile(join(dir, "daemon"), "utf8")).toMatch(/^\d+/);
+    expect(await daemonIsRunning()).toBe(false);
   });
 
-  test("does not end a process with an old daemon's PID", async () => {
+  test("reports a daemon it cannot find", async () => {
+    await manager.install();
+    await vi.waitFor(async () => expect(await daemonIsRunning()).toBe(true));
+    const pidFile = join(dir, ".modmux", "service.pid");
+    const pid = await readFile(pidFile, "utf8");
+    await rm(pidFile);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const stopped = expect(manager.stop()).rejects.toThrow("Could not find");
+    const advance = setInterval(() => vi.setSystemTime(Date.now() + 5_000), 50);
+    await stopped;
+    clearInterval(advance);
+    vi.useRealTimers();
+    await writeFile(pidFile, pid);
+  });
+
+  test("does not end a program that reused an old daemon's PID", async () => {
+    const other = spawn("sleep", ["30"]);
+    await mkdir(join(dir, ".modmux"));
+    await writeFile(join(dir, ".modmux", "service.pid"), `${other.pid}\n`);
+    vi.stubEnv("START_DELAY", "0.5");
     await manager.install();
     await manager.stop();
-    const other = spawn("sleep", ["30"]);
-    await writeFile(join(dir, ".modmux", "service.pid"), `${other.pid}\n`);
-    await manager.stop();
-    expect(other.kill(0)).toBe(true);
-    other.kill();
+    expect(await daemonIsRunning()).toBe(false);
+    expect(other.kill()).toBe(true);
+  });
+
+  test("is not installed where schtasks is blocked", async () => {
+    await rm(join(dir, "schtasks.exe"));
+    expect(await manager.isInstalled()).toBe(false);
+    expect(await manager.isRunning()).toBe(false);
   });
 
   test("reports why a task could not be created", async () => {
@@ -110,14 +151,24 @@ describe.skipIf(process.platform === "win32")("WindowsServiceManager", () => {
     await expect(manager.install()).rejects.toThrow("Access denied");
   });
 
-  test("removes the service of an older version", async () => {
-    await installProgram("sc.exe", "");
+  test("stops the service of an older version before removing it", async () => {
+    await installProgram(
+      "sc.exe",
+      `cd "${dir}"
+      case "$1" in
+        stop) (sleep 0.5; echo STOPPED > service) > /dev/null 2>&1 & ;;
+        query) cat service 2> /dev/null || echo RUNNING ;;
+        delete) cat service > state-when-deleted ;;
+      esac`,
+    );
     expect(await manager.uninstall()).toEqual({ removed: true });
-    expect(await calls()).toContain("sc.exe delete modmux");
+    expect(await readFile(join(dir, "state-when-deleted"), "utf8")).toBe(
+      "STOPPED\n",
+    );
   });
 
   test("explains how to remove an older service without rights to", async () => {
-    await installProgram("sc.exe", `[ "$1" != delete ]`);
+    await installProgram("sc.exe", `[ "$1" = query ]`);
     await expect(manager.install()).rejects.toThrow("sc.exe delete modmux");
     expect(await manager.isInstalled()).toBe(false);
   });

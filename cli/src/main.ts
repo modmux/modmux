@@ -1,5 +1,6 @@
 import {
   args,
+  createDirectory,
   exit,
   pid,
   readTextFile,
@@ -13,6 +14,7 @@ import {
   isTokenValid,
   logout,
 } from "./auth.ts";
+import { dirname } from "@std/path";
 import { VERSION } from "./version.ts";
 import { runUpgradeHelper, upgrade } from "./upgrade.ts";
 import { checkForNewerVersion, maybeNotifyUpdate } from "./update-check.ts";
@@ -41,7 +43,7 @@ import {
 } from "../../gateway/src/render.ts";
 import { keypress, mapKey } from "../../gateway/src/input.ts";
 import { fetchModelList } from "../../providers/src/models.ts";
-import { getLogPath } from "../../gateway/src/log.ts";
+import { getLogPath, log } from "../../gateway/src/log.ts";
 import { startServer } from "@modmux/gateway";
 
 export { authenticate, getStoredToken, isTokenValid } from "./auth.ts";
@@ -700,10 +702,21 @@ async function main() {
     // A service manager that cannot end its own processes needs the PID.
     const pidFile = args[args.indexOf("--pid-file") + 1];
     if (args.includes("--pid-file") && pidFile) {
-      await writeFile(pidFile, `${pid}\n`);
+      try {
+        await createDirectory(dirname(pidFile));
+        await writeFile(pidFile, `${pid}\n`);
+      } catch (error) {
+        await log("warn", `Could not write ${pidFile}: ${String(error)}`);
+      }
     }
     const authenticated = await ensureAuthenticated();
-    if (!authenticated) exit(1);
+    if (!authenticated) {
+      await log(
+        "error",
+        `Not signed in, so the daemon did not start. Run '${CANONICAL_CLI_NAME} auth login'.`,
+      );
+      exit(1);
+    }
     try {
       const srv = await startServer();
       // Daemon stays alive until the server stops (e.g. on SIGTERM / shutdown).
@@ -711,6 +724,7 @@ async function main() {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(`Error: ${message}`);
+      await log("error", `The daemon stopped: ${message}`);
       exit(1);
     }
     return;
