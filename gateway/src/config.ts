@@ -341,7 +341,7 @@ export async function configureAgent(
 }
 
 /**
- * Rewrite configured agent endpoints to match the currently active Modmux port.
+ * Save `port` as the Modmux port, and point the configured agents at it.
  * Preserves the original backup paths so unconfigure restores the true pre-Modmux files.
  */
 export async function syncConfiguredAgentsToPort(
@@ -354,7 +354,7 @@ export async function syncConfiguredAgentsToPort(
     (entry) => entry.endpoint !== endpoint,
   );
 
-  if (staleEntries.length === 0) {
+  if (staleEntries.length === 0 && modmuxConfig.port === port) {
     return modmuxConfig;
   }
 

@@ -74,10 +74,15 @@ function daemonSpawnArgs(self: string): string[] {
   return ["--daemon"];
 }
 
-export function getDaemonEnv(): Record<string, string> | undefined {
-  return getEnv("DENO_TLS_CA_STORE") !== undefined
-    ? undefined
-    : { DENO_TLS_CA_STORE: "system" };
+/**
+ * Environment variables for a daemon that listens on `port`. The port replaces
+ * any `MODMUX_PORT` the user set, which may be in use.
+ */
+export function getDaemonEnv(port: number): Record<string, string> {
+  return {
+    MODMUX_PORT: String(port),
+    DENO_TLS_CA_STORE: getEnv("DENO_TLS_CA_STORE") ?? "system",
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -120,8 +125,8 @@ export async function startDaemon(): Promise<StartResult> {
   // Inject DENO_TLS_CA_STORE=system so the daemon uses the OS trust store by
   // default. This makes modmux work transparently on corporate networks with
   // TLS inspection (e.g. Zscaler) without any user-side env var configuration.
-  const daemonEnv = getDaemonEnv();
-  if (daemonEnv) {
+  const daemonEnv = getDaemonEnv(port);
+  if (getEnv("DENO_TLS_CA_STORE") === undefined) {
     log(
       "info",
       "System CA store auto-activated for daemon (DENO_TLS_CA_STORE=system)",

@@ -337,6 +337,16 @@ Deno.test("syncConfiguredAgentsToPort rewrites Claude endpoint without replacing
   });
 });
 
+Deno.test("syncConfiguredAgentsToPort saves the port when no agent is configured", async () => {
+  await withTempHome(async (_homeDir, configDir) => {
+    await syncConfiguredAgentsToPort(11436, makeTempConfig(configDir));
+    const saved = JSON.parse(
+      await Deno.readTextFile(`${configDir}/config.json`),
+    );
+    assertEquals(saved.port, 11436);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Unknown agent
 // ---------------------------------------------------------------------------
