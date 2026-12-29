@@ -56,6 +56,7 @@ Two structural rules back this up:
 | `Deno.build.os` / `arch`                     | Normalized `process.platform` / `process.arch` (see below) | 2 |
 | `Deno.addSignalListener`, `Deno.kill`        | Wrapper over `process.on`, `process.kill`           | 2    |
 | `Deno.execPath`                              | Wrapper over `process.execPath`                     | 2    |
+| `Deno.mainModule`                            | Wrapper over `process.argv[1]`                      | 2    |
 | `Deno.stdout.isTerminal`                     | Wrapper over `process.stdout.isTTY`                 | 2    |
 | `Deno.test`                                  | Vitest (`test`, `describe`, `afterEach`)            | n/a  |
 | `Deno.dlopen` (Windows credentials)          | PowerShell, then `bun:ffi` in M4; see Known Exceptions | 2 + 3 |
