@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call: # release.yml runs these checks before building
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: pnpm/action-setup@v6 # version comes from packageManager
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26.15.1 # keep in sync with .mise.toml
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      # Type-checks with Deno. `pnpm typecheck` cannot pass until Deno.* is gone (M2).
+      - name: Run quality checks
+        run: pnpm quality
