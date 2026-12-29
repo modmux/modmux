@@ -278,7 +278,15 @@ importers:
         specifier: 26.6.12
         version: 26.6.12
 
-  providers: {}
+  providers:
+    dependencies:
+      '@modmux/platform':
+        specifier: workspace:*
+        version: link:../platform
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
 packages:
 

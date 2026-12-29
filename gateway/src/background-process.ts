@@ -2,6 +2,8 @@
  * Shared helpers for detached background processes and local port discovery.
  */
 
+import { runProcess, spawnDetachedProcess } from "@modmux/platform";
+
 /**
  * Find the first free TCP port starting at `preferred`, scanning upward.
  * Tries up to 20 candidates before giving up.
@@ -30,7 +32,7 @@ export function findFreePort(preferred: number): number {
  * so the console window is never shown.
  *
  * If PowerShell spawning fails (e.g., execution policy, non-interactive mode),
- * falls back to Deno's native `detached: true` (will show window but succeeds).
+ * falls back to a plain detached process (will show window but succeeds).
  */
 export async function spawnDetached(
   exe: string,
@@ -43,14 +45,12 @@ export async function spawnDetached(
       const pid = await spawnDetachedViaPS(exe, args, env);
       return pid;
     } catch {
-      // PowerShell failed — fallback to Deno's detached spawn (shows window but works)
-      const pid = spawnDetachedViaDeno(exe, args, env);
-      return pid;
+      // PowerShell failed — fall back to a plain detached process (shows window but works)
+      return spawnDetachedProcess(exe, args, env);
     }
   }
 
-  const pid = spawnDetachedViaDeno(exe, args, env);
-  return pid;
+  return spawnDetachedProcess(exe, args, env);
 }
 
 /**
@@ -83,19 +83,20 @@ async function spawnDetachedViaPS(
     ? `${envPrefix}; ${processExpr}`
     : processExpr;
 
-  const { success, stdout, stderr } = await new Deno.Command("powershell", {
-    args: ["-NonInteractive", "-NoProfile", "-NoLogo", "-Command", script],
-    stdin: "null",
-    stdout: "piped",
-    stderr: "piped",
-  }).output();
+  const { success, stdout, stderr } = await runProcess("powershell", [
+    "-NonInteractive",
+    "-NoProfile",
+    "-NoLogo",
+    "-Command",
+    script,
+  ]);
 
   if (!success) {
-    const errMsg = new TextDecoder().decode(stderr).trim();
+    const errMsg = stderr.trim();
     throw new Error(`PowerShell spawn failed: ${errMsg || "unknown error"}`);
   }
 
-  const pidStr = new TextDecoder().decode(stdout).trim();
+  const pidStr = stdout.trim();
   // Use the last non-empty line in case PowerShell emits advisory text before the PID.
   const lastLine = pidStr.split(/\r?\n/).filter(Boolean).at(-1) ?? "";
   if (!lastLine) {
@@ -108,24 +109,4 @@ async function spawnDetachedViaPS(
   }
 
   return pid;
-}
-
-/**
- * Spawn via Deno's native detached (shows window on Windows, but always works)
- */
-function spawnDetachedViaDeno(
-  exe: string,
-  args: string[],
-  env?: Record<string, string>,
-): number {
-  const child = new Deno.Command(exe, {
-    args,
-    env,
-    stdin: "null",
-    stdout: "null",
-    stderr: "null",
-    detached: true,
-  }).spawn();
-  child.unref();
-  return child.pid;
 }

@@ -1,3 +1,4 @@
+import { runProcess } from "@modmux/platform";
 import {
   winCredDelete,
   winCredRead,
@@ -79,22 +80,19 @@ class MacOSKeychainStore implements TokenStore {
   async save(token: AuthToken): Promise<void> {
     const value = JSON.stringify(token);
     // -U updates an existing entry; creates a new one if absent
-    const { success, stderr } = await new Deno.Command("security", {
-      args: [
-        "add-generic-password",
-        "-s",
-        KEYCHAIN_SERVICE,
-        "-a",
-        KEYCHAIN_ACCOUNT,
-        "-w",
-        value,
-        "-U",
-      ],
-      stderr: "piped",
-    }).output();
+    const { success, stderr } = await runProcess("security", [
+      "add-generic-password",
+      "-s",
+      KEYCHAIN_SERVICE,
+      "-a",
+      KEYCHAIN_ACCOUNT,
+      "-w",
+      value,
+      "-U",
+    ]);
 
     if (!success) {
-      const msg = new TextDecoder().decode(stderr).trim();
+      const msg = stderr.trim();
       throw new Error(`Keychain save failed: ${msg}`);
     }
   }
@@ -107,18 +105,13 @@ class MacOSKeychainStore implements TokenStore {
 
   async clear(): Promise<void> {
     for (const service of [KEYCHAIN_SERVICE, LEGACY_KEYCHAIN_SERVICE]) {
-      await new Deno.Command("security", {
-        args: [
-          "delete-generic-password",
-          "-s",
-          service,
-          "-a",
-          KEYCHAIN_ACCOUNT,
-        ],
-        stderr: "piped",
-      })
-        .output()
-        .catch(() => {});
+      await runProcess("security", [
+        "delete-generic-password",
+        "-s",
+        service,
+        "-a",
+        KEYCHAIN_ACCOUNT,
+      ]).catch(() => {});
     }
   }
 
@@ -127,21 +120,17 @@ class MacOSKeychainStore implements TokenStore {
   }
 
   private async loadForService(service: string): Promise<AuthToken | null> {
-    const { success, stdout } = await new Deno.Command("security", {
-      args: [
-        "find-generic-password",
-        "-s",
-        service,
-        "-a",
-        KEYCHAIN_ACCOUNT,
-        "-w",
-      ],
-      stdout: "piped",
-      stderr: "piped",
-    }).output();
+    const { success, stdout } = await runProcess("security", [
+      "find-generic-password",
+      "-s",
+      service,
+      "-a",
+      KEYCHAIN_ACCOUNT,
+      "-w",
+    ]);
 
     if (!success) return null;
-    return parseToken(new TextDecoder().decode(stdout));
+    return parseToken(stdout);
   }
 }
 
@@ -230,8 +219,9 @@ class SecretServiceStore implements TokenStore {
     }
 
     const value = JSON.stringify(token);
-    const child = new Deno.Command("secret-tool", {
-      args: [
+    const { success } = await runProcess(
+      "secret-tool",
+      [
         "store",
         "--label=Modmux Copilot Token",
         "service",
@@ -239,16 +229,8 @@ class SecretServiceStore implements TokenStore {
         "account",
         KEYCHAIN_ACCOUNT,
       ],
-      stdin: "piped",
-      stdout: "piped",
-      stderr: "piped",
-    }).spawn();
-
-    const writer = child.stdin.getWriter();
-    await writer.write(new TextEncoder().encode(value));
-    await writer.close();
-
-    const { success } = await child.status;
+      { input: value, output: "ignore" },
+    );
     if (!success) {
       return this.fallback.save(token);
     }
@@ -271,12 +253,13 @@ class SecretServiceStore implements TokenStore {
   async clear(): Promise<void> {
     if (await this.isAvailable()) {
       for (const service of [KEYCHAIN_SERVICE, LEGACY_KEYCHAIN_SERVICE]) {
-        await new Deno.Command("secret-tool", {
-          args: ["clear", "service", service, "account", KEYCHAIN_ACCOUNT],
-          stderr: "piped",
-        })
-          .output()
-          .catch(() => {});
+        await runProcess("secret-tool", [
+          "clear",
+          "service",
+          service,
+          "account",
+          KEYCHAIN_ACCOUNT,
+        ]).catch(() => {});
       }
     }
     await this.fallback.clear();
@@ -288,11 +271,7 @@ class SecretServiceStore implements TokenStore {
 
   private async isAvailable(): Promise<boolean> {
     try {
-      const { success } = await new Deno.Command("secret-tool", {
-        args: ["--version"],
-        stdout: "piped",
-        stderr: "piped",
-      }).output();
+      const { success } = await runProcess("secret-tool", ["--version"]);
       return success;
     } catch {
       return false;
@@ -300,15 +279,17 @@ class SecretServiceStore implements TokenStore {
   }
 
   private async loadForService(service: string): Promise<AuthToken | null> {
-    const { success, stdout } = await new Deno.Command("secret-tool", {
-      args: ["lookup", "service", service, "account", KEYCHAIN_ACCOUNT],
-      stdout: "piped",
-      stderr: "piped",
-    }).output();
+    const { success, stdout } = await runProcess("secret-tool", [
+      "lookup",
+      "service",
+      service,
+      "account",
+      KEYCHAIN_ACCOUNT,
+    ]);
 
     if (!success) return null;
 
-    const raw = new TextDecoder().decode(stdout).trim();
+    const raw = stdout.trim();
     if (!raw) return null;
 
     return parseToken(raw);

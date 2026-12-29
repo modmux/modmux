@@ -2,6 +2,8 @@
  * Process utilities: binary discovery and PID liveness checks.
  */
 
+import { runProcess } from "@modmux/platform";
+
 /**
  * Search for a binary by name. Checks PATH entries and common tool-specific
  * install locations (local bin, go bin).
@@ -61,41 +63,29 @@ export async function isProcessAlive(pid: number): Promise<boolean> {
     if (Deno.build.os === "windows") {
       // Try Get-Process first (more reliable)
       try {
-        const cmd = new Deno.Command("powershell", {
-          args: [
-            "-NonInteractive",
-            "-NoProfile",
-            "-Command",
-            // Emit 'True'/'False' explicitly — $? is unreliable because Out-Null
-            // always succeeds even when Get-Process returns nothing.
-            `if (Get-Process -Id ${pid} -ErrorAction SilentlyContinue) { 'True' } else { 'False' }`,
-          ],
-          stdout: "piped",
-          stderr: "null",
-        });
-        const output = await cmd.output();
-        const result = new TextDecoder().decode(output.stdout).trim();
-        return result === "True";
+        const { stdout } = await runProcess("powershell", [
+          "-NonInteractive",
+          "-NoProfile",
+          "-Command",
+          // Emit 'True'/'False' explicitly — $? is unreliable because Out-Null
+          // always succeeds even when Get-Process returns nothing.
+          `if (Get-Process -Id ${pid} -ErrorAction SilentlyContinue) { 'True' } else { 'False' }`,
+        ]);
+        return stdout.trim() === "True";
       } catch {
         // Fallback: try tasklist
-        const cmd = new Deno.Command("tasklist", {
-          args: ["/FI", `PID eq ${pid}`],
-          stdout: "piped",
-          stderr: "null",
-        });
-        const output = await cmd.output();
-        const result = new TextDecoder().decode(output.stdout);
+        const { stdout } = await runProcess("tasklist", [
+          "/FI",
+          `PID eq ${pid}`,
+        ]);
         // Use word-boundary regex to match exact PID (avoid false positives like 123 matching 5123)
-        return new RegExp(`\\b${pid}\\b`).test(result);
+        return new RegExp(`\\b${pid}\\b`).test(stdout);
       }
     } else {
-      const cmd = new Deno.Command("kill", {
-        args: ["-0", String(pid)],
-        stdout: "null",
-        stderr: "null",
+      const { success } = await runProcess("kill", ["-0", String(pid)], {
+        output: "ignore",
       });
-      const { code } = await cmd.output();
-      return code === 0;
+      return success;
     }
   } catch {
     return false;
