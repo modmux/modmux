@@ -32,7 +32,16 @@
         "!vtsls",
         "!eslint"
       ],
-      "formatter": "language_server"
+      "formatter": {
+        "external": {
+          "command": "node",
+          "arguments": [
+            "node_modules/oxfmt/bin/oxfmt",
+            "--stdin-filepath",
+            "{buffer_path}"
+          ]
+        }
+      }
     },
     "TypeScript": {
       "language_servers": [
@@ -41,7 +50,16 @@
         "!vtsls",
         "!eslint"
       ],
-      "formatter": "language_server"
+      "formatter": {
+        "external": {
+          "command": "node",
+          "arguments": [
+            "node_modules/oxfmt/bin/oxfmt",
+            "--stdin-filepath",
+            "{buffer_path}"
+          ]
+        }
+      }
     },
     "TSX": {
       "language_servers": [
@@ -50,7 +68,16 @@
         "!vtsls",
         "!eslint"
       ],
-      "formatter": "language_server"
+      "formatter": {
+        "external": {
+          "command": "node",
+          "arguments": [
+            "node_modules/oxfmt/bin/oxfmt",
+            "--stdin-filepath",
+            "{buffer_path}"
+          ]
+        }
+      }
     }
   }
 }
