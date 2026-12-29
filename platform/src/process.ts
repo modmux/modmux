@@ -51,6 +51,16 @@ export function sendSignal(targetPid: number, signal: TerminationSignal): void {
   process.kill(targetPid, signal);
 }
 
+/** Whether a process exists that this user may signal. */
+export function processExists(targetPid: number): boolean {
+  try {
+    process.kill(targetPid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether stdout is an interactive terminal rather than a pipe or file. */
 export function stdoutIsTerminal(): boolean {
   return isatty(STDOUT_FD);

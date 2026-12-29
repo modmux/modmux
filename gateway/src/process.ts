@@ -1,8 +1,4 @@
-/**
- * Process utilities: binary discovery and PID liveness checks.
- */
-
-import { getEnv, isFile, os, runProcess } from "@modmux/platform";
+import { getEnv, isFile, os } from "@modmux/platform";
 
 /**
  * Search for a binary by name. Checks PATH entries and common tool-specific
@@ -46,43 +42,4 @@ export async function findFirstBinary(
     if (found) return found;
   }
   return null;
-}
-
-/**
- * Check whether a process identified by PID is alive.
- * Uses `kill -0` on Unix and PowerShell Get-Process on Windows.
- * On Windows, also tries Tasklist as a fallback for robustness.
- */
-export async function isProcessAlive(pid: number): Promise<boolean> {
-  try {
-    if (os === "windows") {
-      // Try Get-Process first (more reliable)
-      try {
-        const { stdout } = await runProcess("powershell", [
-          "-NonInteractive",
-          "-NoProfile",
-          "-Command",
-          // Emit 'True'/'False' explicitly — $? is unreliable because Out-Null
-          // always succeeds even when Get-Process returns nothing.
-          `if (Get-Process -Id ${pid} -ErrorAction SilentlyContinue) { 'True' } else { 'False' }`,
-        ]);
-        return stdout.trim() === "True";
-      } catch {
-        // Fallback: try tasklist
-        const { stdout } = await runProcess("tasklist", [
-          "/FI",
-          `PID eq ${pid}`,
-        ]);
-        // Use word-boundary regex to match exact PID (avoid false positives like 123 matching 5123)
-        return new RegExp(`\\b${pid}\\b`).test(stdout);
-      }
-    } else {
-      const { success } = await runProcess("kill", ["-0", String(pid)], {
-        output: "ignore",
-      });
-      return success;
-    }
-  } catch {
-    return false;
-  }
 }

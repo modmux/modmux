@@ -9,6 +9,7 @@ import {
   writeFile,
 } from "@modmux/platform";
 import { join } from "@std/path";
+import { isWindowsDaemon } from "../daemon-process.ts";
 import { findFirstBinary } from "../process.ts";
 import type {
   ServiceInstallOptions,
@@ -26,8 +27,6 @@ import { waitUntilStopped } from "./wait-until-stopped.ts";
 const TASK_RUNNING = "267009";
 /** Versions up to 0.8.0 registered a Windows service, which needed Deno. */
 const OLDER_SERVICE_NAME = "modmux";
-/** How `tasklist` lists modmux, which can also be named after its platform. */
-const DAEMON_IMAGE = /"modmux[^"]*\.exe"/i;
 /** How long a daemon that just started can take to write its PID file. */
 const PID_FILE_TIMEOUT_MS = 10_000;
 
@@ -37,18 +36,6 @@ const PID_FILE_TIMEOUT_MS = 10_000;
 
 function homeDir(override?: string): string {
   return override ?? getEnv("USERPROFILE") ?? getEnv("HOME") ?? ".";
-}
-
-/** Whether `pid` is a running modmux, and not a program that reused the PID. */
-async function isDaemon(pid: number): Promise<boolean> {
-  const { stdout } = await runProcess("tasklist.exe", [
-    "/fi",
-    `PID eq ${pid}`,
-    "/fo",
-    "csv",
-    "/nh",
-  ]);
-  return DAEMON_IMAGE.test(stdout);
 }
 
 /** The user's SID, which unlike their name is plain ASCII and never ambiguous. */
@@ -265,9 +252,9 @@ export class WindowsServiceManager implements ServiceManager {
     const deadline = Date.now() + PID_FILE_TIMEOUT_MS;
     while (await this.isRunning()) {
       const pid = await this.#readDaemonPid();
-      if (pid !== null && (await isDaemon(pid))) {
+      if (pid !== null && (await isWindowsDaemon(pid))) {
         sendSignal(pid, "SIGTERM");
-        await waitUntilStopped(async () => !(await isDaemon(pid)));
+        await waitUntilStopped(async () => !(await isWindowsDaemon(pid)));
         return;
       }
       if (Date.now() >= deadline) {

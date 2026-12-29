@@ -11,8 +11,8 @@ import {
 import { join } from "@std/path";
 import { findFreePort, spawnDetached } from "./background-process.ts";
 import { syncConfiguredAgentsToPort } from "./config.ts";
+import { isDaemon, isProbablyDaemon } from "./daemon-process.ts";
 import { configDir, loadConfig } from "./store.ts";
-import { isProcessAlive } from "./process.ts";
 import { log } from "./log.ts";
 
 // ---------------------------------------------------------------------------
@@ -104,7 +104,7 @@ export interface StartResult {
 export async function startDaemon(): Promise<StartResult> {
   // Check if already running
   const existingPid = await readPid();
-  if (existingPid !== null && (await isProcessAlive(existingPid))) {
+  if (existingPid !== null && (await isDaemon(existingPid))) {
     const config = await loadConfig();
     return { already: true, port: (await getDaemonPort()) ?? config.port };
   }
@@ -145,7 +145,7 @@ export async function startDaemon(): Promise<StartResult> {
   // On Windows, PowerShell spawning may have timing issues.
   for (let i = 0; i < 10; i++) {
     await new Promise((resolve) => setTimeout(resolve, 100));
-    const alive = await isProcessAlive(pid);
+    const alive = await isProbablyDaemon(pid);
     if (alive) {
       log("info", `Daemon started successfully on port ${port}`);
       return { already: false, port };
@@ -161,11 +161,12 @@ export async function startDaemon(): Promise<StartResult> {
 
 /**
  * Send SIGTERM to the daemon and remove the PID file.
- * Returns true if the daemon was running and was stopped.
+ * Returns true if the daemon was running and was stopped. Throws, and keeps the
+ * PID file, if it cannot tell whether the recorded process is the daemon.
  */
 export async function stopDaemon(): Promise<boolean> {
   const pid = await readPid();
-  if (pid === null || !isProcessAlive(pid)) {
+  if (pid === null || !(await isDaemon(pid))) {
     await removePid();
     return false;
   }
@@ -179,7 +180,7 @@ export async function stopDaemon(): Promise<boolean> {
   // Wait up to 3s for process to exit
   for (let i = 0; i < 30; i++) {
     await new Promise((r) => setTimeout(r, 100));
-    if (!(await isProcessAlive(pid))) break;
+    if (!(await isProbablyDaemon(pid))) break;
   }
 
   await removePid();
@@ -191,7 +192,7 @@ export async function stopDaemon(): Promise<boolean> {
  */
 export async function getDaemonPid(): Promise<number | null> {
   const pid = await readPid();
-  if (pid !== null && (await isProcessAlive(pid))) return pid;
+  if (pid !== null && (await isProbablyDaemon(pid))) return pid;
   if (pid !== null) await removePid();
   return null;
 }
@@ -203,6 +204,6 @@ export async function getDaemonPid(): Promise<number | null> {
  */
 export async function getDaemonPort(): Promise<number | null> {
   const record = await readDaemonRecord();
-  if (record === null || !(await isProcessAlive(record.pid))) return null;
+  if (record === null || !(await isProbablyDaemon(record.pid))) return null;
   return record.port;
 }
