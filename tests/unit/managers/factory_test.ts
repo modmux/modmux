@@ -43,6 +43,7 @@ Deno.test("getDaemonManager — returns an object with required methods", () => 
   const dm = getDaemonManager();
   assertEquals(typeof dm.isRunning, "function");
   assertEquals(typeof dm.getPid, "function");
+  assertEquals(typeof dm.getPort, "function");
   assertEquals(typeof dm.start, "function");
   assertEquals(typeof dm.stop, "function");
 });

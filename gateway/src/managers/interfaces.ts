@@ -11,12 +11,15 @@ export interface ServiceManager {
   install(opts?: ServiceInstallOptions): Promise<ServiceInstallResult>;
   uninstall(opts?: ServiceInstallOptions): Promise<ServiceUninstallResult>;
   start(): Promise<void>;
+  /** Resolves once the service has stopped. Throws if it does not stop. */
   stop(): Promise<void>;
 }
 
 export interface DaemonManager {
   isRunning(): Promise<boolean>;
   getPid(): Promise<number | null>;
+  /** The port the running daemon was started on, or null if unknown. */
+  getPort(): Promise<number | null>;
   start(): Promise<StartResult>;
   stop(): Promise<boolean>;
 }

@@ -11,12 +11,15 @@ import type {
   ServiceUninstallResult,
 } from "../autostart.ts";
 import type { ServiceManager } from "./interfaces.ts";
+import { waitUntilStopped } from "./wait-until-stopped.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
 const SERVICE_NAME = "modmux";
+/** Windows error ERROR_SERVICE_DOES_NOT_EXIST. */
+const SERVICE_NOT_FOUND = 1060;
 
 // ---------------------------------------------------------------------------
 // Private helpers
@@ -31,6 +34,14 @@ async function isRegistered(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** A service that is still shutting down reports STOP_PENDING. */
+async function isStopped(): Promise<boolean> {
+  const { code, stdout } = await runProcess("sc.exe", ["query", SERVICE_NAME]);
+  if (code === SERVICE_NOT_FOUND) return true;
+  if (code !== 0) throw new Error(`sc.exe query failed (exit ${code})`);
+  return stdout.includes("STOPPED");
 }
 
 // ---------------------------------------------------------------------------
@@ -139,5 +150,6 @@ export class WindowsServiceManager implements ServiceManager {
   async stop(): Promise<void> {
     await runProcess("sc.exe", ["stop", SERVICE_NAME], { output: "ignore" });
     // ignoreFailure — already stopped is not an error
+    await waitUntilStopped(isStopped);
   }
 }
