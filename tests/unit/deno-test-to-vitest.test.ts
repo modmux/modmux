@@ -48,13 +48,28 @@ describe("Deno.test", () => {
       `Deno.test({\n  name: "a",\n  ignore: true, // TODO: enable\n  fn: async () => {},\n});`,
       `// TODO: enable\ntest.skip("a", async () => {});`,
     ],
+    [
+      "options with a separate function",
+      `Deno.test({ name: "a", ignore: true }, () => {});`,
+      `test.skip("a", () => {});`,
+    ],
     ["a hook", `Deno.test.afterEach(reset);`, `afterEach(reset);`],
   ])("converts %s", (_name, source, expected) => {
     expect(convert(source)).toBe(expected);
   });
 
-  test("leaves options it does not know, and reports them", () => {
-    const source = `Deno.test("a", { only: true }, () => {});`;
+  test.each([
+    ["options it does not know", `Deno.test("a", { only: true }, () => {});`],
+    ["options in a variable", `Deno.test("a", options, () => {});`],
+    [
+      "a method that uses the test context",
+      `Deno.test({ name: "a", async fn(t) { await t.step("b", c); } });`,
+    ],
+    [
+      "a function that uses the test context",
+      `Deno.test("a", async (t) => { await t.step("b", c); });`,
+    ],
+  ])("leaves %s, and reports it", (_name, source) => {
     expect(convert(source)).toBe(source);
     expect(followUps(source)).toStrictEqual([
       "line 1: Deno.test is not converted",
@@ -102,6 +117,13 @@ function server() {
 const s = await server();
 const { port } = s;
 await s.stop();`);
+  });
+
+  test("removes onListen when it comes first", () => {
+    const options = `port: 0, hostname: "127.0.0.1", handler`;
+    expect(
+      convert(`await using(Deno.serve({ onListen: () => {}, ${options} }));`),
+    ).toBe(`await using(await serveHttp({ ${options} }));`);
   });
 
   test("reports what it cannot convert, with the new line number", () => {

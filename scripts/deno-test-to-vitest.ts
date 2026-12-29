@@ -134,9 +134,10 @@ function convertApis(source: string): string {
       const { properties } = args[0];
       properties.forEach((property: AstNode, i: number) => {
         if (property.key.name !== "onListen") return;
+        const isFirst = i === 0;
         edits.push({
-          start: properties[i - 1]?.end ?? property.start,
-          end: property.end,
+          start: isFirst ? property.start : properties[i - 1].end,
+          end: isFirst ? properties[1].start : property.end,
           text: "",
         });
       });
@@ -193,11 +194,17 @@ function convertTest(source: string, call: AstNode): string | null {
     return null;
   }
 
-  const [name, fn] =
-    options && args.length === 1
-      ? [properties.get("name")?.value, properties.get("fn")]
-      : [args[0], args.at(-1)];
-  if (!name || !fn || name === fn) return null;
+  const others = args.filter((arg) => arg !== options);
+  const hasNameAndFunctionOnly =
+    others.length +
+      Number(properties.has("name")) +
+      Number(properties.has("fn")) ===
+    2;
+  if (!hasNameAndFunctionOnly) return null;
+  const name = properties.get("name")?.value ?? others[0];
+  const fn = properties.get("fn") ?? others[others.length - 1];
+  const usesTestContext = (fn.value ?? fn).params?.length > 0;
+  if (usesTestContext) return null;
 
   const ignore = properties.get("ignore")?.value;
   const isAlwaysIgnored = ignore?.type === "Literal" && ignore.value === true;
