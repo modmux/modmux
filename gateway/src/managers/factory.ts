@@ -42,13 +42,13 @@ class UnsupportedServiceManager implements ServiceManager {
 
 /**
  * Returns the ServiceManager for the current platform.
- * Accepts an optional `home` override used by macOS and Linux managers
- * (primarily for testing with temporary home directories).
+ * Accepts an optional `home` override, primarily for testing with
+ * temporary home directories.
  */
 export function getServiceManager(opts?: { home?: string }): ServiceManager {
   if (os === "darwin") return new MacOSServiceManager(opts?.home);
   if (os === "linux") return new LinuxServiceManager(opts?.home);
-  if (os === "windows") return new WindowsServiceManager();
+  if (os === "windows") return new WindowsServiceManager(opts?.home);
   return new UnsupportedServiceManager();
 }
 
