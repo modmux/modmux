@@ -18,6 +18,8 @@ import { waitUntilStopped } from "./wait-until-stopped.ts";
 // ---------------------------------------------------------------------------
 
 const SERVICE_NAME = "modmux";
+/** Windows error ERROR_SERVICE_DOES_NOT_EXIST. */
+const SERVICE_NOT_FOUND = 1060;
 
 // ---------------------------------------------------------------------------
 // Private helpers
@@ -37,7 +39,9 @@ async function isRegistered(): Promise<boolean> {
 /** A service that is still shutting down reports STOP_PENDING. */
 async function isStopped(): Promise<boolean> {
   const { code, stdout } = await runProcess("sc.exe", ["query", SERVICE_NAME]);
-  return code !== 0 || stdout.includes("STOPPED");
+  if (code === SERVICE_NOT_FOUND) return true;
+  if (code !== 0) throw new Error(`sc.exe query failed (exit ${code})`);
+  return stdout.includes("STOPPED");
 }
 
 // ---------------------------------------------------------------------------
