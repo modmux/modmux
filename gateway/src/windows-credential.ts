@@ -312,7 +312,7 @@ async function psWrite(
 ): Promise<void> {
   // Other programs can read a command's arguments, so send the password as input.
   await psInvoke(buildWriteScript(target, username), {
-    input: Buffer.from(password, "utf16le").toString("base64"),
+    input: btoa(String.fromCharCode(...toWide(password))),
   });
 }
 
@@ -321,9 +321,13 @@ async function psRead(target: string): Promise<string | null> {
     const out = await psInvoke(buildReadScript(target), { capture: true });
     for (const line of out.split(/\r?\n/)) {
       if (!line.startsWith("TOKEN=")) continue;
-      const bytes = Buffer.from(line.slice("TOKEN=".length), "base64");
-      // The FFI path stores a terminating null character.
-      return bytes.toString("utf16le").replace(/\0$/, "") || null;
+      const bytes = Uint8Array.from(
+        atob(line.slice("TOKEN=".length).trim()),
+        (char) => char.charCodeAt(0),
+      );
+      const password = new TextDecoder("utf-16le").decode(bytes);
+      // toWide() adds a terminating null character.
+      return password.replace(/\0$/, "") || null;
     }
     return null;
   } catch {

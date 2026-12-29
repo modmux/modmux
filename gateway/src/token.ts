@@ -83,12 +83,18 @@ function parseToken(raw: string): AuthToken | null {
 // macOS Keychain  (security CLI -- ships with every macOS install)
 // ---------------------------------------------------------------------------
 
+function toHex(text: string): string {
+  return Array.from(new TextEncoder().encode(text), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
 /** `security -i` splits longer lines, which would run part of the token as a command. */
 const MAX_SECURITY_COMMAND_LENGTH = 4000;
 
 export class MacOSKeychainStore implements TokenStore {
   async save(token: AuthToken): Promise<void> {
-    const hexValue = Buffer.from(JSON.stringify(token)).toString("hex");
+    const hexValue = toHex(JSON.stringify(token));
     // -U updates an existing entry; creates a new one if absent
     const command = `add-generic-password -s ${KEYCHAIN_SERVICE} -a ${KEYCHAIN_ACCOUNT} -U -X ${hexValue}\n`;
     if (command.length > MAX_SECURITY_COMMAND_LENGTH) {

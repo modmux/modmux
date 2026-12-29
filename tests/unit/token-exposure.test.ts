@@ -68,7 +68,7 @@ describe.skipIf(process.platform === "win32")("saving a token", () => {
     await winCredWrite("modmux", "copilot", token.accessToken);
     expect(await recorded("args")).not.toContain("secret");
     const password = Buffer.from(await recorded("input"), "base64");
-    expect(password.toString("utf16le")).toBe(token.accessToken);
+    expect(password.toString("utf16le")).toBe(`${token.accessToken}\0`);
   });
 
   test.each([
