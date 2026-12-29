@@ -21,7 +21,12 @@ jobs:
   deploy-cloudflare:
     runs-on: ubuntu-latest
     steps:
+      # Only site/: with the root package.json and pnpm-lock.yaml present,
+      # wrangler-action would install Wrangler into the pnpm workspace.
       - uses: actions/checkout@v6
+        with:
+          sparse-checkout: /site/
+          sparse-checkout-cone-mode: false
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
