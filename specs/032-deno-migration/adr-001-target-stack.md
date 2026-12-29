@@ -96,7 +96,13 @@ report (#17); the resulting configs are implemented in #20 and #21.
 The [toolchain verification report](toolchain-verification.md) records tool
 versions and rule-parity measurements. The
 [JSR compatibility report](jsr-compatibility.md) records package metadata,
-pnpm installation, and Node/Bun import smoke tests. TTY behavior, Vitest,
-Windows service behavior, and type-checking the migrated application remain
-unverified. This ADR stays *proposed* until the outstanding checks confirm
-the choices.
+pnpm installation, Node/Bun import smoke tests, Vitest, and terminal behavior on
+macOS, Linux and Windows.
+
+Two checks depend on later work and do not block acceptance:
+
+- **Windows service.** `@cross/service` cannot be kept, so #31 replaces it
+  whatever the toolchain is.
+- **Type-checking the migrated application.** This is only possible once M2
+  removes `Deno.*`. The code already type-checks with TypeScript 7 when the Deno
+  types are supplied.
