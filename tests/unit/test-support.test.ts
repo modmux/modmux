@@ -1,7 +1,8 @@
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { exists } from "@modmux/platform";
+import { removeMiseRestartHook } from "../../cli/src/mise-hook.ts";
 import { makeTempDir, useTempHome } from "../support/temp-dir.ts";
 
 const HOME_VARIABLES = ["HOME", "USERPROFILE", "MODMUX_CONFIG_DIR"] as const;
@@ -41,6 +42,18 @@ describe("useTempHome", () => {
     if (homeEnv().join() === [home, home, undefined].join()) {
       throw new Error("the test failed after changing the environment");
     }
+  });
+
+  test("covers the variables that can point outside the home directory", async () => {
+    vi.stubEnv("XDG_CONFIG_HOME", "/real/config");
+    const temporaryHome = await useTempHome();
+    await mkdir(join(temporaryHome, ".config/mise/conf.d"), {
+      recursive: true,
+    });
+    const hook = join(temporaryHome, ".config/mise/conf.d/modmux-restart.toml");
+    await writeFile(hook, "");
+    await removeMiseRestartHook();
+    expect(await exists(hook)).toBe(false);
   });
 
   test("restores the environment and deletes the directory after a failure", async () => {

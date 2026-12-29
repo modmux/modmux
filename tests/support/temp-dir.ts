@@ -10,14 +10,27 @@ export async function makeTempDir(): Promise<string> {
   return dir;
 }
 
+/** Variables that can point modmux at files outside the home directory. */
+const DIRECTORY_OVERRIDES = [
+  "MODMUX_CONFIG_DIR",
+  "MISE_DATA_DIR",
+  "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
+];
+
 /**
  * Makes modmux, and any program the current test starts, use a new, empty home
- * directory. Returns its path. The saved GitHub sign-in is not available there.
+ * directory. Returns its path.
+ *
+ * Only files are isolated. On Linux and Windows the system credential store is
+ * still the real one, so do not sign in or out in a test that relies on this.
  */
 export async function useTempHome(): Promise<string> {
   const home = await makeTempDir();
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
-  vi.stubEnv("MODMUX_CONFIG_DIR", undefined);
+  vi.stubEnv("APPDATA", join(home, "AppData", "Roaming"));
+  vi.stubEnv("LOCALAPPDATA", join(home, "AppData", "Local"));
+  for (const name of DIRECTORY_OVERRIDES) vi.stubEnv(name, undefined);
   return home;
 }

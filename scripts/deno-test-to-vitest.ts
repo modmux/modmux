@@ -32,6 +32,7 @@ export interface Conversion {
 const HOOKS = ["beforeAll", "beforeEach", "afterEach", "afterAll"];
 const SANITIZERS = ["sanitizeOps", "sanitizeResources", "sanitizeExit"];
 const TEST_OPTIONS = ["name", "ignore", "fn", ...SANITIZERS];
+const UNDONE_AFTER_A_TEST = ["vi.stubEnv", "makeTempDir"];
 const FILE_FUNCTIONS: Record<string, string> = {
   "Deno.writeTextFile": "fs.writeFile",
   "Deno.readTextFile": "fs.readFile",
@@ -274,11 +275,17 @@ function findFollowUps(code: string, imports: Map<string, string>): string[] {
     if (node.type === "VariableDeclarator" || node.type.includes("Function")) {
       if (node.id?.name) declared.add(node.id.name);
     }
+    const line = code.slice(0, node.start).split("\n").length;
+    const call = node.type === "CallExpression" ? memberName(node.callee) : "";
+    if (UNDONE_AFTER_A_TEST.includes(call) && runsBeforeTests(ancestors)) {
+      followUps.push(
+        `line ${line}: ${call} only works in a test or beforeEach`,
+      );
+    }
     if (node.type !== "Identifier" || node.name !== "Deno") return;
     const parent = ancestors.at(-1);
     const name =
       parent?.type === "MemberExpression" ? memberName(parent) : "Deno";
-    const line = code.slice(0, node.start).split("\n").length;
     followUps.push(`line ${line}: ${name} is not converted`);
   });
   const added = [...imports.keys()];
@@ -289,6 +296,14 @@ function findFollowUps(code: string, imports: Map<string, string>): string[] {
     }
   }
   return followUps;
+}
+
+/** Whether code with these ancestors runs at module level or in beforeAll. */
+function runsBeforeTests(ancestors: AstNode[]): boolean {
+  return (
+    !ancestors.some((node) => node.type.includes("Function")) ||
+    ancestors.some((node) => node.callee?.name === "beforeAll")
+  );
 }
 
 function parse(source: string): AstNode {

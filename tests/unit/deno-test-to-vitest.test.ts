@@ -111,6 +111,19 @@ await s.stop();`);
     ]);
   });
 
+  test.each([
+    [`Deno.env.set("A", "b");`, "vi.stubEnv"],
+    [`Deno.test.beforeAll(() => { Deno.env.delete("A"); });`, "vi.stubEnv"],
+    [`const dir = await Deno.makeTempDir();`, "makeTempDir"],
+  ])(
+    "reports a change that would not last until the tests: %s",
+    (source, name) => {
+      expect(followUps(source)).toStrictEqual([
+        expect.stringContaining(`${name} only works in a test or beforeEach`),
+      ]);
+    },
+  );
+
   test("reports a name that hides one it added", () => {
     const source = `Deno.test("a", () => {\n  const process = Deno.pid;\n});`;
     expect(followUps(source)).toStrictEqual([
