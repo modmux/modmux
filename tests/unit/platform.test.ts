@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import {
   chmod,
   mkdir,
@@ -19,6 +21,7 @@ import {
   isNotFoundError,
   onSignal,
   pid,
+  processExists,
   readDirectory,
   readTextFile,
   remove,
@@ -222,3 +225,10 @@ test.skipIf(onWindows)(
     await received;
   },
 );
+
+test("finds processes this user may signal", async () => {
+  const program = spawn(process.execPath, ["-e", ""]);
+  expect(processExists(pid)).toBe(true);
+  await once(program, "exit");
+  expect(processExists(program.pid!)).toBe(false);
+});

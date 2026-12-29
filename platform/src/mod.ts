@@ -20,6 +20,7 @@ export {
   exit,
   onSignal,
   pid,
+  processExists,
   sendSignal,
   sourceArgs,
   stdoutIsTerminal,
