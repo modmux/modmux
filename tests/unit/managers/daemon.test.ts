@@ -138,4 +138,14 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
     expect(isRunning(other)).toBe(true);
     expect(await readFile(pidFile, "utf8")).toBe(`${other.pid}\n11436\n`);
   });
+
+  test("reports and starts a daemon it cannot identify", async () => {
+    const daemon = await startDaemonFrom("modmux.mjs");
+    spawnDetached.mockResolvedValue(daemon.pid);
+    await limitPathTo({});
+    const { already, port } = await startDaemon();
+    expect(already).toBe(false);
+    expect(await getDaemonPid()).toBe(daemon.pid);
+    expect(await getDaemonPort()).toBe(port);
+  });
 });

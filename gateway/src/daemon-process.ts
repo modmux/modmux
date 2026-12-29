@@ -21,6 +21,14 @@ export async function isDaemon(pid: number): Promise<boolean> {
   throw unknownProcessError(pid);
 }
 
+/**
+ * Like `isDaemon`, but trusts the recorded PID if the process cannot be
+ * identified. Do not use this to decide whether to signal the process.
+ */
+export function isProbablyDaemon(pid: number): Promise<boolean> {
+  return isDaemon(pid).catch(() => processExists(pid));
+}
+
 /** `isDaemon` for Windows. */
 export async function isWindowsDaemon(pid: number): Promise<boolean> {
   const image = await readWindowsImage(pid);
