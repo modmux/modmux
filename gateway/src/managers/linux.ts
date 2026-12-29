@@ -170,10 +170,6 @@ export class LinuxServiceManager implements ServiceManager {
   async uninstall(
     opts: ServiceInstallOptions = {},
   ): Promise<ServiceUninstallResult> {
-    if (!(await hasSystemctl())) {
-      throw new UnsupportedPlatformError("Linux (non-systemd)");
-    }
-
     const home = opts.home ?? this.#home;
     const up = unitPath(home);
     const legacy = legacyUnitPath(home);
@@ -183,6 +179,10 @@ export class LinuxServiceManager implements ServiceManager {
     if (!(await exists(up))) {
       if (!(await exists(legacy))) return { removed: false };
       targetUnit = legacy;
+    }
+
+    if (!(await hasSystemctl())) {
+      throw new UnsupportedPlatformError("Linux (non-systemd)");
     }
 
     if (opts.dryRun) return { removed: true };

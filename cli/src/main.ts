@@ -1,4 +1,11 @@
-import { args, exit, readTextFile, stdoutIsTerminal } from "@modmux/platform";
+import {
+  args,
+  exit,
+  pid,
+  readTextFile,
+  stdoutIsTerminal,
+  writeFile,
+} from "@modmux/platform";
 import {
   authenticate,
   getGitHubUsername,
@@ -388,13 +395,7 @@ async function cmdInstallService(): Promise<void> {
 
 async function cmdUninstallService(): Promise<void> {
   try {
-    const svc = getServiceManager();
-    const installed = await svc.isInstalled();
-    if (!installed) {
-      console.log(`${APP_NAME} service is not installed.`);
-      exit(0);
-    }
-    const result = await svc.uninstall();
+    const result = await getServiceManager().uninstall();
     if (result.removed) {
       console.log(
         `${APP_NAME} service removed. The daemon will not start on next login.`,
@@ -696,6 +697,11 @@ async function main() {
 
   // --daemon flag: run as background service
   if (args.includes("--daemon")) {
+    // A service manager that cannot end its own processes needs the PID.
+    const pidFile = args[args.indexOf("--pid-file") + 1];
+    if (args.includes("--pid-file") && pidFile) {
+      await writeFile(pidFile, `${pid}\n`);
+    }
     const authenticated = await ensureAuthenticated();
     if (!authenticated) exit(1);
     try {

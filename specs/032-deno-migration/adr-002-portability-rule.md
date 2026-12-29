@@ -92,9 +92,10 @@ Two structural rules back this up:
   That is still too slow to ship, so M4 adds direct `advapi32` calls through
   `bun:ffi` in the Bun adapter and keeps PowerShell as the fallback. The direct
   calls also cover machines whose policy blocks inline C# in PowerShell.
-- **Windows service registration.** `@cross/service` generates a Windows batch
-  file that launches the service through a `deno run` wrapper, so it cannot
-  survive the migration as-is. See the JSR compatibility report.
+- **Windows service registration.** `@cross/service` launched the service
+  through a `deno run` wrapper, so #31 replaced it with a Task Scheduler task
+  that starts modmux when the user signs in. Unlike a Windows service, a task
+  needs no administrator rights and can read the user's saved GitHub token.
 - **HTTP server.** SSE backpressure and client-abort semantics differ between
   runtimes; the contract and streaming tests are the gate for the `node:http`
   adapter.
