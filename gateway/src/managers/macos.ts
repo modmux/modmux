@@ -1,4 +1,11 @@
-import { runProcess } from "@modmux/platform";
+import {
+  createDirectory,
+  exists,
+  getEnv,
+  remove,
+  runProcess,
+  writeFile,
+} from "@modmux/platform";
 import { join } from "@std/path";
 import { findFirstBinary } from "../process.ts";
 import type {
@@ -18,7 +25,7 @@ const PLIST_LABEL = "com.modmux.modmux";
 // ---------------------------------------------------------------------------
 
 function homeDir(override?: string): string {
-  return override ?? Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".";
+  return override ?? getEnv("HOME") ?? getEnv("USERPROFILE") ?? ".";
 }
 
 function plistPath(home: string): string {
@@ -92,17 +99,10 @@ export class MacOSServiceManager implements ServiceManager {
   }
 
   async isInstalled(): Promise<boolean> {
-    try {
-      await Deno.stat(plistPath(this.#home));
-      return true;
-    } catch {
-      try {
-        await Deno.stat(legacyPlistPath(this.#home));
-        return true;
-      } catch {
-        return false;
-      }
-    }
+    return (
+      (await exists(plistPath(this.#home))) ||
+      (await exists(legacyPlistPath(this.#home)))
+    );
   }
 
   async isRunning(): Promise<boolean> {
@@ -152,10 +152,8 @@ export class MacOSServiceManager implements ServiceManager {
       };
     }
 
-    await Deno.mkdir(join(home, "Library", "LaunchAgents"), {
-      recursive: true,
-    });
-    await Deno.writeTextFile(pp, configContent);
+    await createDirectory(join(home, "Library", "LaunchAgents"));
+    await writeFile(pp, configContent);
 
     const uid = await resolveUID();
     await runCommand(["launchctl", "bootout", `gui/${uid}`, pp], {
@@ -180,15 +178,9 @@ export class MacOSServiceManager implements ServiceManager {
 
     let targetPath = pp;
 
-    try {
-      await Deno.stat(pp);
-    } catch {
-      try {
-        await Deno.stat(legacy);
-        targetPath = legacy;
-      } catch {
-        return { removed: false };
-      }
+    if (!(await exists(pp))) {
+      if (!(await exists(legacy))) return { removed: false };
+      targetPath = legacy;
     }
 
     if (opts.dryRun) return { removed: true };
@@ -199,7 +191,7 @@ export class MacOSServiceManager implements ServiceManager {
     });
 
     try {
-      await Deno.remove(targetPath);
+      await remove(targetPath);
     } catch {
       // ignore if already gone
     }

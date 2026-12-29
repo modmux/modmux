@@ -1,3 +1,4 @@
+import { exit, onSignal } from "@modmux/platform";
 import { stopClient } from "./copilot.ts";
 import { shutdownUsageMetrics } from "./usage-metrics.ts";
 import { loadConfig, saveConfig } from "./store.ts";
@@ -71,13 +72,13 @@ export async function shutdown(): Promise<void> {
 }
 
 export function addShutdownHandler(): void {
-  Deno.addSignalListener("SIGTERM", async () => {
+  onSignal("SIGTERM", async () => {
     await shutdown();
-    Deno.exit(0);
+    exit(0);
   });
 
-  Deno.addSignalListener("SIGINT", async () => {
+  onSignal("SIGINT", async () => {
     await shutdown();
-    Deno.exit(0);
+    exit(0);
   });
 }

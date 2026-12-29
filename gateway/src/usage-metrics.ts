@@ -1,3 +1,9 @@
+import {
+  createDirectory,
+  isNotFoundError,
+  readTextFile,
+  writeFile,
+} from "@modmux/platform";
 import { dirname, join } from "@std/path";
 import { configDir } from "./store.ts";
 import { log } from "./log.ts";
@@ -170,12 +176,12 @@ async function readPersistedSnapshot(
   path: string,
 ): Promise<UsageMetricsSnapshot | null> {
   try {
-    const raw = await Deno.readTextFile(path);
+    const raw = await readTextFile(path);
     const parsed = JSON.parse(raw) as UsageMetricsSnapshot;
     if (!parsed || typeof parsed !== "object") return null;
     return parsed;
   } catch (err) {
-    if (err instanceof Deno.errors.NotFound) return null;
+    if (isNotFoundError(err)) return null;
 
     await log("warn", "Failed to read persisted usage metrics", {
       error: err instanceof Error ? err.message : String(err),
@@ -189,8 +195,8 @@ async function persistSnapshot(): Promise<void> {
   if (!options.persist) return;
 
   try {
-    await Deno.mkdir(dirname(options.filePath), { recursive: true });
-    await Deno.writeTextFile(
+    await createDirectory(dirname(options.filePath));
+    await writeFile(
       options.filePath,
       JSON.stringify(getUsageMetricsSnapshot(), null, 2) + "\n",
     );

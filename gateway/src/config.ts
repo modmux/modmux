@@ -6,6 +6,16 @@
  * supports reversible unconfigure.
  */
 
+import {
+  copyFile,
+  createDirectory,
+  exists,
+  getEnv,
+  readTextFile,
+  remove,
+  rename,
+  writeFile,
+} from "@modmux/platform";
 import { parse as parseToml, stringify as stringifyToml } from "@std/toml";
 import { dirname, join } from "@std/path";
 import { type ConfigEntry, type ModmuxConfig, saveConfig } from "./store.ts";
@@ -31,33 +41,19 @@ export interface ConfigureOptions {
 // ---------------------------------------------------------------------------
 
 function resolveHome(options?: ConfigureOptions): string {
-  return (
-    options?.homeDir ??
-    Deno.env.get("HOME") ??
-    Deno.env.get("USERPROFILE") ??
-    "."
-  );
-}
-
-async function fileExists(path: string): Promise<boolean> {
-  try {
-    await Deno.stat(path);
-    return true;
-  } catch {
-    return false;
-  }
+  return options?.homeDir ?? getEnv("HOME") ?? getEnv("USERPROFILE") ?? ".";
 }
 
 /** Backup a file to `<path>.modmux-backup`. Returns the backup path. */
 async function backupFile(path: string): Promise<string> {
   const backupPath = `${path}.modmux-backup`;
-  await Deno.copyFile(path, backupPath);
+  await copyFile(path, backupPath);
   return backupPath;
 }
 
 /** Ensure all parent directories of `path` exist. */
 async function ensureDir(path: string): Promise<void> {
-  await Deno.mkdir(dirname(path), { recursive: true });
+  await createDirectory(dirname(path));
 }
 
 // ---------------------------------------------------------------------------
@@ -98,11 +94,11 @@ async function writeClaudeCode(
   const backupExisting = options?.backupExisting ?? true;
 
   let existing: Record<string, unknown> = {};
-  if (await fileExists(configPath)) {
+  if (await exists(configPath)) {
     if (backupExisting) {
       backupPath = await backupFile(configPath);
     }
-    const raw = await Deno.readTextFile(configPath);
+    const raw = await readTextFile(configPath);
     existing = JSON.parse(raw) as Record<string, unknown>;
   }
 
@@ -117,7 +113,7 @@ async function writeClaudeCode(
   };
 
   await ensureDir(configPath);
-  await Deno.writeTextFile(configPath, JSON.stringify(updated, null, 2) + "\n");
+  await writeFile(configPath, JSON.stringify(updated, null, 2) + "\n");
   return { configPath, backupPath };
 }
 
@@ -132,11 +128,11 @@ async function writeCline(
   const backupExisting = options?.backupExisting ?? true;
 
   let existing: Record<string, unknown> = {};
-  if (await fileExists(configPath)) {
+  if (await exists(configPath)) {
     if (backupExisting) {
       backupPath = await backupFile(configPath);
     }
-    const raw = await Deno.readTextFile(configPath);
+    const raw = await readTextFile(configPath);
     existing = JSON.parse(raw) as Record<string, unknown>;
   }
 
@@ -153,18 +149,13 @@ async function writeCline(
   };
 
   await ensureDir(configPath);
-  await Deno.writeTextFile(configPath, JSON.stringify(updated, null, 2) + "\n");
+  await writeFile(configPath, JSON.stringify(updated, null, 2) + "\n");
 
   // API key is stored in a separate secrets file (plain JSON in CLI version).
-  const existingSecrets: Record<string, unknown> = (await fileExists(
-    secretsPath,
-  ))
-    ? (JSON.parse(await Deno.readTextFile(secretsPath)) as Record<
-        string,
-        unknown
-      >)
+  const existingSecrets: Record<string, unknown> = (await exists(secretsPath))
+    ? (JSON.parse(await readTextFile(secretsPath)) as Record<string, unknown>)
     : {};
-  await Deno.writeTextFile(
+  await writeFile(
     secretsPath,
     JSON.stringify({ ...existingSecrets, openAiApiKey: "modmux" }, null, 2) +
       "\n",
@@ -182,11 +173,11 @@ async function writeCodex(
   const backupExisting = options?.backupExisting ?? true;
 
   let existing: Record<string, unknown> = {};
-  if (await fileExists(configPath)) {
+  if (await exists(configPath)) {
     if (backupExisting) {
       backupPath = await backupFile(configPath);
     }
-    const raw = await Deno.readTextFile(configPath);
+    const raw = await readTextFile(configPath);
     existing = parseToml(raw) as Record<string, unknown>;
   }
 
@@ -207,7 +198,7 @@ async function writeCodex(
   };
 
   await ensureDir(configPath);
-  await Deno.writeTextFile(
+  await writeFile(
     configPath,
     "# Written by modmux configure codex\n" + stringifyToml(updated),
   );
@@ -269,7 +260,7 @@ export async function validateConfig(port: number): Promise<boolean> {
  */
 export async function verifyAgentConfig(entry: ConfigEntry): Promise<boolean> {
   try {
-    const content = await Deno.readTextFile(entry.configPath);
+    const content = await readTextFile(entry.configPath);
 
     // Codex uses the Responses API for OpenAI-compatible providers. The
     // explicit wire_api key is optional, so accept both omitted and legacy
@@ -419,11 +410,11 @@ export async function unconfigureAgent(
 
   if (entry.backupPath !== null) {
     // Restore backup
-    await Deno.rename(entry.backupPath, entry.configPath);
+    await rename(entry.backupPath, entry.configPath);
   } else {
     // No prior file -- delete the one Modmux created
     try {
-      await Deno.remove(entry.configPath);
+      await remove(entry.configPath);
     } catch {
       // already gone — fine
     }

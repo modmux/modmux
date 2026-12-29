@@ -1,19 +1,20 @@
+import { getEnv, os } from "@modmux/platform";
 import { join, normalize } from "@std/path";
 
 function homeDir(): string {
-  return Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".";
+  return getEnv("HOME") ?? getEnv("USERPROFILE") ?? ".";
 }
 
 function miseDataDir(): string {
-  const configured = Deno.env.get("MISE_DATA_DIR");
+  const configured = getEnv("MISE_DATA_DIR");
   if (configured?.trim()) return configured;
 
-  if (Deno.build.os === "windows") {
-    const localAppData = Deno.env.get("LOCALAPPDATA");
+  if (os === "windows") {
+    const localAppData = getEnv("LOCALAPPDATA");
     if (localAppData?.trim()) return join(localAppData, "mise");
   }
 
-  const xdgDataHome = Deno.env.get("XDG_DATA_HOME");
+  const xdgDataHome = getEnv("XDG_DATA_HOME");
   if (xdgDataHome?.trim()) return join(xdgDataHome, "mise");
 
   return join(homeDir(), ".local", "share", "mise");

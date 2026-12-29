@@ -1,4 +1,11 @@
-import { runProcess } from "@modmux/platform";
+import {
+  createDirectory,
+  exists,
+  getEnv,
+  remove,
+  runProcess,
+  writeFile,
+} from "@modmux/platform";
 import { join } from "@std/path";
 import { findFirstBinary } from "../process.ts";
 import { UnsupportedPlatformError } from "../autostart.ts";
@@ -21,7 +28,7 @@ const LEGACY_SERVICE_NAME = "modmux.service";
 // ---------------------------------------------------------------------------
 
 function homeDir(override?: string): string {
-  return override ?? Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".";
+  return override ?? getEnv("HOME") ?? getEnv("USERPROFILE") ?? ".";
 }
 
 function unitPath(home: string): string {
@@ -89,17 +96,10 @@ export class LinuxServiceManager implements ServiceManager {
   }
 
   async isInstalled(): Promise<boolean> {
-    try {
-      await Deno.stat(unitPath(this.#home));
-      return true;
-    } catch {
-      try {
-        await Deno.stat(legacyUnitPath(this.#home));
-        return true;
-      } catch {
-        return false;
-      }
-    }
+    return (
+      (await exists(unitPath(this.#home))) ||
+      (await exists(legacyUnitPath(this.#home)))
+    );
   }
 
   async isRunning(): Promise<boolean> {
@@ -153,10 +153,8 @@ export class LinuxServiceManager implements ServiceManager {
       };
     }
 
-    await Deno.mkdir(join(home, ".config", "systemd", "user"), {
-      recursive: true,
-    });
-    await Deno.writeTextFile(up, configContent);
+    await createDirectory(join(home, ".config", "systemd", "user"));
+    await writeFile(up, configContent);
 
     await runCommand(["systemctl", "--user", "daemon-reload"]);
     await runCommand(["systemctl", "--user", "enable", "--now", SERVICE_NAME]);
@@ -182,15 +180,9 @@ export class LinuxServiceManager implements ServiceManager {
 
     let targetUnit = up;
 
-    try {
-      await Deno.stat(up);
-    } catch {
-      try {
-        await Deno.stat(legacy);
-        targetUnit = legacy;
-      } catch {
-        return { removed: false };
-      }
+    if (!(await exists(up))) {
+      if (!(await exists(legacy))) return { removed: false };
+      targetUnit = legacy;
     }
 
     if (opts.dryRun) return { removed: true };
@@ -201,7 +193,7 @@ export class LinuxServiceManager implements ServiceManager {
     );
 
     try {
-      await Deno.remove(targetUnit);
+      await remove(targetUnit);
     } catch {
       // ignore if already gone
     }

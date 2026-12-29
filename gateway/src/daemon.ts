@@ -1,3 +1,11 @@
+import {
+  createDirectory,
+  getEnv,
+  readTextFile,
+  remove,
+  sendSignal,
+  writeFile,
+} from "@modmux/platform";
 import { basename, join } from "@std/path";
 import { findFreePort, spawnDetached } from "./background-process.ts";
 import { syncConfiguredAgentsToPort } from "./config.ts";
@@ -10,7 +18,7 @@ import { log } from "./log.ts";
 // ---------------------------------------------------------------------------
 
 function legacyDir(): string {
-  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".";
+  const home = getEnv("HOME") ?? getEnv("USERPROFILE") ?? ".";
   return join(home, ".modmux");
 }
 
@@ -27,14 +35,14 @@ function legacyPidPath(): string {
 // ---------------------------------------------------------------------------
 
 async function writePid(pid: number): Promise<void> {
-  await Deno.mkdir(configDir(), { recursive: true });
-  await Deno.writeTextFile(pidPath(), `${pid}\n`);
+  await createDirectory(configDir());
+  await writeFile(pidPath(), `${pid}\n`);
 }
 
 async function readPid(): Promise<number | null> {
   for (const path of [pidPath(), legacyPidPath()]) {
     try {
-      const raw = await Deno.readTextFile(path);
+      const raw = await readTextFile(path);
       const pid = parseInt(raw.trim(), 10);
       if (!isNaN(pid)) return pid;
     } catch {
@@ -47,7 +55,7 @@ async function readPid(): Promise<number | null> {
 async function removePid(): Promise<void> {
   for (const path of [pidPath(), legacyPidPath()]) {
     try {
-      await Deno.remove(path);
+      await remove(path);
     } catch {
       // Ignore — file may not exist
     }
@@ -67,7 +75,7 @@ function daemonSpawnArgs(self: string): string[] {
 }
 
 export function getDaemonEnv(): Record<string, string> | undefined {
-  return Deno.env.get("DENO_TLS_CA_STORE") !== undefined
+  return getEnv("DENO_TLS_CA_STORE") !== undefined
     ? undefined
     : { DENO_TLS_CA_STORE: "system" };
 }
@@ -153,7 +161,7 @@ export async function stopDaemon(): Promise<boolean> {
   }
 
   try {
-    Deno.kill(pid, "SIGTERM");
+    sendSignal(pid, "SIGTERM");
   } catch {
     // Process may have already exited
   }

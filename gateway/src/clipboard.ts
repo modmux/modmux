@@ -3,7 +3,7 @@
  * Uses native commands on each platform; gracefully falls back if unavailable.
  */
 
-import { runProcess } from "@modmux/platform";
+import { os, runProcess } from "@modmux/platform";
 
 /**
  * Copy text to clipboard on the current platform.
@@ -15,10 +15,10 @@ import { runProcess } from "@modmux/platform";
  * - Linux: `xclip` (preferred) or `wl-copy` (Wayland)
  */
 export async function copyToClipboard(text: string): Promise<void> {
-  if (Deno.build.os === "darwin") {
+  if (os === "darwin") {
     return await copyViaMacOS(text);
   }
-  if (Deno.build.os === "windows") {
+  if (os === "windows") {
     return await copyViaWindows(text);
   }
   // Linux / other

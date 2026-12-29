@@ -10,6 +10,13 @@
  * break the upgrade flow.
  */
 
+import {
+  createDirectory,
+  getEnv,
+  os,
+  remove,
+  writeFile,
+} from "@modmux/platform";
 import { join } from "@std/path";
 
 const CONF_D_FILE = "modmux-restart.toml";
@@ -33,18 +40,14 @@ postinstall = "powershell -NonInteractive -Command \"if ($env:MISE_INSTALLED_TOO
 `;
 
 function hookToml(): string {
-  return Deno.build.os === "windows" ? WINDOWS_HOOK_TOML : POSIX_HOOK_TOML;
+  return os === "windows" ? WINDOWS_HOOK_TOML : POSIX_HOOK_TOML;
 }
 
 function miseConfDDir(): string {
-  const xdgConfigHome = Deno.env.get("XDG_CONFIG_HOME");
+  const xdgConfigHome = getEnv("XDG_CONFIG_HOME");
   const base = xdgConfigHome
     ? join(xdgConfigHome, "mise")
-    : join(
-        Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".",
-        ".config",
-        "mise",
-      );
+    : join(getEnv("HOME") ?? getEnv("USERPROFILE") ?? ".", ".config", "mise");
   return join(base, "conf.d");
 }
 
@@ -57,8 +60,8 @@ function hookFilePath(): string {
  */
 export async function ensureMiseRestartHook(): Promise<void> {
   try {
-    await Deno.mkdir(miseConfDDir(), { recursive: true });
-    await Deno.writeTextFile(hookFilePath(), hookToml());
+    await createDirectory(miseConfDDir());
+    await writeFile(hookFilePath(), hookToml());
   } catch {
     // Non-fatal.
   }
@@ -69,7 +72,7 @@ export async function ensureMiseRestartHook(): Promise<void> {
  */
 export async function removeMiseRestartHook(): Promise<void> {
   try {
-    await Deno.remove(hookFilePath());
+    await remove(hookFilePath());
   } catch {
     // Non-fatal: file may not exist.
   }

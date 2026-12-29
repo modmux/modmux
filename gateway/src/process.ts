@@ -2,7 +2,7 @@
  * Process utilities: binary discovery and PID liveness checks.
  */
 
-import { runProcess } from "@modmux/platform";
+import { getEnv, isFile, os, runProcess } from "@modmux/platform";
 
 /**
  * Search for a binary by name. Checks PATH entries and common tool-specific
@@ -10,13 +10,13 @@ import { runProcess } from "@modmux/platform";
  * Returns the absolute path if found, otherwise null.
  */
 export async function findBinary(name: string): Promise<string | null> {
-  const isWindows = Deno.build.os === "windows";
+  const isWindows = os === "windows";
   const separator = isWindows ? ";" : ":";
-  const pathEnv = Deno.env.get("PATH") ?? "";
+  const pathEnv = getEnv("PATH") ?? "";
   const dirs = pathEnv.split(separator).filter(Boolean);
 
   // Extra locations not always on PATH
-  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? "";
+  const home = getEnv("HOME") ?? getEnv("USERPROFILE") ?? "";
   if (home) {
     dirs.push(`${home}/.local/bin`, `${home}/go/bin`);
   }
@@ -29,12 +29,7 @@ export async function findBinary(name: string): Promise<string | null> {
   for (const dir of dirs) {
     for (const ext of exts) {
       const candidate = `${dir}${isWindows ? "\\" : "/"}${name}${ext}`;
-      try {
-        const info = await Deno.stat(candidate);
-        if (info.isFile) return candidate;
-      } catch {
-        // not found here
-      }
+      if (await isFile(candidate)) return candidate;
     }
   }
   return null;
@@ -60,7 +55,7 @@ export async function findFirstBinary(
  */
 export async function isProcessAlive(pid: number): Promise<boolean> {
   try {
-    if (Deno.build.os === "windows") {
+    if (os === "windows") {
       // Try Get-Process first (more reliable)
       try {
         const { stdout } = await runProcess("powershell", [

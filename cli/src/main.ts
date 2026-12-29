@@ -1,3 +1,4 @@
+import { args, exit, readTextFile, stdoutIsTerminal } from "@modmux/platform";
 import {
   authenticate,
   getGitHubUsername,
@@ -35,7 +36,6 @@ import { keypress, mapKey } from "../../gateway/src/input.ts";
 import { fetchModelList } from "../../providers/src/models.ts";
 import { getLogPath } from "../../gateway/src/log.ts";
 import { startServer } from "@modmux/gateway";
-import { args } from "@modmux/platform";
 
 export { authenticate, getStoredToken, isTokenValid } from "./auth.ts";
 export type { AuthToken } from "../../gateway/src/token.ts";
@@ -91,7 +91,7 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(`Error: Authentication failed: ${message}`);
-      Deno.exit(1);
+      exit(1);
     }
     return;
   }
@@ -107,7 +107,7 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
   if (sub !== undefined && sub !== "status") {
     console.error(`Error: Unknown auth subcommand '${sub}'.`);
     console.error(`Usage: ${CANONICAL_CLI_NAME} auth [login|logout|status]`);
-    Deno.exit(1);
+    exit(1);
   }
 
   // status (default)
@@ -150,7 +150,7 @@ export async function ensureAuthenticated(): Promise<boolean> {
 
 async function cmdStart(): Promise<void> {
   const authenticated = await ensureAuthenticated();
-  if (!authenticated) Deno.exit(1);
+  if (!authenticated) exit(1);
   const svc = getServiceManager();
   const dm = getDaemonManager();
   const serviceInstalled = await svc.isInstalled();
@@ -191,7 +191,7 @@ async function cmdRestart(): Promise<void> {
   const stopped = await getDaemonManager().stop();
   if (stopped) console.log(`${APP_NAME} stopped.`);
   const authenticated = await ensureAuthenticated();
-  if (!authenticated) Deno.exit(1);
+  if (!authenticated) exit(1);
   const result = await getDaemonManager().start();
   console.log(`${APP_NAME} is running on http://localhost:${result.port}`);
 }
@@ -203,14 +203,14 @@ async function cmdStatus(): Promise<void> {
   ]);
   const agentNames = config?.agents.map((a) => a.agentName) ?? [];
   console.log(formatStatus(state, agentNames, VERSION));
-  Deno.exit(state.running ? 0 : 1);
+  exit(state.running ? 0 : 1);
 }
 
 async function cmdConfigure(agentName: string | undefined): Promise<void> {
   if (!agentName) {
     console.error("Error: 'configure' requires an agent name.");
     console.error(`Usage: ${CANONICAL_CLI_NAME} configure <agent>`);
-    Deno.exit(1);
+    exit(1);
   }
 
   let config = await loadConfig();
@@ -220,7 +220,7 @@ async function cmdConfigure(agentName: string | undefined): Promise<void> {
     const verified = await verifyAgentConfig(existingEntry);
     if (verified) {
       console.log(`${agentName} is already configured.`);
-      Deno.exit(0);
+      exit(0);
     }
     // Config file is missing or broken — unconfigure and re-apply below
     await unconfigureAgent(agentName, config);
@@ -238,14 +238,14 @@ async function cmdConfigure(agentName: string | undefined): Promise<void> {
     } else {
       console.error(`Error: ${message}`);
     }
-    Deno.exit(1);
+    exit(1);
   }
 
   if (entry.validatedAt === null) {
     console.log(
       `${agentName} configured, but validation failed: proxy may not be running.`,
     );
-    Deno.exit(2);
+    exit(2);
   }
   console.log(`${agentName} configured.`);
 }
@@ -254,14 +254,14 @@ async function cmdUnconfigure(agentName: string | undefined): Promise<void> {
   if (!agentName) {
     console.error("Error: 'unconfigure' requires an agent name.");
     console.error(`Usage: ${CANONICAL_CLI_NAME} unconfigure <agent>`);
-    Deno.exit(1);
+    exit(1);
   }
 
   const config = await loadConfig();
 
   if (!isAgentConfigured(agentName, config)) {
     console.log(`${agentName} is not configured.`);
-    Deno.exit(0);
+    exit(0);
   }
 
   try {
@@ -269,7 +269,7 @@ async function cmdUnconfigure(agentName: string | undefined): Promise<void> {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`Error: ${message}`);
-    Deno.exit(1);
+    exit(1);
   }
 
   console.log(`${agentName} unconfigured.`);
@@ -315,7 +315,7 @@ async function cmdDoctor(): Promise<void> {
   const logPath = getLogPath();
   let lastErrors = "(none)";
   try {
-    const raw = await Deno.readTextFile(logPath);
+    const raw = await readTextFile(logPath);
     const errorLines = raw
       .split("\n")
       .filter(Boolean)
@@ -354,7 +354,7 @@ async function cmdInstallService(): Promise<void> {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`Error: ${message}`);
-    Deno.exit(1);
+    exit(1);
   }
 }
 
@@ -364,7 +364,7 @@ async function cmdUninstallService(): Promise<void> {
     const installed = await svc.isInstalled();
     if (!installed) {
       console.log(`${APP_NAME} service is not installed.`);
-      Deno.exit(0);
+      exit(0);
     }
     const result = await svc.uninstall();
     if (result.removed) {
@@ -377,18 +377,18 @@ async function cmdUninstallService(): Promise<void> {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`Error: ${message}`);
-    Deno.exit(1);
+    exit(1);
   }
 }
 
 async function cmdModels(): Promise<void> {
   const authenticated = await ensureAuthenticated();
-  if (!authenticated) Deno.exit(1);
+  if (!authenticated) exit(1);
 
   const models = await fetchModelList();
   if (models.length === 0) {
     console.error("Error: Could not fetch model list from GitHub Copilot.");
-    Deno.exit(1);
+    exit(1);
   }
 
   console.log("Available models (via GitHub Copilot):\n");
@@ -412,7 +412,7 @@ async function cmdModelPolicy(policyArg: string | undefined): Promise<void> {
     console.error(
       `Error: Invalid model policy "${policyArg}". Use "compatible" or "strict".`,
     );
-    Deno.exit(1);
+    exit(1);
   }
 
   if (config.modelMappingPolicy === policyArg) {
@@ -609,7 +609,7 @@ async function runTUI(updateVersion: string | null): Promise<void> {
       }
 
       showCursor();
-      Deno.exit(applyError ? 1 : 0);
+      exit(applyError ? 1 : 0);
     }
   }
 }
@@ -646,12 +646,12 @@ function applySettingChange(
 async function main() {
   if (args.includes("--help") || args.includes("-h")) {
     showHelp();
-    Deno.exit(0);
+    exit(0);
   }
 
   if (args.includes("--version") || args.includes("-v")) {
     showVersion();
-    Deno.exit(0);
+    exit(0);
   }
 
   if (args[0] === "--upgrade-helper") {
@@ -660,7 +660,7 @@ async function main() {
     const latestTag = args[3];
     if (!targetPath || !downloadUrl || !latestTag) {
       console.error("Error: Missing upgrade helper arguments.");
-      Deno.exit(1);
+      exit(1);
     }
     await runUpgradeHelper(targetPath, downloadUrl, latestTag);
     return;
@@ -669,7 +669,7 @@ async function main() {
   // --daemon flag: run as background service
   if (args.includes("--daemon")) {
     const authenticated = await ensureAuthenticated();
-    if (!authenticated) Deno.exit(1);
+    if (!authenticated) exit(1);
     try {
       const srv = await startServer();
       // Daemon stays alive until the server stops (e.g. on SIGTERM / shutdown).
@@ -677,7 +677,7 @@ async function main() {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(`Error: ${message}`);
-      Deno.exit(1);
+      exit(1);
     }
     return;
   }
@@ -698,7 +698,7 @@ async function main() {
 
   // For the TUI, get the update version to display inline.
   // For all other commands (except upgrade), print the notice to stderr.
-  const isTUI = subcommand === undefined && Deno.stdout.isTerminal();
+  const isTUI = subcommand === undefined && stdoutIsTerminal();
   if (subcommand !== "upgrade") {
     if (!isTUI) {
       await maybeNotifyUpdate();
@@ -747,14 +747,14 @@ async function main() {
       break;
     default:
       // T038: non-TTY bare invocation → print status and exit 0
-      if (!Deno.stdout.isTerminal()) {
+      if (!stdoutIsTerminal()) {
         const [state, config] = await Promise.all([
           getServiceState(),
           loadConfig().catch(() => null),
         ]);
         const agentNames = config?.agents.map((a) => a.agentName) ?? [];
         console.log(formatStatus(state, agentNames, VERSION));
-        Deno.exit(0);
+        exit(0);
       }
       // T037: TTY bare invocation → open TUI
       await runTUI(await checkForNewerVersion());

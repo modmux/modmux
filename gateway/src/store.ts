@@ -1,3 +1,11 @@
+import {
+  createDirectory,
+  exists,
+  getEnv,
+  isNotFoundError,
+  readTextFile,
+  writeFile,
+} from "@modmux/platform";
 import { join } from "@std/path";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
@@ -132,18 +140,18 @@ export const DEFAULT_CONFIG: ModmuxConfig = {
 };
 
 function _homeDir(): string {
-  return Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".";
+  return getEnv("HOME") ?? getEnv("USERPROFILE") ?? ".";
 }
 
 function envValue(name: string): string | undefined {
-  return Deno.env.get(name);
+  return getEnv(name);
 }
 
 export function configDir(): string {
   const fromEnv = envValue("MODMUX_CONFIG_DIR");
   if (fromEnv && fromEnv.trim()) return fromEnv;
 
-  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".";
+  const home = getEnv("HOME") ?? getEnv("USERPROFILE") ?? ".";
   return join(home, ".modmux");
 }
 
@@ -155,18 +163,9 @@ function configPath(): string {
   return modmuxConfigPath();
 }
 
-async function fileExists(path: string): Promise<boolean> {
-  try {
-    await Deno.stat(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function resolveConfigPathForLoad(): Promise<string> {
   const canonical = modmuxConfigPath();
-  if (await fileExists(canonical)) return canonical;
+  if (await exists(canonical)) return canonical;
   return canonical;
 }
 
@@ -431,7 +430,7 @@ function validate(config: ModmuxConfig): void {
 export async function loadConfig(): Promise<ModmuxConfig> {
   const path = await resolveConfigPathForLoad();
   try {
-    const raw = await Deno.readTextFile(path);
+    const raw = await readTextFile(path);
     const parsed = JSON.parse(raw) as LegacyModmuxConfig;
     const config: ModmuxConfig = applyEnvOverrides({
       ...DEFAULT_CONFIG,
@@ -462,9 +461,9 @@ export async function loadConfig(): Promise<ModmuxConfig> {
     validate(config);
     return config;
   } catch (err) {
-    if (err instanceof Deno.errors.NotFound) {
+    if (isNotFoundError(err)) {
       // First run — create config dir and return defaults
-      await Deno.mkdir(configDir(), { recursive: true });
+      await createDirectory(configDir());
       const config = applyEnvOverrides({ ...DEFAULT_CONFIG } as ModmuxConfig);
       validate(config);
       return config;
@@ -478,9 +477,6 @@ export async function loadConfig(): Promise<ModmuxConfig> {
 
 export async function saveConfig(config: ModmuxConfig): Promise<void> {
   validate(config);
-  await Deno.mkdir(configDir(), { recursive: true });
-  await Deno.writeTextFile(
-    configPath(),
-    JSON.stringify(config, null, 2) + "\n",
-  );
+  await createDirectory(configDir());
+  await writeFile(configPath(), JSON.stringify(config, null, 2) + "\n");
 }
