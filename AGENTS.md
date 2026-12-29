@@ -8,8 +8,9 @@ contribution workflow, code style, and commands.
 - **Runtime**: Deno (latest stable), TypeScript strict mode
 - **Key deps**: `@std/yaml`, `@std/toml`, `@cliffy/ansi`
 - **Auth**: GitHub OAuth 2.0 Device Flow
-- **Architecture**: Deno workspace (cli, gateway, providers); background daemon
-  via self-spawn (`--daemon` flag); Anthropic + OpenAI proxy translation
+- **Architecture**: Deno workspace (cli, gateway, platform, providers);
+  background daemon via self-spawn (`--daemon` flag); Anthropic + OpenAI proxy
+  translation
 
 ## Quality Gate
 

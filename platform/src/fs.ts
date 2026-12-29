@@ -1,0 +1,88 @@
+import * as fs from "node:fs/promises";
+
+export interface WriteFileOptions {
+  /** Add to the end of the file instead of replacing its contents. */
+  append?: boolean;
+  /** Unix permissions, applied even if the file already exists. */
+  mode?: number;
+}
+
+export interface DirectoryEntry {
+  name: string;
+  isDirectory: boolean;
+}
+
+/** Reads a UTF-8 file. */
+export function readTextFile(path: string): Promise<string> {
+  return fs.readFile(path, "utf8");
+}
+
+/** Writes text as UTF-8, or bytes as they are, creating the file if needed. */
+export async function writeFile(
+  path: string,
+  data: string | Uint8Array,
+  options: WriteFileOptions = {},
+): Promise<void> {
+  const file = await fs.open(path, options.append ? "a" : "w", options.mode);
+  try {
+    // open() ignores the mode of an existing file. Restrict it before writing,
+    // so that secrets are never readable by other users.
+    if (options.mode !== undefined) await file.chmod(options.mode);
+    await file.writeFile(data);
+  } finally {
+    await file.close();
+  }
+}
+
+/** Creates a directory and any missing parents. Does nothing if it exists. */
+export async function createDirectory(path: string): Promise<void> {
+  await fs.mkdir(path, { recursive: true });
+}
+
+/** Lists a directory. Symbolic links are not reported as directories. */
+export async function readDirectory(path: string): Promise<DirectoryEntry[]> {
+  const entries = await fs.readdir(path, { withFileTypes: true });
+  return entries.map((entry) => ({
+    name: entry.name,
+    isDirectory: entry.isDirectory(),
+  }));
+}
+
+/** Deletes a file or symbolic link. Throws if it is missing or a directory. */
+export function remove(path: string): Promise<void> {
+  return fs.rm(path);
+}
+
+/** Moves a file, replacing any file already at `to`. */
+export function rename(from: string, to: string): Promise<void> {
+  return fs.rename(from, to);
+}
+
+/** Copies a file and its permissions, replacing any file already at `to`. */
+export function copyFile(from: string, to: string): Promise<void> {
+  return fs.copyFile(from, to);
+}
+
+/** Whether anything exists at `path`. Also `false` if it cannot be accessed. */
+export async function exists(path: string): Promise<boolean> {
+  try {
+    await fs.stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether `path` is a file, or a link to one. `false` if it cannot be accessed. */
+export async function isFile(path: string): Promise<boolean> {
+  try {
+    return (await fs.stat(path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Whether `error` was thrown because a file or directory does not exist. */
+export function isNotFoundError(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}

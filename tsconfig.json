@@ -3,6 +3,7 @@
   "include": [
     "cli/src",
     "gateway/src",
+    "platform/src",
     "providers/src",
     "tests",
     "vitest.config.ts"

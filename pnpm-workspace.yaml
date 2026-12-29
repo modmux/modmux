@@ -1,6 +1,7 @@
 packages:
   - cli
   - gateway
+  - platform
   - providers
 # Skip releases younger than 7 days, in case one is compromised. Older pnpm
 # versions ignore this, so package.json sets a minimum pnpm version.

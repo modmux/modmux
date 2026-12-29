@@ -13,8 +13,12 @@
     "@cliffy/ansi": "jsr:^1.3.1",
     "@cliffy/keypress": "jsr:^1.3.1",
     "@cross/service": "jsr:^1.0.7",
+    "@modmux/platform": "workspace:*",
     "@modmux/providers": "workspace:*",
     "@std/path": "jsr:^1.1.6",
     "@std/toml": "jsr:^1.0.11"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
   }
 }
