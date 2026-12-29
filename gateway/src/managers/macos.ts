@@ -1,3 +1,4 @@
+import { runProcess } from "@modmux/platform";
 import { join } from "@std/path";
 import { findFirstBinary } from "../process.ts";
 import type {
@@ -60,12 +61,8 @@ function generatePlist(binaryPath: string, log: string): string {
 
 async function resolveUID(): Promise<string> {
   try {
-    const { stdout } = await new Deno.Command("id", {
-      args: ["-u"],
-      stdout: "piped",
-      stderr: "null",
-    }).output();
-    return new TextDecoder().decode(stdout).trim();
+    const { stdout } = await runProcess("id", ["-u"]);
+    return stdout.trim();
   } catch {
     return "$(id -u)";
   }
@@ -75,11 +72,9 @@ async function runCommand(
   args: string[],
   opts: { ignoreFailure?: boolean } = {},
 ): Promise<void> {
-  const { code } = await new Deno.Command(args[0], {
-    args: args.slice(1),
-    stdout: "null",
-    stderr: "null",
-  }).output();
+  const { code } = await runProcess(args[0], args.slice(1), {
+    output: "ignore",
+  });
   if (code !== 0 && !opts.ignoreFailure) {
     throw new Error(`Command failed (exit ${code}): ${args.join(" ")}`);
   }
@@ -112,13 +107,12 @@ export class MacOSServiceManager implements ServiceManager {
 
   async isRunning(): Promise<boolean> {
     try {
-      const { code, stdout } = await new Deno.Command("launchctl", {
-        args: ["list", PLIST_LABEL],
-        stdout: "piped",
-        stderr: "null",
-      }).output();
+      const { code, stdout } = await runProcess("launchctl", [
+        "list",
+        PLIST_LABEL,
+      ]);
       if (code !== 0) return false;
-      return new TextDecoder().decode(stdout).includes('"PID"');
+      return stdout.includes('"PID"');
     } catch {
       return false;
     }

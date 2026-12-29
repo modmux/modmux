@@ -1,4 +1,4 @@
-import { arch, os } from "@modmux/platform";
+import { arch, os, runProcess } from "@modmux/platform";
 import { basename, dirname, join } from "@std/path";
 import { spawnDetached } from "../../gateway/src/background-process.ts";
 import { startDaemon, stopDaemon } from "../../gateway/src/daemon.ts";
@@ -52,16 +52,12 @@ function isDenoExecutable(path: string): boolean {
 async function upgradeMise(): Promise<void> {
   await ensureMiseRestartHook();
   console.log("Upgrading via mise...");
-  const proc = new Deno.Command("mise", {
-    args: ["upgrade", "modmux"],
-    stdin: "inherit",
-    stdout: "inherit",
-    stderr: "inherit",
+  const { success, code } = await runProcess("mise", ["upgrade", "modmux"], {
+    output: "terminal",
   });
-  const status = await proc.spawn().status;
-  if (!status.success) {
-    console.error(`Error: mise upgrade exited with code ${status.code}`);
-    Deno.exit(status.code ?? 1);
+  if (!success) {
+    console.error(`Error: mise upgrade exited with code ${code}`);
+    Deno.exit(code);
   }
 }
 

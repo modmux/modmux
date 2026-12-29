@@ -3,6 +3,8 @@
  * Uses native commands on each platform.
  */
 
+import { runProcess } from "@modmux/platform";
+
 /**
  * Open a URL in the user's default browser.
  * Throws if browser cannot be opened.
@@ -27,13 +29,10 @@ export async function openBrowser(url: string): Promise<void> {
  * Open URL on macOS using `open`
  */
 async function openBrowserMacOS(url: string): Promise<void> {
-  const { success, stderr } = await new Deno.Command("open", {
-    args: [url],
-    stderr: "piped",
-  }).output();
+  const { success, stderr } = await runProcess("open", [url]);
 
   if (!success) {
-    const errMsg = new TextDecoder().decode(stderr).trim();
+    const errMsg = stderr.trim();
     throw new Error(`open command failed: ${errMsg}`);
   }
 }
@@ -45,19 +44,16 @@ async function openBrowserMacOS(url: string): Promise<void> {
 async function openBrowserWindows(url: string): Promise<void> {
   // Single-quote the URL for PowerShell; escape any embedded single quotes.
   const esc = (s: string) => s.replace(/'/g, "''");
-  const { success, stderr } = await new Deno.Command("powershell", {
-    args: [
-      "-NonInteractive",
-      "-NoProfile",
-      "-NoLogo",
-      "-Command",
-      `Start-Process '${esc(url)}'`,
-    ],
-    stderr: "piped",
-  }).output();
+  const { success, stderr } = await runProcess("powershell", [
+    "-NonInteractive",
+    "-NoProfile",
+    "-NoLogo",
+    "-Command",
+    `Start-Process '${esc(url)}'`,
+  ]);
 
   if (!success) {
-    const errMsg = new TextDecoder().decode(stderr).trim();
+    const errMsg = stderr.trim();
     throw new Error(`Start-Process command failed: ${errMsg}`);
   }
 }
@@ -66,13 +62,10 @@ async function openBrowserWindows(url: string): Promise<void> {
  * Open URL on Linux using `xdg-open`
  */
 async function openBrowserLinux(url: string): Promise<void> {
-  const { success, stderr } = await new Deno.Command("xdg-open", {
-    args: [url],
-    stderr: "piped",
-  }).output();
+  const { success, stderr } = await runProcess("xdg-open", [url]);
 
   if (!success) {
-    const errMsg = new TextDecoder().decode(stderr).trim();
+    const errMsg = stderr.trim();
     throw new Error(`xdg-open command failed: ${errMsg}`);
   }
 }

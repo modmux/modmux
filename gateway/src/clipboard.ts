@@ -3,6 +3,8 @@
  * Uses native commands on each platform; gracefully falls back if unavailable.
  */
 
+import { runProcess } from "@modmux/platform";
+
 /**
  * Copy text to clipboard on the current platform.
  * Throws if clipboard is unavailable and no fallback is possible.
@@ -27,15 +29,10 @@ export async function copyToClipboard(text: string): Promise<void> {
  * Copy to clipboard on macOS using `pbcopy`
  */
 async function copyViaMacOS(text: string): Promise<void> {
-  const proc = new Deno.Command("pbcopy", {
-    stdin: "piped",
-  }).spawn();
-
-  const writer = proc.stdin!.getWriter();
-  await writer.write(new TextEncoder().encode(text));
-  await writer.close();
-
-  const { success } = await proc.output();
+  const { success } = await runProcess("pbcopy", [], {
+    input: text,
+    output: "ignore",
+  });
   if (!success) {
     throw new Error("pbcopy command failed");
   }
@@ -47,25 +44,19 @@ async function copyViaMacOS(text: string): Promise<void> {
  */
 async function copyViaWindows(text: string): Promise<void> {
   // Read stdin content and pipe to Set-Clipboard to safely handle any text.
-  const proc = new Deno.Command("powershell", {
-    args: [
+  const { success, stderr } = await runProcess(
+    "powershell",
+    [
       "-NonInteractive",
       "-NoProfile",
       "-NoLogo",
       "-Command",
       "[Console]::In.ReadToEnd() | Set-Clipboard",
     ],
-    stdin: "piped",
-    stderr: "piped",
-  }).spawn();
-
-  const writer = proc.stdin!.getWriter();
-  await writer.write(new TextEncoder().encode(text));
-  await writer.close();
-
-  const { success, stderr } = await proc.output();
+    { input: text },
+  );
   if (!success) {
-    const errMsg = new TextDecoder().decode(stderr).trim();
+    const errMsg = stderr.trim();
     throw new Error(`PowerShell Set-Clipboard failed: ${errMsg}`);
   }
 }
@@ -88,16 +79,10 @@ async function copyViaLinux(text: string): Promise<void> {
  * Copy to clipboard using xclip (X11)
  */
 async function copyViaXclip(text: string): Promise<void> {
-  const proc = new Deno.Command("xclip", {
-    args: ["-selection", "clipboard"],
-    stdin: "piped",
-  }).spawn();
-
-  const writer = proc.stdin!.getWriter();
-  await writer.write(new TextEncoder().encode(text));
-  await writer.close();
-
-  const { success } = await proc.output();
+  const { success } = await runProcess("xclip", ["-selection", "clipboard"], {
+    input: text,
+    output: "ignore",
+  });
   if (!success) {
     throw new Error("xclip command failed");
   }
@@ -107,15 +92,10 @@ async function copyViaXclip(text: string): Promise<void> {
  * Copy to clipboard using wl-copy (Wayland)
  */
 async function copyViaWlCopy(text: string): Promise<void> {
-  const proc = new Deno.Command("wl-copy", {
-    stdin: "piped",
-  }).spawn();
-
-  const writer = proc.stdin!.getWriter();
-  await writer.write(new TextEncoder().encode(text));
-  await writer.close();
-
-  const { success } = await proc.output();
+  const { success } = await runProcess("wl-copy", [], {
+    input: text,
+    output: "ignore",
+  });
   if (!success) {
     throw new Error("wl-copy command failed");
   }

@@ -1,3 +1,4 @@
+import { runProcess } from "@modmux/platform";
 import {
   isTlsCertError,
   NetworkError,
@@ -139,17 +140,12 @@ export async function exchangeToken(
 
 async function getGitHubTokenFromGhCli(): Promise<string | undefined> {
   try {
-    const command = new Deno.Command("gh", {
-      args: ["auth", "token"],
-      stdout: "piped",
-      stderr: "piped",
-    });
-    const { success, stdout } = await command.output();
+    const { success, stdout } = await runProcess("gh", ["auth", "token"]);
     if (!success) {
       return undefined;
     }
 
-    const token = new TextDecoder().decode(stdout).trim();
+    const token = stdout.trim();
     if (!token) {
       return undefined;
     }

@@ -1,3 +1,4 @@
+import { runProcess } from "@modmux/platform";
 import { findFirstBinary } from "../process.ts";
 import {
   generateConfig as crossGenerateConfig,
@@ -23,11 +24,9 @@ const SERVICE_NAME = "modmux";
 
 async function isRegistered(): Promise<boolean> {
   try {
-    const { code } = await new Deno.Command("sc.exe", {
-      args: ["query", SERVICE_NAME],
-      stdout: "null",
-      stderr: "null",
-    }).output();
+    const { code } = await runProcess("sc.exe", ["query", SERVICE_NAME], {
+      output: "ignore",
+    });
     return code === 0;
   } catch {
     return false;
@@ -45,13 +44,12 @@ export class WindowsServiceManager implements ServiceManager {
 
   async isRunning(): Promise<boolean> {
     try {
-      const { code, stdout } = await new Deno.Command("sc.exe", {
-        args: ["query", SERVICE_NAME],
-        stdout: "piped",
-        stderr: "null",
-      }).output();
+      const { code, stdout } = await runProcess("sc.exe", [
+        "query",
+        SERVICE_NAME,
+      ]);
       if (code !== 0) return false;
-      return new TextDecoder().decode(stdout).includes("RUNNING");
+      return stdout.includes("RUNNING");
     } catch {
       return false;
     }
@@ -130,22 +128,16 @@ export class WindowsServiceManager implements ServiceManager {
   }
 
   async start(): Promise<void> {
-    const { code } = await new Deno.Command("sc.exe", {
-      args: ["start", SERVICE_NAME],
-      stdout: "null",
-      stderr: "null",
-    }).output();
+    const { code } = await runProcess("sc.exe", ["start", SERVICE_NAME], {
+      output: "ignore",
+    });
     if (code !== 0) {
       throw new Error(`sc.exe start failed (exit ${code})`);
     }
   }
 
   async stop(): Promise<void> {
-    await new Deno.Command("sc.exe", {
-      args: ["stop", SERVICE_NAME],
-      stdout: "null",
-      stderr: "null",
-    }).output();
+    await runProcess("sc.exe", ["stop", SERVICE_NAME], { output: "ignore" });
     // ignoreFailure — already stopped is not an error
   }
 }

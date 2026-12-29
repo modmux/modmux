@@ -20,6 +20,8 @@
 // 72      UserName           8     LPWSTR
 // 80      (total)
 
+import { runProcess } from "@modmux/platform";
+
 const CRED_TYPE_GENERIC = 1;
 const CRED_PERSIST_LOCAL_MACHINE = 2;
 // Windows CREDENTIAL.CredentialBlobSize limit for generic credentials is 5120 bytes.
@@ -287,20 +289,15 @@ async function psInvoke(script: string, capture = false): Promise<string> {
   let lastErr: Error = new Error("PowerShell unavailable");
   for (const exe of ["pwsh", "powershell.exe"]) {
     try {
-      const out = await new Deno.Command(exe, {
-        args,
-        stdout: capture ? "piped" : "inherit",
-        stderr: capture ? "piped" : "inherit",
-      }).output();
+      const out = await runProcess(exe, args, {
+        output: capture ? "capture" : "ignore",
+      });
       if (out.success) {
-        return capture ? new TextDecoder().decode(out.stdout) : "";
+        return out.stdout;
       }
-      if (capture) {
-        const err = new TextDecoder().decode(out.stderr).trim();
-        lastErr = new Error(err || `${exe} exited with code ${out.code}`);
-      } else {
-        lastErr = new Error(`${exe} exited with code ${out.code}`);
-      }
+      lastErr = new Error(
+        out.stderr.trim() || `${exe} exited with code ${out.code}`,
+      );
     } catch (e) {
       lastErr = e instanceof Error ? e : new Error(String(e));
     }

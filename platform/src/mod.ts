@@ -24,3 +24,9 @@ export {
   stdoutIsTerminal,
   type TerminationSignal,
 } from "./process.ts";
+export {
+  type ProcessResult,
+  runProcess,
+  type RunProcessOptions,
+  spawnDetachedProcess,
+} from "./subprocess.ts";

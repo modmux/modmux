@@ -1,3 +1,4 @@
+import { runProcess } from "@modmux/platform";
 import { join } from "@std/path";
 import { findFirstBinary } from "../process.ts";
 import { UnsupportedPlatformError } from "../autostart.ts";
@@ -55,11 +56,9 @@ WantedBy=default.target
 
 async function hasSystemctl(): Promise<boolean> {
   try {
-    const { code } = await new Deno.Command("systemctl", {
-      args: ["--version"],
-      stdout: "null",
-      stderr: "null",
-    }).output();
+    const { code } = await runProcess("systemctl", ["--version"], {
+      output: "ignore",
+    });
     return code === 0;
   } catch {
     return false;
@@ -70,11 +69,9 @@ async function runCommand(
   args: string[],
   opts: { ignoreFailure?: boolean } = {},
 ): Promise<void> {
-  const { code } = await new Deno.Command(args[0], {
-    args: args.slice(1),
-    stdout: "null",
-    stderr: "null",
-  }).output();
+  const { code } = await runProcess(args[0], args.slice(1), {
+    output: "ignore",
+  });
   if (code !== 0 && !opts.ignoreFailure) {
     throw new Error(`Command failed (exit ${code}): ${args.join(" ")}`);
   }
@@ -107,11 +104,11 @@ export class LinuxServiceManager implements ServiceManager {
 
   async isRunning(): Promise<boolean> {
     try {
-      const { code } = await new Deno.Command("systemctl", {
-        args: ["--user", "is-active", SERVICE_NAME],
-        stdout: "null",
-        stderr: "null",
-      }).output();
+      const { code } = await runProcess(
+        "systemctl",
+        ["--user", "is-active", SERVICE_NAME],
+        { output: "ignore" },
+      );
       return code === 0;
     } catch {
       return false;

@@ -8,5 +8,11 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modmux/platform": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
   }
 }
