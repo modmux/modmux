@@ -1,4 +1,9 @@
-import { getDaemonPid, startDaemon, stopDaemon } from "../daemon.ts";
+import {
+  getDaemonPid,
+  getDaemonPort,
+  startDaemon,
+  stopDaemon,
+} from "../daemon.ts";
 import type { StartResult } from "../daemon.ts";
 import type { DaemonManager } from "./interfaces.ts";
 
@@ -9,6 +14,10 @@ export class ModmuxDaemonManager implements DaemonManager {
 
   getPid(): Promise<number | null> {
     return getDaemonPid();
+  }
+
+  getPort(): Promise<number | null> {
+    return getDaemonPort();
   }
 
   start(): Promise<StartResult> {

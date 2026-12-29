@@ -81,21 +81,25 @@ export interface ServiceState {
  * 1. Checking whether the OS service is installed
  * 2. If installed — checking service running state via OS manager
  * 3. If not installed — reading the PID file and checking liveness + /health
- * 4. Reading Modmux config for the port
+ * 4. Taking the port from the running daemon, or else from the config
  * 5. Checking stored token validity
  */
 export async function getServiceState(): Promise<ServiceState> {
   const serviceManager = statusRuntimeDeps.getServiceManager();
   const daemonManager = statusRuntimeDeps.getDaemonManager();
 
-  const [serviceInstalled, pid, config, token] = await Promise.all([
+  const [serviceInstalled, pid, daemonPort, config, token] = await Promise.all([
     serviceManager.isInstalled().catch(() => false),
     daemonManager.getPid(),
+    daemonManager.getPort(),
     statusRuntimeDeps.loadConfig().catch(() => null),
     statusRuntimeDeps.getStoredToken().catch(() => null),
   ]);
 
-  const port = config?.port ?? null;
+  const configuredPort = config?.port ?? null;
+  const port = serviceInstalled
+    ? configuredPort
+    : (daemonPort ?? configuredPort);
 
   let authStatus: ServiceState["authStatus"] = "unknown";
   try {

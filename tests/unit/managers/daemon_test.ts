@@ -48,3 +48,28 @@ Deno.test("DaemonManager.getPid — returns null when no PID file exists", async
     await Deno.remove(tempHome, { recursive: true }).catch(() => {});
   }
 });
+
+async function daemonPortFrom(pidFile: string): Promise<number | null> {
+  const dir = await Deno.makeTempDir({ prefix: "modmux_daemon_test_" });
+  const original = Deno.env.get("MODMUX_CONFIG_DIR");
+  Deno.env.set("MODMUX_CONFIG_DIR", dir);
+  try {
+    await Deno.writeTextFile(`${dir}/modmux.pid`, pidFile);
+    return await getDaemonManager().getPort();
+  } finally {
+    if (original === undefined) {
+      Deno.env.delete("MODMUX_CONFIG_DIR");
+    } else {
+      Deno.env.set("MODMUX_CONFIG_DIR", original);
+    }
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
+Deno.test("DaemonManager.getPort — reads the port recorded beside the PID", async () => {
+  assertEquals(await daemonPortFrom(`${Deno.pid}\n11436\n`), 11436);
+});
+
+Deno.test("DaemonManager.getPort — returns null for a PID file without a port", async () => {
+  assertEquals(await daemonPortFrom(`${Deno.pid}\n`), null);
+});

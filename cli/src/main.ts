@@ -188,12 +188,29 @@ async function cmdStop(): Promise<void> {
 }
 
 async function cmdRestart(): Promise<void> {
-  const stopped = await getDaemonManager().stop();
-  if (stopped) console.log(`${APP_NAME} stopped.`);
-  const authenticated = await ensureAuthenticated();
-  if (!authenticated) exit(1);
-  const result = await getDaemonManager().start();
-  console.log(`${APP_NAME} is running on http://localhost:${result.port}`);
+  const svc = getServiceManager();
+  const daemonStopped = await getDaemonManager().stop();
+  const serviceStopped = (await svc.isInstalled()) && (await svc.isRunning());
+  if (serviceStopped) {
+    await svc.stop();
+    await waitForServiceToStop(svc);
+  }
+  if (daemonStopped || serviceStopped) console.log(`${APP_NAME} stopped.`);
+  await cmdStart();
+}
+
+/** launchctl and sc.exe return before the service has exited. */
+async function waitForServiceToStop(
+  svc: ReturnType<typeof getServiceManager>,
+): Promise<void> {
+  for (let i = 0; i < 50 && (await svc.isRunning()); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/** Where agents should send requests: the running daemon, or else the config. */
+async function activePort(config: { port: number }): Promise<number> {
+  return (await getDaemonManager().getPort()) ?? config.port;
 }
 
 async function cmdStatus(): Promise<void> {
@@ -229,7 +246,7 @@ async function cmdConfigure(agentName: string | undefined): Promise<void> {
 
   let entry;
   try {
-    entry = await configureAgent(agentName, config.port, config);
+    entry = await configureAgent(agentName, await activePort(config), config);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (message.includes("Unknown agent")) {
@@ -588,7 +605,7 @@ async function runTUI(updateVersion: string | null): Promise<void> {
               await unconfigureAgent(row.name, updated);
               updated = await loadConfig();
             }
-            await configureAgent(row.name, updated.port, updated);
+            await configureAgent(row.name, await activePort(updated), updated);
             console.log(`${row.name} configured.`);
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);

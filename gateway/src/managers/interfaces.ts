@@ -17,6 +17,8 @@ export interface ServiceManager {
 export interface DaemonManager {
   isRunning(): Promise<boolean>;
   getPid(): Promise<number | null>;
+  /** The port the running daemon was started on, or null if unknown. */
+  getPort(): Promise<number | null>;
   start(): Promise<StartResult>;
   stop(): Promise<boolean>;
 }

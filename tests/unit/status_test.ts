@@ -36,10 +36,14 @@ function makeServiceManager(
   };
 }
 
-function makeDaemonManager(pid: number | null): DaemonManager {
+function makeDaemonManager(
+  pid: number | null,
+  port: number | null = null,
+): DaemonManager {
   return {
     isRunning: () => Promise.resolve(pid !== null),
     getPid: () => Promise.resolve(pid),
+    getPort: () => Promise.resolve(port),
     start: () => Promise.reject(new Error("not used")),
     stop: () => Promise.resolve(false),
   };
@@ -304,4 +308,18 @@ Deno.test("getServiceState — includes usage when daemon health check fails", a
     remainingPercentage: 88,
     status: "authenticated",
   });
+});
+
+Deno.test("getServiceState — reports the port the daemon runs on, not the configured one", async () => {
+  __setStatusTestDeps({
+    loadConfig: () => Promise.resolve({ ...DEFAULT_CONFIG, port: 4321 }),
+    getServiceManager: () => makeServiceManager(false, false),
+    getDaemonManager: () => makeDaemonManager(9876, 4322),
+    getStoredToken: () => Promise.resolve(null),
+    isTokenValid: () => false,
+    fetch: () => Promise.resolve(new Response("{}")),
+    fetchGitHubCopilotQuota: () => Promise.resolve(null),
+  });
+
+  assertEquals((await getServiceState()).port, 4322);
 });
