@@ -90,5 +90,7 @@ The daemon used 59 MiB RSS afterwards.
   numbers.
 - Modmux reports the requested model name, so the upstream model that answered
   is not known.
-- `streaming-performance_test.ts` cannot produce these numbers. It runs with an
-  empty temporary `HOME`, so it is never signed in and skips the measurement.
+- `streaming-performance_test.ts` is not a substitute. Its empty temporary `HOME`
+  hides the stored sign-in, so it normally skips the measurement. If a GitHub
+  token is available another way, such as `GH_TOKEN` or `gh auth token`, it calls
+  Copilot and prints figures for a single request.
