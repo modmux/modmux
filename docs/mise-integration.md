@@ -68,7 +68,7 @@ mise run start     # modmux start
 mise run stop      # modmux stop
 mise run restart   # modmux restart
 mise run status    # modmux status
-mise run dev       # run from source (deno task dev)
+mise run dev       # run from source (pnpm dev)
 ```
 
 Run `mise tasks` to see all available tasks.

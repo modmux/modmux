@@ -5,7 +5,7 @@
  * the start / stop / status / port-conflict flows.
  *
  * Requirements:
- *  - `deno task compile` or `deno compile` must produce `bin/modmux`
+ *  - `pnpm compile` or `deno compile` must produce `bin/modmux`
  *  - Tests are marked as ignore (failing) until T014/T016/T017 are complete.
  */
 import { assertEquals } from "@std/assert";

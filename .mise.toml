@@ -1,5 +1,9 @@
 [tools]
 # modmux is installed via GitHub Releases binary or deno
+node = "26.15.1"
+pnpm = "12.23.0" # keep in sync with packageManager in package.json
+bun = "1.5.0"
+deno = "2" # until the Deno migration (spec 032) is complete
 
 [settings]
 # See: https://github.com/modmux/modmux/releases
@@ -26,4 +30,4 @@ run = "modmux status"
 
 [tasks.dev]
 description = "Run modmux from source (development)"
-run = "deno task dev"
+run = "pnpm dev"
