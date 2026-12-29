@@ -14,5 +14,8 @@
     "@modmux/platform": "workspace:*",
     "@modmux/providers": "workspace:*",
     "@std/path": "jsr:^1.1.6"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
   }
 }
