@@ -2,23 +2,22 @@
  * Shared helpers for detached background processes and local port discovery.
  */
 
-import { os, runProcess, spawnDetachedProcess } from "@modmux/platform";
+import {
+  isPortFree,
+  os,
+  runProcess,
+  spawnDetachedProcess,
+} from "@modmux/platform";
 
 /**
  * Find the first free TCP port starting at `preferred`, scanning upward.
  * Tries up to 20 candidates before giving up.
  */
-export function findFreePort(preferred: number): number {
+export async function findFreePort(preferred: number): Promise<number> {
   for (let port = preferred; port < preferred + 20; port++) {
-    try {
-      const listener = Deno.listen({ hostname: "127.0.0.1", port });
-      listener.close();
-      return port;
-    } catch {
-      // Port occupied — try next
-    }
+    if (await isPortFree("127.0.0.1", port)) return port;
   }
-  throw new Error(`No free port found in range ${preferred}-{preferred + 19}`);
+  throw new Error(`No free port found in range ${preferred}-${preferred + 19}`);
 }
 
 /**

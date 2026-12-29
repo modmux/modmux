@@ -1,3 +1,4 @@
+import { promptAndWaitForEnter } from "@modmux/platform";
 import {
   type AuthToken,
   copyToClipboard,
@@ -6,7 +7,6 @@ import {
   NetworkError,
   openBrowser,
   pollForToken,
-  promptAndWaitForEnter,
   RateLimitError,
   startDeviceFlow,
   SubscriptionRequiredError,
