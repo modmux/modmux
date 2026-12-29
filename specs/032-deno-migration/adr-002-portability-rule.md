@@ -1,6 +1,6 @@
 # ADR-002: Portability Rule
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-28
 - Issue: #15
 

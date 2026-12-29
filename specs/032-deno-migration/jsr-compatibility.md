@@ -17,12 +17,15 @@ full runtime or platform compatibility.
 
 Remaining verification:
 
-- [x] Exercise Cliffy's TTY and raw-mode behavior on Node and Bun (macOS only;
+- [x] Exercise Cliffy's TTY and raw-mode behavior on Node and Bun (macOS;
       one Bun defect found, see [TTY and Raw Mode](#tty-and-raw-mode)).
 - [x] Check `@std/assert` behavior under Vitest on Node and Bun.
-- [ ] Check TTY behavior on Linux and Windows.
+- [x] Check TTY behavior on Linux.
+- [ ] Check TTY behavior on Windows.
 - [ ] Verify the Windows service replacement (#31).
-- [ ] Resolve Cliffy's Deno type references and type-check actual migrated code.
+- [x] Resolve Cliffy's Deno type references. `tsconfig.base.json` sets
+      `skipLibCheck`, and the files that import Cliffy (`gateway/src/input.ts`
+      and `render.ts`) type-check with TypeScript 7.
 
 ## JSR Metadata and Runtime Checks
 
@@ -91,6 +94,11 @@ also ran as a `bun build --compile` binary, which behaved the same as `bun`.
 - With piped stdin, Node and Bun throw because `setRawMode` is missing. Deno
   throws as well.
 
+On 2026-12-29 the checks in the table were repeated on Linux (Debian 13, arm64,
+in a container) with the same versions. All of them passed on Deno, Node, Bun
+and the compiled Bun binary, including the 40 ms case, so the Bun defect has
+only been seen on macOS.
+
 ## Vitest
 
 Vitest 5.1.2 ran under Node 26.15.1 and Bun 1.5.0 (`bun --bun`). The seven
@@ -124,7 +132,7 @@ did not load because the source they import uses `Deno.*`; they need M2 first.
 | `@std/cli`         | Keep             | `parse-args` has no `Deno.*` use. Deno-only code (prompts) is in other entry points that modmux does not import. |
 | `@std/assert`      | Keep             | Failure messages use `@std/internal/format`, which prefers `Deno.inspect` and otherwise falls back to `node:util`'s `inspect` via `process.getBuiltinModule`. That is a guarded Deno API use with a Node fallback. Verified under Vitest on Node and Bun; migrating to `expect` later is optional. |
 | `@cliffy/ansi`     | Keep, verify     | README lists Deno, Node, Bun. Runtime helpers fall back to `node:` when `Deno` is absent. Its `TtyOptions` type references `Deno.SetRawOptions`, which needs `skipLibCheck` or a type shim. |
-| `@cliffy/keypress` | Keep, verify     | README lists Deno, Node, Bun; no direct `Deno.*` use in its entry point. Raw mode works on a macOS TTY under Node and Bun, with the Bun defect described above. |
+| `@cliffy/keypress` | Keep, verify     | README lists Deno, Node, Bun; no direct `Deno.*` use in its entry point. Raw mode works on macOS and Linux TTYs under Node and Bun, with the macOS Bun defect described above. |
 | `@cross/service`   | **Replace**      | Marketed as cross-runtime, but its Windows manager generates a batch file that runs `deno run ... windows_service@1.0.11/run.ts` and adds `Deno.execPath()` to `PATH` when on Deno. The Windows service would still depend on Deno. |
 | `@std/fmt`         | **Drop direct declaration; still a transitive dependency** | Modmux never imports it, but `deno.lock` shows `@cliffy/ansi` depends on it and `@cliffy/ansi/colors` (used in `gateway/src/render.ts`) imports it. It remains a runtime dependency through cliffy and needs the same compatibility verification. |
 | `@std/yaml`        | **Remove**       | Declared but never imported, and no kept package depends on it per `deno.lock`.            |
@@ -156,8 +164,7 @@ A replacement must register the service without Deno. Candidates to evaluate in
    `@std/encoding`, `@std/io`, `@cliffy/internal`, `@cliffy/keycode`) must be
    exercised by the same import tests.
 3. Replace `@cross/service` as part of #31.
-4. Complete the remaining Linux and Windows TTY, Windows service, and
-   migrated-code checks before treating the provisional verdicts as fully
+4. Complete the remaining Windows TTY and Windows service checks before treating the provisional verdicts as fully
    verified.
 5. When porting the TUI, keep slow work out of the key loop, and rerun the
    held-arrow check against the compiled Bun binary.

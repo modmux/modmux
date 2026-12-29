@@ -36,53 +36,59 @@ GitHub Releases. Numbers are for relative comparison, not absolute claims.
 | `cli/`, `gateway/`, `providers/` src | 11,329 | TypeScript                  |
 | `tests/`                            | 7,188 | 37 files, 255 `Deno.test` cases |
 
-## Quality Gate Attempts
+## Startup and Memory (darwin-arm64 release binary)
 
-Two runs of `deno task quality` were made on 2026-12-28 against release commit
-`57cd83b` on macOS arm64 with Deno 2.9.10. Lint, formatting, and checking
-completed in both runs, but the test stage failed both times with 246 passed,
-1 failed, and 10 ignored. The failing test was
-`Server - graceful shutdown stops accepting new connections`; it also failed
-when run alone. The sandbox proxy reported an upstream connection-refused error,
-while the test expected `fetch` itself to throw, so these runs do not establish
-a failure outside the sandbox. The second full run took 17 seconds; the earlier
-run took 33 seconds. A successful quality run is still needed.
+`modmux --version`, 15 runs:
 
-## Streaming Test Attempt
+| Metric               | Value      |
+| -------------------- | ---------- |
+| Wall time, median    | 31 ms      |
+| Wall time, min / max | 29 / 33 ms |
+| Peak RSS             | 41.8 MiB   |
 
-`deno test --allow-all tests/contract/streaming-performance_test.ts` passed all
-5 tests in about 1 second. The performance test printed 348 ms to first chunk,
-1 chunk, and 348 ms total. Inspection of the actual stream showed that the
-HTTP 200 response contained one `error` event and no model text. These numbers
-are not a valid performance baseline. The test currently accepts this
-success-shaped error response, so its passing result must not be treated as
-successful model output.
+Environment for this and the sections below: 2026-12-29, Apple M5 Pro (18
+cores), macOS 27.3.1, Deno 2.9.10.
 
-A valid latency baseline requires:
+## Quality Gate
 
-1. A valid Copilot token available to the test process inside its temporary
-   `HOME` (for example by seeding the token store before the request).
-2. An HTTP 200 response carrying model output.
-3. No `error` events in the stream.
+`deno task quality` on commit `57cd83b` passed in 18.7 s: 247 passed, 0 failed,
+10 ignored. Each suite was then run alone with `deno test --allow-all <dir>`:
 
-Discard runs that do not meet all three. If the test cannot be run this way,
-capture the baseline with a dedicated script instead and record it here.
+| Suite                | Passed | Ignored | Wall time |
+| -------------------- | -----: | ------: | --------: |
+| `tests/auth`         |      5 |       0 |     0.4 s |
+| `tests/contract`     |    105 |       0 |    11.6 s |
+| `tests/integration`  |     15 |       5 |     0.5 s |
+| `tests/unit`         |    122 |       5 |     6.5 s |
 
-## Not Yet Captured
+Behind an HTTP proxy, set `NO_PROXY=127.0.0.1,localhost`. Otherwise the graceful
+shutdown test fails, because the proxy answers for the stopped server.
 
-The following still need to be captured before the first runtime change merges:
+## Streaming
 
-- A successful `deno task quality` result.
-- Authenticated streaming-performance output (first-chunk latency, chunk count,
-  total time) with successful model output and no error events.
-- Per-suite test wall time.
+The darwin-arm64 release binary, running as a daemon and signed in to Copilot,
+answered 10 requests in sequence after one discarded warm-up. Each was
+`POST /v1/messages` with `"stream": true`, `max_tokens: 50`, model
+`claude-3-5-sonnet-20241022` and the prompt "Say 'Hello' and then count to 5
+slowly."
 
-Reproduce:
+A run counts only if it returns HTTP 200, contains model text, has no `error`
+event or synthetic upstream error text, and ends with `message_stop`. All 10
+runs counted.
 
-```bash
-time deno task quality
-deno test --allow-all tests/contract/streaming-performance_test.ts
-```
+| Metric                         | Median |  Min |   Max |
+| ------------------------------ | -----: | ---: | ----: |
+| Response headers               |   5 ms | 4 ms |  6 ms |
+| First chunk (and first text)   | 816 ms | 734 ms | 876 ms |
+| Total time                     | 926 ms | 863 ms | 1,019 ms |
+| Chunks read                    |      5 |    3 |     6 |
 
-Append valid results to this document in a follow-up commit. Issue #13 stays
-open until they are recorded.
+The daemon used 59 MiB RSS afterwards.
+
+- First-chunk and total time are mostly network and model time. When comparing
+  runtimes, measure both builds in the same session instead of against these
+  numbers.
+- Modmux reports the requested model name, so the upstream model that answered
+  is not known.
+- `streaming-performance_test.ts` cannot produce these numbers. It runs with an
+  empty temporary `HOME`, so it is never signed in and skips the measurement.
