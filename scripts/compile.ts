@@ -45,6 +45,8 @@ export async function runCompile(options: CompileOptions): Promise<void> {
   const command = new Deno.Command("deno", {
     args: buildCompileArgs(options),
     cwd: options.cwd ?? repoRoot(),
+    // People installing from source may have only Deno, so no node_modules.
+    env: { DENO_NO_PACKAGE_JSON: "1" },
     stdout: "inherit",
     stderr: "inherit",
   });

@@ -35,6 +35,7 @@ import { keypress, mapKey } from "../../gateway/src/input.ts";
 import { fetchModelList } from "../../providers/src/models.ts";
 import { getLogPath } from "../../gateway/src/log.ts";
 import { startServer } from "@modmux/gateway";
+import { args } from "@modmux/platform";
 
 export { authenticate, getStoredToken, isTokenValid } from "./auth.ts";
 export type { AuthToken } from "../../gateway/src/token.ts";
@@ -643,8 +644,6 @@ function applySettingChange(
 }
 
 async function main() {
-  const args = Deno.args;
-
   if (args.includes("--help") || args.includes("-h")) {
     showHelp();
     Deno.exit(0);

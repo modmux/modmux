@@ -1,0 +1,12 @@
+{
+  "name": "@modmux/platform",
+  "version": "0.8.0",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/mod.ts"
+  },
+  "compilerOptions": {
+    "lib": ["deno.window"],
+    "strict": true
+  }
+}

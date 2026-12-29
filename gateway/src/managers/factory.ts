@@ -1,3 +1,4 @@
+import { os } from "@modmux/platform";
 import { UnsupportedPlatformError } from "../autostart.ts";
 import type {
   ServiceInstallOptions,
@@ -22,13 +23,13 @@ class UnsupportedServiceManager implements ServiceManager {
     return Promise.resolve(false);
   }
   install(_opts?: ServiceInstallOptions): Promise<ServiceInstallResult> {
-    return Promise.reject(new UnsupportedPlatformError(Deno.build.os));
+    return Promise.reject(new UnsupportedPlatformError(os));
   }
   uninstall(_opts?: ServiceInstallOptions): Promise<ServiceUninstallResult> {
     return Promise.resolve({ removed: false });
   }
   start(): Promise<void> {
-    return Promise.reject(new UnsupportedPlatformError(Deno.build.os));
+    return Promise.reject(new UnsupportedPlatformError(os));
   }
   stop(): Promise<void> {
     return Promise.resolve();
@@ -45,7 +46,6 @@ class UnsupportedServiceManager implements ServiceManager {
  * (primarily for testing with temporary home directories).
  */
 export function getServiceManager(opts?: { home?: string }): ServiceManager {
-  const os = Deno.build.os;
   if (os === "darwin") return new MacOSServiceManager(opts?.home);
   if (os === "linux") return new LinuxServiceManager(opts?.home);
   if (os === "windows") return new WindowsServiceManager();

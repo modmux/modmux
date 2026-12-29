@@ -1,3 +1,4 @@
+import { arch, os } from "@modmux/platform";
 import { basename, dirname, join } from "@std/path";
 import { spawnDetached } from "../../gateway/src/background-process.ts";
 import { startDaemon, stopDaemon } from "../../gateway/src/daemon.ts";
@@ -40,7 +41,7 @@ function detectAssetNameFor(os: string, arch: string): string | null {
 }
 
 function detectAssetName(): string | null {
-  return detectAssetNameFor(Deno.build.os, Deno.build.arch);
+  return detectAssetNameFor(os, arch);
 }
 
 function isDenoExecutable(path: string): boolean {
@@ -67,9 +68,7 @@ async function upgradeMise(): Promise<void> {
 async function fetchLatestBinaryUpgradePlan(): Promise<BinaryUpgradePlan | null> {
   const assetName = detectAssetName();
   if (!assetName) {
-    console.error(
-      `Error: Unsupported platform: ${Deno.build.os}/${Deno.build.arch}`,
-    );
+    console.error(`Error: Unsupported platform: ${os}/${arch}`);
     Deno.exit(1);
   }
 

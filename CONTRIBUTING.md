@@ -27,6 +27,8 @@ modmux/
 │       ├── daemon.ts      # startDaemon/stopDaemon/getDaemonPid
 │       ├── render.ts      # TUI renderer
 │       └── managers/      # Platform-specific daemon managers
+├── platform/              # Runtime access (env, files, process, OS); the only place for node:*
+│   └── src/
 ├── providers/             # GitHub Copilot API client
 │   └── src/
 │       ├── client.ts      # API client + fetchWithRetry (429 exponential backoff)
@@ -120,6 +122,14 @@ lean-spec validate                   # Validate all specs
 - Interfaces for object shapes; types for unions/primitives
 - `as const` for immutable data
 - `import type { Foo }` for type-only imports (verbatim-module-syntax)
+
+### Portability
+
+Use web standards such as `fetch`, `URL` and streams first. For anything they
+cannot do, import a wrapper from `@modmux/platform` instead of using `node:*`,
+`Bun` or `Deno` directly in `cli`, `gateway` or `providers`. Existing `Deno.*`
+calls are being replaced; do not add new ones. See
+[ADR-002](specs/032-deno-migration/adr-002-portability-rule.md).
 
 ### Naming
 

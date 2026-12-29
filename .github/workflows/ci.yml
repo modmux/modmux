@@ -19,6 +19,9 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      # Must run before pnpm: installing from source and release builds have only Deno.
+      - name: Compile with only Deno
+        run: deno run -A scripts/compile.ts
       - uses: pnpm/action-setup@v6 # version comes from packageManager
       - uses: actions/setup-node@v6
         with:

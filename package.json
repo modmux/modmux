@@ -19,11 +19,13 @@
   "devDependencies": {
     "@modmux/cli": "workspace:*",
     "@modmux/gateway": "workspace:*",
+    "@modmux/platform": "workspace:*",
     "@modmux/providers": "workspace:*",
     "@std/assert": "jsr:1.0.19",
     "@std/cli": "jsr:^1.0.32",
     "@std/path": "jsr:^1.1.6",
     "@std/toml": "jsr:^1.0.11",
+    "@types/node": "26.6.12",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0",
     "typescript": "7.1.2",

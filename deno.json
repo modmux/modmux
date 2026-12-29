@@ -28,5 +28,5 @@
   "tasks": {
     "install": "deno run -A scripts/install-from-source.ts"
   },
-  "workspace": ["cli", "gateway", "providers"]
+  "workspace": ["cli", "gateway", "platform", "providers"]
 }
