@@ -84,6 +84,7 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
     ["sleep", ["30"]],
     [process.execPath, ["-e", STAY_RUNNING, "modmux"]],
     [process.execPath, ["-e", STAY_RUNNING, "--", "other", "--daemon"]],
+    [process.execPath, ["-e", STAY_RUNNING, "--", "/tmp/modmux", "--daemon"]],
   ])("does not stop another program with the PID: %s %j", async (cmd, args) => {
     const other = await startProgram(cmd, args);
     await writeFile(pidFile, `${other.pid}\n11436\n`);

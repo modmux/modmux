@@ -53,12 +53,14 @@ function isModmuxProgram(name: string): boolean {
 }
 
 function isDaemonCommand(commandLine: string): boolean {
-  const [program, ...rest] = commandLine
+  const [command, ...rest] = commandLine
     .replaceAll('"', "")
+    .replace(" run --allow-all ", " ") // How Deno runs modmux from source
     .split(/ --daemon(?=\s|$)/);
-  if (rest.length === 0) return false;
-  const name = program.split(/[\\/]/).at(-1) ?? "";
-  return isModmuxProgram(name) || MODMUX_SOURCE.test(program);
+  // With other options first, the name can be an argument of another program.
+  if (rest.length === 0 || /\s-/.test(command)) return false;
+  const name = command.split(/[\\/]/).at(-1) ?? "";
+  return isModmuxProgram(name) || MODMUX_SOURCE.test(command);
 }
 
 /** Returns null if the command line cannot be read. */
@@ -85,13 +87,16 @@ async function readWindowsImage(pid: number): Promise<string | null> {
   return output && (/^"([^"]+)"/m.exec(output)?.[1] ?? "");
 }
 
-/** Slower than `tasklist`, which cannot show command lines. */
+/**
+ * Returns "" if no process has the PID, or null if Windows hides its command
+ * line, as it does for other users. Slower than `tasklist`.
+ */
 function readWindowsCommandLine(pid: number): Promise<string | null> {
   return outputOf("powershell", [
     "-NonInteractive",
     "-NoProfile",
     "-Command",
-    `$ErrorActionPreference = 'Stop'; (Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}').CommandLine`,
+    `$ErrorActionPreference = 'Stop'; $p = Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}'; if ($p -and -not $p.CommandLine) { exit 1 }; $p.CommandLine`,
   ]);
 }
 
