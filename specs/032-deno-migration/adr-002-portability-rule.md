@@ -83,7 +83,8 @@ Two structural rules back this up:
   FFI path and keep the PowerShell P/Invoke implementation, ported off
   `Deno.Command` to the process wrapper. `cmdkey` is **not** an option: it can
   create, list, and delete credentials but cannot return the secret blob, so it
-  cannot implement `WindowsCredentialManagerStore.load()`. Measured in a
+  cannot implement `WindowsCredentialManagerStore.load()`. Deleting does use it,
+  because it is quicker and works where PowerShell is restricted. Measured in a
   Windows 11 ARM virtual machine, a read takes 2 to 3 seconds, or about 10 when
   PowerShell runs under x64 emulation; the FFI calls took under 0.2 seconds.
   Starting PowerShell is most of that, so the script cannot be made fast. Reads

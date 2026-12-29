@@ -40,6 +40,16 @@ describe("runProcess", () => {
     expect(result.stdout).toBe(arg);
   });
 
+  test("ends a program that takes too long", async () => {
+    // The program's own child also holds its output open.
+    const hang = `console.log(process.pid); require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 3000)"], { stdio: "inherit" }); setInterval(() => {}, 1000)`;
+    const started = Date.now();
+    await expect(runScript(hang, { timeoutMs: 500 })).rejects.toThrow(
+      "did not finish within 0.5 seconds",
+    );
+    expect(Date.now() - started).toBeLessThan(2_500);
+  });
+
   test("sends input", async () => {
     const result = await runScript("process.stdin.pipe(process.stdout)", {
       input: "héllo",

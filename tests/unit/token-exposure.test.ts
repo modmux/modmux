@@ -109,6 +109,14 @@ describe.skipIf(process.platform === "win32")("Credential Manager", () => {
     }
   }
 
+  /** Puts a cmdkey on PATH that lists `targets` whatever it is asked to do. */
+  async function installCmdkey(...targets: string[]): Promise<void> {
+    const list = targets.map((name) => `Target: LegacyGeneric:target=${name}`);
+    const path = join(dir, "cmdkey");
+    await writeFile(path, `#!/bin/sh\necho '${list.join("\r\n")}'\n`);
+    await chmod(path, 0o755);
+  }
+
   async function runs(): Promise<number> {
     return (await readFile(join(dir, "runs"), "utf8")).trim().split("\n")
       .length;
@@ -116,9 +124,8 @@ describe.skipIf(process.platform === "win32")("Credential Manager", () => {
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    await installPowerShell("");
+    await installCmdkey("modmux-other");
     await winCredDelete("modmux");
-    await rm(join(dir, "runs"));
   });
 
   afterEach(() => {
@@ -148,11 +155,55 @@ describe.skipIf(process.platform === "win32")("Credential Manager", () => {
     expect(await winCredRead("modmux")).toBe("saved");
   });
 
-  test("throws when PowerShell fails, and tries again next time", async () => {
+  test("throws when PowerShell fails, and tries again after 30 seconds", async () => {
     await installPowerShell("", 1);
     await expect(winCredRead("modmux")).rejects.toThrow("exited with code 1");
-    await expect(winCredDelete("modmux")).rejects.toThrow("exited with code 1");
     await installPowerShell(stored);
+    await expect(winCredRead("modmux")).rejects.toThrow("exited with code 1");
+    vi.setSystemTime(Date.now() + 30_000);
     expect(await winCredRead("modmux")).toBe("saved");
+  });
+
+  describe("token store", () => {
+    const encode = (value: AuthToken) =>
+      `TOKEN=${Buffer.from(JSON.stringify(value), "utf16le").toString("base64")}`;
+    const older = { ...token, accessToken: "older", createdAt: 1 };
+    const newer = { ...token, accessToken: "newer", createdAt: 2 };
+    const file = () => new FileTokenStore(join(dir, ".modmux"));
+
+    test("prefers a newer token in the file, and moves it", async () => {
+      await installPowerShell(encode(older));
+      await file().save(newer);
+      expect(await new WindowsCredentialManagerStore().load()).toEqual(newer);
+      expect(await file().load()).toBeNull();
+    });
+
+    test("ignores an older token in the file", async () => {
+      await installPowerShell(encode(newer));
+      await file().save(older);
+      expect(await new WindowsCredentialManagerStore().load()).toEqual(newer);
+    });
+
+    test("uses the file when PowerShell fails", async () => {
+      await installPowerShell("", 1);
+      await file().save(older);
+      expect(await new WindowsCredentialManagerStore().load()).toEqual(older);
+    });
+
+    test("reports a failed read", async () => {
+      await installPowerShell("", 1);
+      await expect(new WindowsCredentialManagerStore().load()).rejects.toThrow(
+        "exited with code 1",
+      );
+    });
+
+    test("reports a token it could not delete, and clears the file", async () => {
+      await installCmdkey("modmux-other", "modmux");
+      await file().save(older);
+      await expect(new WindowsCredentialManagerStore().clear()).rejects.toThrow(
+        "could not delete",
+      );
+      expect(await file().load()).toBeNull();
+    });
   });
 });

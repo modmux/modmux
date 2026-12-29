@@ -1,11 +1,15 @@
-// Windows Credential Manager access through PowerShell, which calls advapi32.dll
-// from inline C#. `cmdkey` cannot return a stored password, and the PowerShell
-// cmdlets for credentials do not work without an interactive session.
+// Windows Credential Manager access. Reads and writes use PowerShell, which calls
+// advapi32.dll from inline C#: `cmdkey` cannot return a stored password, and
+// takes a new one only as an argument, which other programs can read. The
+// PowerShell cmdlets for credentials do not work without an interactive session.
 
 import { runProcess } from "@modmux/platform";
 
 /** Each read starts PowerShell, which can take seconds. */
 const READ_CACHE_MS = 30_000;
+
+/** Antivirus software can leave PowerShell hanging. */
+const POWERSHELL_TIMEOUT_MS = 60_000;
 
 /** Windows error for a credential that does not exist. */
 const ERROR_NOT_FOUND = 1168;
@@ -108,24 +112,6 @@ try {
 }`.trim();
 }
 
-function buildDeleteScript(target: string): string {
-  return `
-$ErrorActionPreference = 'Stop'
-Add-Type @"
-using System;
-using System.Runtime.InteropServices;
-public class CredMan {
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern bool CredDeleteW(string targetName, int type, int flags);
-    public static int Delete(string targetName) {
-        return CredDeleteW(targetName, 1, 0) ? 0 : Marshal.GetLastWin32Error();
-    }
-}
-"@
-$Code = [CredMan]::Delete('${q(target)}')
-if ($Code -ne 0 -and $Code -ne ${ERROR_NOT_FOUND}) { throw "CredDeleteW failed (code $Code)" }`.trim();
-}
-
 async function psInvoke(
   script: string,
   { capture = false, input }: { capture?: boolean; input?: string } = {},
@@ -137,6 +123,7 @@ async function psInvoke(
       const out = await runProcess(exe, args, {
         input,
         output: capture ? "capture" : "ignore",
+        timeoutMs: POWERSHELL_TIMEOUT_MS,
       });
       if (out.success) {
         return out.stdout;
@@ -197,22 +184,23 @@ export function winCredRead(target: string): Promise<string | null> {
   if (lastRead?.target === target && Date.now() < lastRead.expiresAt) {
     return lastRead.password;
   }
-  const read = {
-    target,
-    password: readPassword(target),
-    expiresAt: Date.now() + READ_CACHE_MS,
-  };
-  lastRead = read;
-  read.password.catch(() => {
-    if (lastRead === read) lastRead = null;
-  });
-  return read.password;
+  // This also keeps a failure, which is as slow to repeat.
+  const password = readPassword(target);
+  lastRead = { target, password, expiresAt: Date.now() + READ_CACHE_MS };
+  return password;
 }
 
 /** Deletes a password if it exists. Throws if it could not be deleted. */
 export async function winCredDelete(target: string): Promise<void> {
   try {
-    await psInvoke(buildDeleteScript(target));
+    // Unlike PowerShell, cmdkey is quick and works where inline C# is blocked.
+    await runProcess("cmdkey", [`/delete:${target}`]);
+    // It fails in the same way for a missing credential, so check the list.
+    const { success, stdout } = await runProcess("cmdkey", ["/list"]);
+    const isStored = stdout
+      .split(/\r?\n/)
+      .some((line) => line.trimEnd().endsWith(`target=${target}`));
+    if (!success || isStored) throw new Error("cmdkey could not delete it");
   } finally {
     lastRead = null;
   }

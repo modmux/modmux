@@ -155,6 +155,11 @@ export class MacOSKeychainStore implements TokenStore {
 
 const WIN_CRED_TARGET = "modmux";
 
+/** Token files written by early versions have no creation time. */
+function isNewer(token: AuthToken, other: AuthToken): boolean {
+  return (token.createdAt ?? 0) > (other.createdAt ?? 0);
+}
+
 export class WindowsCredentialManagerStore implements TokenStore {
   private readonly fallback = new FileTokenStore(
     getDataDir(),
@@ -174,42 +179,40 @@ export class WindowsCredentialManagerStore implements TokenStore {
     await this.fallback.clear();
   }
 
+  /** Throws if Credential Manager cannot be read and there is no token file. */
   async load(): Promise<AuthToken | null> {
+    let stored: AuthToken | null = null;
     try {
-      const raw = await winCredRead(WIN_CRED_TARGET);
-      if (raw !== null) {
-        const token = parseToken(raw);
-        if (token) return token;
-      }
-    } catch {
-      return this.fallback.load();
+      stored = parseToken((await winCredRead(WIN_CRED_TARGET)) ?? "");
+    } catch (error) {
+      const fileToken = await this.fallback.load();
+      if (fileToken) return fileToken;
+      throw error;
     }
 
-    // One-time migration from legacy plain-text file store.
+    // The file is newer if the last sign-in could not reach Credential Manager.
     const fileToken = await this.fallback.load();
-    if (fileToken) {
-      try {
-        await winCredWrite(
-          WIN_CRED_TARGET,
-          KEYCHAIN_ACCOUNT,
-          JSON.stringify(fileToken),
-        );
-        await this.fallback.clear();
-      } catch {
-        // Migration failed; return file token as-is
-      }
-      return fileToken;
+    if (!fileToken || (stored && !isNewer(fileToken, stored))) return stored;
+    try {
+      await winCredWrite(
+        WIN_CRED_TARGET,
+        KEYCHAIN_ACCOUNT,
+        JSON.stringify(fileToken),
+      );
+      await this.fallback.clear();
+    } catch {
+      // Migration failed; return file token as-is
     }
-    return null;
+    return fileToken;
   }
 
+  /** Throws if the token could not be deleted from Credential Manager. */
   async clear(): Promise<void> {
     try {
       await winCredDelete(WIN_CRED_TARGET);
-    } catch {
-      // not found or already cleared — ok
+    } finally {
+      await this.fallback.clear();
     }
-    await this.fallback.clear();
   }
 
   isValid(token: AuthToken | null): boolean {

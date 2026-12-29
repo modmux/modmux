@@ -97,7 +97,13 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
   }
 
   if (sub === "logout") {
-    await logout();
+    try {
+      await logout();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`Error: Could not delete your saved sign-in: ${message}`);
+      exit(1);
+    }
     console.log(
       `Logged out. Run '${CANONICAL_CLI_NAME} auth login' to re-authenticate.`,
     );
@@ -111,7 +117,8 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
   }
 
   // status (default)
-  const token = await getStoredToken();
+  const token = await readStoredToken();
+  if (token === "unreadable") exit(1);
   if (!token || !isTokenValid(token)) {
     console.log("Auth status: not authenticated");
     console.log(`\nRun '${CANONICAL_CLI_NAME} auth login' to authenticate.`);
@@ -133,8 +140,23 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
   );
 }
 
+async function readStoredToken(): Promise<
+  Awaited<ReturnType<typeof getStoredToken>> | "unreadable"
+> {
+  try {
+    return await getStoredToken();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`Error: Could not read your saved sign-in: ${message}`);
+    console.error(`Run '${CANONICAL_CLI_NAME} auth login' to sign in again.`);
+    return "unreadable";
+  }
+}
+
 export async function ensureAuthenticated(): Promise<boolean> {
-  const stored = await getStoredToken();
+  const stored = await readStoredToken();
+  // Signing in again here would also open a browser from the background daemon.
+  if (stored === "unreadable") return false;
   if (isTokenValid(stored)) {
     return true;
   }
