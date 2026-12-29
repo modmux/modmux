@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { assertEquals } from "@std/assert";
 import { clearTokenCache } from "@modmux/providers";
 import { resolveModelCandidates } from "../../providers/src/models.ts";
@@ -34,7 +35,7 @@ function withModelsStub(ids: string[], fn: () => Promise<void>): Promise<void> {
   });
 }
 
-Deno.test("resolveModelCandidates normalizes dashed Claude ids to live dotted ids", async () => {
+test("resolveModelCandidates normalizes dashed Claude ids to live dotted ids", async () => {
   await withModelsStub(["claude-sonnet-4.6", "claude-sonnet-4.5"], async () => {
     const candidates = await resolveModelCandidates("claude-sonnet-4-6", {
       token: "tid=test-copilot-token",
@@ -44,7 +45,7 @@ Deno.test("resolveModelCandidates normalizes dashed Claude ids to live dotted id
   });
 });
 
-Deno.test("resolveModelCandidates maps legacy Claude family aliases to live dotted ids", async () => {
+test("resolveModelCandidates maps legacy Claude family aliases to live dotted ids", async () => {
   await withModelsStub(["claude-haiku-4.5", "claude-sonnet-4.5"], async () => {
     const candidates = await resolveModelCandidates("claude-3-5-haiku", {
       token: "tid=test-copilot-token",
@@ -54,7 +55,7 @@ Deno.test("resolveModelCandidates maps legacy Claude family aliases to live dott
   });
 });
 
-Deno.test("resolveModelCandidates maps generic opus alias to latest live Opus model", async () => {
+test("resolveModelCandidates maps generic opus alias to latest live Opus model", async () => {
   await withModelsStub(
     ["claude-opus-4.7", "claude-opus-4.8", "claude-sonnet-4.6"],
     async () => {
@@ -71,7 +72,7 @@ Deno.test("resolveModelCandidates maps generic opus alias to latest live Opus mo
   );
 });
 
-Deno.test("resolveModelCandidates falls back from generic opus alias to latest live Sonnet model", async () => {
+test("resolveModelCandidates falls back from generic opus alias to latest live Sonnet model", async () => {
   await withModelsStub(
     ["claude-sonnet-4.5", "claude-sonnet-4.6", "claude-haiku-4.5"],
     async () => {

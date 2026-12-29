@@ -22,6 +22,9 @@
   "fmt": {
     "exclude": ["**/*"]
   },
+  "test": {
+    "exclude": ["**/*.test.ts"]
+  },
   "tasks": {
     "install": "deno run -A scripts/install-from-source.ts"
   },
