@@ -1,3 +1,10 @@
+import {
+  createDirectory,
+  exists,
+  getEnv,
+  readTextFile,
+  writeFile,
+} from "@modmux/platform";
 import { join } from "@std/path";
 import { configDir } from "./store.ts";
 
@@ -14,7 +21,7 @@ let currentLevel: LogLevel = "info";
 const MAX_LOG_TEXT_CHARS = 500;
 
 function legacyLogPath(): string {
-  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".";
+  const home = getEnv("HOME") ?? getEnv("USERPROFILE") ?? ".";
   return join(home, ".modmux", "modmux.log");
 }
 
@@ -24,12 +31,7 @@ export function getLogPath(): string {
 
 async function resolveReadableLogPath(): Promise<string> {
   const canonical = getLogPath();
-  try {
-    await Deno.stat(canonical);
-    return canonical;
-  } catch {
-    return legacyLogPath();
-  }
+  return (await exists(canonical)) ? canonical : legacyLogPath();
 }
 
 export function setLogLevel(level: LogLevel): void {
@@ -53,8 +55,8 @@ export async function log(
   const logPath = getLogPath();
 
   try {
-    await Deno.mkdir(configDir(), { recursive: true });
-    await Deno.writeTextFile(logPath, entry + "\n", { append: true });
+    await createDirectory(configDir());
+    await writeFile(logPath, entry + "\n", { append: true });
   } catch {
     // no-op when log file is unwritable (e.g. permissions, missing dir)
   }
@@ -73,7 +75,7 @@ export async function readLastLogLines(
 ): Promise<string[]> {
   const logPath = await resolveReadableLogPath();
   try {
-    const text = await Deno.readTextFile(logPath);
+    const text = await readTextFile(logPath);
     const lines = text
       .trim()
       .split("\n")

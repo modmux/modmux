@@ -1,3 +1,4 @@
+import { createDirectory, readTextFile, writeFile } from "@modmux/platform";
 import { join } from "@std/path";
 import { configDir, loadConfig } from "../../gateway/src/store.ts";
 import { VERSION } from "./version.ts";
@@ -26,7 +27,7 @@ function stateFilePath(): string {
 
 async function readState(): Promise<UpdateCheckState | null> {
   try {
-    const raw = await Deno.readTextFile(stateFilePath());
+    const raw = await readTextFile(stateFilePath());
     return JSON.parse(raw) as UpdateCheckState;
   } catch {
     return null;
@@ -35,11 +36,8 @@ async function readState(): Promise<UpdateCheckState | null> {
 
 async function writeState(state: UpdateCheckState): Promise<void> {
   try {
-    await Deno.mkdir(configDir(), { recursive: true });
-    await Deno.writeTextFile(
-      stateFilePath(),
-      JSON.stringify(state, null, 2) + "\n",
-    );
+    await createDirectory(configDir());
+    await writeFile(stateFilePath(), JSON.stringify(state, null, 2) + "\n");
   } catch {
     // State write failure is non-fatal
   }

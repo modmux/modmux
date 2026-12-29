@@ -8,6 +8,7 @@
  * Priority: installed > detected > not-installed
  */
 
+import { exists, getEnv, isFile, os, readDirectory } from "@modmux/platform";
 import {
   AGENT_REGISTRY,
   type AgentRecord,
@@ -37,11 +38,11 @@ export interface DetectionResult {
 function resolveBinaryDirs(overrides?: string[]): string[] {
   if (overrides !== undefined) return overrides;
 
-  const isWindows = Deno.build.os === "windows";
+  const isWindows = os === "windows";
   const sep = isWindows ? ";" : ":";
-  const dirs = (Deno.env.get("PATH") ?? "").split(sep).filter(Boolean);
+  const dirs = (getEnv("PATH") ?? "").split(sep).filter(Boolean);
 
-  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? "";
+  const home = getEnv("HOME") ?? getEnv("USERPROFILE") ?? "";
   if (home) {
     dirs.push(`${home}/.local/bin`, `${home}/go/bin`);
   }
@@ -55,7 +56,7 @@ function resolveBinaryDirs(overrides?: string[]): string[] {
 function resolveExtensionDirs(overrides?: string[]): string[] {
   if (overrides !== undefined) return overrides;
 
-  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? "";
+  const home = getEnv("HOME") ?? getEnv("USERPROFILE") ?? "";
   if (!home) return [];
 
   return [
@@ -69,28 +70,18 @@ function resolveExtensionDirs(overrides?: string[]): string[] {
 function resolveJetBrainsDirs(overrides?: string[]): string[] {
   if (overrides !== undefined) return overrides;
 
-  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? "";
+  const home = getEnv("HOME") ?? getEnv("USERPROFILE") ?? "";
   if (!home) return [];
 
-  switch (Deno.build.os) {
+  switch (os) {
     case "darwin":
       return [`${home}/Library/Application Support/JetBrains`];
     case "windows": {
-      const appData = Deno.env.get("APPDATA") ?? "";
+      const appData = getEnv("APPDATA") ?? "";
       return appData ? [`${appData}\\JetBrains`] : [];
     }
     default: // linux
       return [`${home}/.local/share/JetBrains`];
-  }
-}
-
-/** Check whether a file or directory exists at `path`. */
-async function exists(path: string): Promise<boolean> {
-  try {
-    await Deno.stat(path);
-    return true;
-  } catch {
-    return false;
   }
 }
 
@@ -99,7 +90,7 @@ async function findBinaryInDirs(
   binaryNames: string[],
   dirs: string[],
 ): Promise<boolean> {
-  const isWindows = Deno.build.os === "windows";
+  const isWindows = os === "windows";
   const sep = isWindows ? "\\" : "/";
   const exts = isWindows ? [".exe", ".cmd", ".bat", ""] : [""];
 
@@ -107,12 +98,7 @@ async function findBinaryInDirs(
     for (const name of binaryNames) {
       for (const ext of exts) {
         const candidate = `${dir}${sep}${name}${ext}`;
-        try {
-          const info = await Deno.stat(candidate);
-          if (info.isFile) return true;
-        } catch {
-          // not found here
-        }
+        if (await isFile(candidate)) return true;
       }
     }
   }
@@ -126,7 +112,7 @@ async function findExtensionInDirs(
 ): Promise<boolean> {
   for (const rootDir of rootDirs) {
     try {
-      for await (const entry of Deno.readDir(rootDir)) {
+      for (const entry of await readDirectory(rootDir)) {
         if (!entry.isDirectory) continue;
         for (const extId of extensionIds) {
           // Extension dirs are like "saoudrizwan.claude-dev-1.2.3" — match by prefix

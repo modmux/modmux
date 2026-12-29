@@ -1,4 +1,11 @@
-import { runProcess } from "@modmux/platform";
+import {
+  createDirectory,
+  getEnv,
+  os,
+  readTextFile,
+  runProcess,
+  writeFile,
+} from "@modmux/platform";
 import {
   winCredDelete,
   winCredRead,
@@ -32,10 +39,10 @@ export interface TokenStore {
  *            permission-locked (0600) file when the daemon is unavailable
  */
 export function createTokenStore(): TokenStore {
-  if (Deno.build.os === "darwin") {
+  if (os === "darwin") {
     return new MacOSKeychainStore();
   }
-  if (Deno.build.os === "windows") {
+  if (os === "windows") {
     return new WindowsCredentialManagerStore();
   }
   // Linux / other -- try Secret Service; fall back to locked file
@@ -49,7 +56,7 @@ export function createTokenStore(): TokenStore {
 // ---------------------------------------------------------------------------
 
 function homeDir(): string {
-  return Deno.env.get("HOME") || Deno.env.get("USERPROFILE") || ".";
+  return getEnv("HOME") || getEnv("USERPROFILE") || ".";
 }
 
 function getDataDir(): string {
@@ -313,10 +320,10 @@ export class FileTokenStore implements TokenStore {
   }
 
   async save(token: AuthToken): Promise<void> {
-    await Deno.mkdir(this.dir, { recursive: true });
+    await createDirectory(this.dir);
     const data = await this.readAll();
     data[KEYCHAIN_ACCOUNT] = token;
-    await Deno.writeTextFile(this.path, JSON.stringify(data, null, 2), {
+    await writeFile(this.path, JSON.stringify(data, null, 2), {
       mode: 0o600,
     });
   }
@@ -334,10 +341,10 @@ export class FileTokenStore implements TokenStore {
     for (const path of [this.path, this.legacyPath]) {
       if (!path) continue;
       try {
-        const raw = await Deno.readTextFile(path);
+        const raw = await readTextFile(path);
         const parsed = JSON.parse(raw) as Record<string, AuthToken>;
         delete parsed[KEYCHAIN_ACCOUNT];
-        await Deno.writeTextFile(path, JSON.stringify(parsed, null, 2), {
+        await writeFile(path, JSON.stringify(parsed, null, 2), {
           mode: 0o600,
         });
       } catch {
@@ -352,11 +359,11 @@ export class FileTokenStore implements TokenStore {
 
   private async readAll(): Promise<Record<string, AuthToken>> {
     try {
-      return JSON.parse(await Deno.readTextFile(this.path));
+      return JSON.parse(await readTextFile(this.path));
     } catch {
       if (!this.legacyPath) return {};
       try {
-        return JSON.parse(await Deno.readTextFile(this.legacyPath));
+        return JSON.parse(await readTextFile(this.legacyPath));
       } catch {
         return {};
       }

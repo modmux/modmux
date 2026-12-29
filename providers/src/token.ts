@@ -1,4 +1,4 @@
-import { runProcess } from "@modmux/platform";
+import { getEnv, runProcess } from "@modmux/platform";
 import {
   isTlsCertError,
   NetworkError,
@@ -35,7 +35,7 @@ const TOKEN_ENDPOINT_V1 = "https://api.github.com/copilot_internal/token";
 
 function debugEnabled(): boolean {
   try {
-    const value = Deno.env.get("DEBUG_MODMUX");
+    const value = getEnv("DEBUG_MODMUX");
     return value === "1";
   } catch {
     return false;
@@ -166,7 +166,7 @@ async function collectGitHubTokenCandidates(opts?: {
 
   const candidates = new Set<string>();
   for (const envName of ["MODMUX_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"]) {
-    const value = Deno.env.get(envName);
+    const value = getEnv(envName);
     if (value) {
       candidates.add(value);
     }

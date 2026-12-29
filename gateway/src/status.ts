@@ -1,3 +1,4 @@
+import { os } from "@modmux/platform";
 import { loadConfig } from "./store.ts";
 import { getStoredToken, isTokenValid } from "../../cli/src/auth.ts";
 import { getDaemonManager, getServiceManager } from "./managers/mod.ts";
@@ -133,7 +134,7 @@ export async function getServiceState(): Promise<ServiceState> {
   // We already have robust process detection (Get-Process + tasklist),
   // so skipping health checks on Windows is safe and avoids timeouts.
   // Health check failures don't override PID-based detection anyway.
-  if (running && port !== null && Deno.build.os !== "windows") {
+  if (running && port !== null && os !== "windows") {
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 1000);

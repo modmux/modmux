@@ -2,7 +2,7 @@
  * Shared helpers for detached background processes and local port discovery.
  */
 
-import { runProcess, spawnDetachedProcess } from "@modmux/platform";
+import { os, runProcess, spawnDetachedProcess } from "@modmux/platform";
 
 /**
  * Find the first free TCP port starting at `preferred`, scanning upward.
@@ -39,7 +39,7 @@ export async function spawnDetached(
   args: string[],
   env?: Record<string, string>,
 ): Promise<number> {
-  if (Deno.build.os === "windows") {
+  if (os === "windows") {
     // Try PowerShell spawning first (hides window)
     try {
       const pid = await spawnDetachedViaPS(exe, args, env);

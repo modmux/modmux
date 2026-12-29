@@ -1,4 +1,14 @@
-import { arch, os, runProcess } from "@modmux/platform";
+import {
+  arch,
+  copyFile,
+  exit,
+  os,
+  pid,
+  remove,
+  rename,
+  runProcess,
+  writeFile,
+} from "@modmux/platform";
 import { basename, dirname, join } from "@std/path";
 import { spawnDetached } from "../../gateway/src/background-process.ts";
 import { startDaemon, stopDaemon } from "../../gateway/src/daemon.ts";
@@ -57,7 +67,7 @@ async function upgradeMise(): Promise<void> {
   });
   if (!success) {
     console.error(`Error: mise upgrade exited with code ${code}`);
-    Deno.exit(code);
+    exit(code);
   }
 }
 
@@ -65,7 +75,7 @@ async function fetchLatestBinaryUpgradePlan(): Promise<BinaryUpgradePlan | null>
   const assetName = detectAssetName();
   if (!assetName) {
     console.error(`Error: Unsupported platform: ${os}/${arch}`);
-    Deno.exit(1);
+    exit(1);
   }
 
   console.log("Checking for updates...");
@@ -76,13 +86,13 @@ async function fetchLatestBinaryUpgradePlan(): Promise<BinaryUpgradePlan | null>
     });
     if (!res.ok) {
       console.error(`Error: GitHub API returned ${res.status}`);
-      Deno.exit(1);
+      exit(1);
     }
     release = (await res.json()) as GithubRelease;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`Error: Failed to fetch release info: ${msg}`);
-    Deno.exit(1);
+    exit(1);
   }
 
   const latestTag = release.tag_name;
@@ -98,13 +108,13 @@ async function fetchLatestBinaryUpgradePlan(): Promise<BinaryUpgradePlan | null>
     console.error(
       `Error: No asset named "${assetName}" found in release ${latestTag}.`,
     );
-    Deno.exit(1);
+    exit(1);
   }
 
   const currentPath = Deno.execPath();
   const helperPath = join(
     dirname(currentPath),
-    `${basename(currentPath)}.upgrade-helper${Deno.pid}`,
+    `${basename(currentPath)}.upgrade-helper${pid}`,
   );
 
   return {
@@ -120,15 +130,15 @@ async function launchUpgradeHelper(plan: BinaryUpgradePlan): Promise<void> {
     console.error(
       "Error: Self-upgrade is only supported from a compiled modmux binary.",
     );
-    Deno.exit(1);
+    exit(1);
   }
 
   try {
-    await Deno.copyFile(plan.currentPath, plan.helperPath);
+    await copyFile(plan.currentPath, plan.helperPath);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`Error: Could not prepare upgrade helper: ${msg}`);
-    Deno.exit(1);
+    exit(1);
   }
 
   try {
@@ -140,9 +150,9 @@ async function launchUpgradeHelper(plan: BinaryUpgradePlan): Promise<void> {
     ]);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    await Deno.remove(plan.helperPath).catch(() => {});
+    await remove(plan.helperPath).catch(() => {});
     console.error(`Error: Could not launch upgrade helper: ${msg}`);
-    Deno.exit(1);
+    exit(1);
   }
 
   console.log(`Upgrading from v${VERSION} to ${plan.latestTag}...`);
@@ -156,24 +166,24 @@ async function replaceBinary(
   const tmpPath = `${targetPath}.upgrade-tmp`;
 
   try {
-    await Deno.writeFile(tmpPath, downloadedBytes, { mode: 0o755 });
+    await writeFile(tmpPath, downloadedBytes, { mode: 0o755 });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`Error: Could not write temporary file: ${msg}`);
-    Deno.exit(1);
+    exit(1);
   }
 
   try {
-    await Deno.rename(tmpPath, targetPath);
+    await rename(tmpPath, targetPath);
   } catch {
     try {
-      await Deno.copyFile(tmpPath, targetPath);
-      await Deno.remove(tmpPath);
+      await copyFile(tmpPath, targetPath);
+      await remove(tmpPath);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      await Deno.remove(tmpPath).catch(() => {});
+      await remove(tmpPath).catch(() => {});
       console.error(`Error: Could not replace binary: ${msg}`);
-      Deno.exit(1);
+      exit(1);
     }
   }
 }
@@ -183,13 +193,13 @@ async function downloadReleaseAsset(downloadUrl: string): Promise<Uint8Array> {
     const res = await fetch(downloadUrl);
     if (!res.ok) {
       console.error(`Error: Failed to download asset: HTTP ${res.status}`);
-      Deno.exit(1);
+      exit(1);
     }
     return new Uint8Array(await res.arrayBuffer());
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`Error: Download failed: ${msg}`);
-    Deno.exit(1);
+    exit(1);
   }
 }
 
@@ -216,7 +226,7 @@ export async function runUpgradeHelper(
 
   console.log(`Modmux upgraded to ${latestTag}.`);
 
-  await Deno.remove(Deno.execPath()).catch(() => {});
+  await remove(Deno.execPath()).catch(() => {});
 }
 
 export async function upgrade(): Promise<void> {

@@ -1,4 +1,7 @@
+import { constants, ftruncateSync, writeFileSync } from "node:fs";
 import * as fs from "node:fs/promises";
+
+const OPEN_WITHOUT_EMPTYING = constants.O_WRONLY | constants.O_CREAT;
 
 export interface WriteFileOptions {
   /** Add to the end of the file instead of replacing its contents. */
@@ -23,12 +26,20 @@ export async function writeFile(
   data: string | Uint8Array,
   options: WriteFileOptions = {},
 ): Promise<void> {
-  const file = await fs.open(path, options.append ? "a" : "w", options.mode);
+  const flags = options.append ? "a" : OPEN_WITHOUT_EMPTYING;
+  const file = await fs.open(path, flags, options.mode);
   try {
     // open() ignores the mode of an existing file. Restrict it before writing,
     // so that secrets are never readable by other users.
     if (options.mode !== undefined) await file.chmod(options.mode);
-    await file.writeFile(data);
+    if (options.append) {
+      await file.writeFile(data);
+    } else {
+      // Another modmux process may be reading the file. Replacing the contents
+      // synchronously, then trimming, means it is never seen empty.
+      writeFileSync(file.fd, data);
+      ftruncateSync(file.fd, Buffer.byteLength(data));
+    }
   } finally {
     await file.close();
   }

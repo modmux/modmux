@@ -3,7 +3,7 @@
  * Uses native commands on each platform.
  */
 
-import { runProcess } from "@modmux/platform";
+import { os, runProcess } from "@modmux/platform";
 
 /**
  * Open a URL in the user's default browser.
@@ -15,10 +15,10 @@ import { runProcess } from "@modmux/platform";
  * - Linux: `xdg-open <url>`
  */
 export async function openBrowser(url: string): Promise<void> {
-  if (Deno.build.os === "darwin") {
+  if (os === "darwin") {
     return await openBrowserMacOS(url);
   }
-  if (Deno.build.os === "windows") {
+  if (os === "windows") {
     return await openBrowserWindows(url);
   }
   // Linux / other
