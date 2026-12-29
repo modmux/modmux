@@ -193,6 +193,62 @@ describe("serveHttp", () => {
     expect(await isPortFree(HOST, server.port)).toBe(true);
   });
 
+  test("answers every request a connection sent before stopping", async () => {
+    const finish: (() => void)[] = [];
+    const { server } = await serve(async (request) => {
+      await new Promise<void>((resolve) => finish.push(resolve));
+      return new Response(`${new URL(request.url).pathname} done`);
+    });
+    const socket = net.connect(server.port, HOST);
+    let received = "";
+    socket.on("data", (data) => (received += data));
+    const get = (path: string) => `GET ${path} HTTP/1.1\r\nHost: test\r\n\r\n`;
+    socket.write(get("/one") + get("/two"));
+    await vi.waitFor(() => expect(finish).toHaveLength(2));
+
+    const stopped = server.stop();
+    finish[0]();
+    await vi.waitFor(() => expect(received).toContain("/one done"));
+    finish[1]();
+    await stopped;
+    await vi.waitFor(() => expect(received).toContain("/two done"));
+  });
+
+  test("stops while a client is connected without sending a request", async () => {
+    const { server } = await serve(() => new Response());
+    const socket = net.connect(server.port, HOST);
+    socket.on("error", () => {});
+    await vi.waitFor(() => expect(socket.readyState).toBe("open"));
+    await fetch(`http://${HOST}:${server.port}`);
+    await server.stop();
+    socket.destroy();
+  });
+
+  test("ignores a wrong Content-Length from the handler", async () => {
+    const { url } = await serve(
+      () => new Response("four", { headers: { "content-length": "5" } }),
+    );
+    const response = await fetch(url, { signal: AbortSignal.timeout(2_000) });
+    expect(await response.text()).toBe("four");
+  });
+
+  test("accepts large headers", async () => {
+    const { url } = await serve(
+      (request) => new Response(String(request.headers.get("x-big")?.length)),
+    );
+    const headers = { "x-big": "x".repeat(100_000) };
+    const response = await fetch(url, { headers });
+    expect(await response.text()).toBe("100000");
+  });
+
+  test("cancels the body of a response to HEAD", async () => {
+    const cancelled = vi.fn();
+    const { url } = await serve(() => openEventStream(cancelled));
+    const response = await fetch(url, { method: "HEAD" });
+    expect(response.headers.get("content-type")).toBe("text/event-stream");
+    await vi.waitFor(() => expect(cancelled).toHaveBeenCalledOnce());
+  });
+
   test("rejects when the port is in use", async () => {
     const { server } = await serve(() => new Response());
     expect(await isPortFree(HOST, server.port)).toBe(false);

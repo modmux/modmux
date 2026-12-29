@@ -3,11 +3,17 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
-import { type AddressInfo, createServer as createTcpServer } from "node:net";
+import {
+  type AddressInfo,
+  createServer as createTcpServer,
+  type Socket,
+} from "node:net";
 import { Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
 const NO_TIMEOUT = 0;
+/** Node allows 16 KiB, which long tokens and metadata headers can exceed. */
+const MAX_HEADER_BYTES = 256 * 1024;
 
 export interface ServeOptions {
   hostname: string;
@@ -36,11 +42,24 @@ export async function serveHttp({
   handler,
 }: ServeOptions): Promise<HttpServer> {
   let stopping = false;
-  const server = createHttpServer((incoming, outgoing) => {
-    outgoing.on("close", () => {
-      if (stopping) incoming.socket.end();
-    });
-    void respond(incoming, outgoing, handler);
+  // closeIdleConnections() misses connections that never sent a request.
+  const activeResponses = new Map<Socket, number>();
+  const server = createHttpServer(
+    { maxHeaderSize: MAX_HEADER_BYTES },
+    (incoming, outgoing) => {
+      const { socket } = incoming;
+      activeResponses.set(socket, (activeResponses.get(socket) ?? 0) + 1);
+      outgoing.on("close", () => {
+        const remaining = (activeResponses.get(socket) ?? 1) - 1;
+        activeResponses.set(socket, remaining);
+        if (stopping && remaining === 0) socket.end();
+      });
+      void respond(incoming, outgoing, handler);
+    },
+  );
+  server.on("connection", (socket: Socket) => {
+    activeResponses.set(socket, 0);
+    socket.on("close", () => activeResponses.delete(socket));
   });
   // A client may reuse an idle connection just as a timeout closes it, and the
   // request would fail.
@@ -50,6 +69,8 @@ export async function serveHttp({
     server.once("error", reject);
     server.listen(port, hostname, () => {
       server.off("error", reject);
+      // Without a listener, failing to accept a connection would end the process.
+      server.on("error", (error) => console.error(error));
       resolve();
     });
   });
@@ -63,7 +84,9 @@ export async function serveHttp({
     stop: () => {
       stopping = true;
       server.close();
-      server.closeIdleConnections();
+      for (const [socket, count] of activeResponses) {
+        if (count === 0) socket.destroy();
+      }
       return finished;
     },
   };
@@ -145,9 +168,14 @@ async function send(
   disconnected: AbortSignal,
 ): Promise<void> {
   outgoing.statusCode = status;
-  for (const [name, value] of headers) outgoing.appendHeader(name, value);
-  if (!body) {
+  for (const [name, value] of headers) {
+    // A handler that edits a response it forwards can leave the old length, and
+    // the client would wait for the missing bytes.
+    if (name !== "content-length") outgoing.appendHeader(name, value);
+  }
+  if (!body || outgoing.req.method === "HEAD") {
     outgoing.end();
+    await body?.cancel();
     return;
   }
 
