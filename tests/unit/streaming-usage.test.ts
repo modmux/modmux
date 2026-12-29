@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { assertEquals, assertNotEquals } from "@std/assert";
 import {
   countTokens,
@@ -11,7 +12,7 @@ import { anthropicStreamEventToOpenAI, makeStreamState } from "@modmux/gateway";
 // countTokens — system field support (Phase 2)
 // ---------------------------------------------------------------------------
 
-Deno.test("countTokens — includes system prompt in token estimate", () => {
+test("countTokens — includes system prompt in token estimate", () => {
   const withSystem = countTokens({
     model: "claude-sonnet-4-6",
     system: "You are a helpful assistant with a long system prompt.",
@@ -33,7 +34,7 @@ Deno.test("countTokens — includes system prompt in token estimate", () => {
   );
 });
 
-Deno.test("countTokens — output_tokens is always 0", () => {
+test("countTokens — output_tokens is always 0", () => {
   const result = countTokens({
     model: "gpt-4o",
     messages: [{ role: "user", content: "Hello world" }],
@@ -41,7 +42,7 @@ Deno.test("countTokens — output_tokens is always 0", () => {
   assertEquals(result.usage.output_tokens, 0);
 });
 
-Deno.test("countTokens — non-empty message yields non-zero input_tokens", () => {
+test("countTokens — non-empty message yields non-zero input_tokens", () => {
   const result = countTokens({
     model: "gpt-4o",
     messages: [{ role: "user", content: "This is a test message" }],
@@ -49,7 +50,7 @@ Deno.test("countTokens — non-empty message yields non-zero input_tokens", () =
   assertNotEquals(result.usage.input_tokens, 0);
 });
 
-Deno.test("countTokens — empty messages yields zero input_tokens", () => {
+test("countTokens — empty messages yields zero input_tokens", () => {
   const result = countTokens({ model: "gpt-4o", messages: [] });
   assertEquals(result.usage.input_tokens, 0);
 });
@@ -58,7 +59,7 @@ Deno.test("countTokens — empty messages yields zero input_tokens", () => {
 // messagesToText — system field prepended
 // ---------------------------------------------------------------------------
 
-Deno.test("messagesToText — system field is prepended", () => {
+test("messagesToText — system field is prepended", () => {
   const text = messagesToText({
     system: "Be concise.",
     messages: [{ role: "user", content: "Hello" }],
@@ -67,7 +68,7 @@ Deno.test("messagesToText — system field is prepended", () => {
   assertEquals(text.includes("User: Hello"), true);
 });
 
-Deno.test("messagesToText — no system field produces no System: prefix", () => {
+test("messagesToText — no system field produces no System: prefix", () => {
   const text = messagesToText({
     messages: [{ role: "user", content: "Hello" }],
   });
@@ -79,15 +80,15 @@ Deno.test("messagesToText — no system field produces no System: prefix", () =>
 // estimateTokens
 // ---------------------------------------------------------------------------
 
-Deno.test("estimateTokens — empty string yields 0", () => {
+test("estimateTokens — empty string yields 0", () => {
   assertEquals(estimateTokens(""), 0);
 });
 
-Deno.test("estimateTokens — 4 chars yields 1 token", () => {
+test("estimateTokens — 4 chars yields 1 token", () => {
   assertEquals(estimateTokens("abcd"), 1);
 });
 
-Deno.test("estimateTokens — rounds up fractional tokens", () => {
+test("estimateTokens — rounds up fractional tokens", () => {
   assertEquals(estimateTokens("abc"), 1); // ceil(3/4) = 1
   assertEquals(estimateTokens("abcde"), 2); // ceil(5/4) = 2
 });
@@ -96,7 +97,7 @@ Deno.test("estimateTokens — rounds up fractional tokens", () => {
 // Streaming usage propagation through openai-translate (Phases 3+4)
 // ---------------------------------------------------------------------------
 
-Deno.test("anthropicStreamEventToOpenAI — message_delta with usage emits stop chunk + usage chunk", () => {
+test("anthropicStreamEventToOpenAI — message_delta with usage emits stop chunk + usage chunk", () => {
   const state = makeStreamState("gpt-4o");
   const event: StreamEvent = {
     type: "message_delta",
@@ -126,7 +127,7 @@ Deno.test("anthropicStreamEventToOpenAI — message_delta with usage emits stop 
   assertEquals(usageChunk.usage.completion_tokens_details.reasoning_tokens, 0);
 });
 
-Deno.test("anthropicStreamEventToOpenAI — message_delta without usage emits only stop chunk", () => {
+test("anthropicStreamEventToOpenAI — message_delta without usage emits only stop chunk", () => {
   const state = makeStreamState("gpt-4o");
   const event: StreamEvent = {
     type: "message_delta",
@@ -144,7 +145,7 @@ Deno.test("anthropicStreamEventToOpenAI — message_delta without usage emits on
   assertEquals(chunk.choices[0].finish_reason, "stop");
 });
 
-Deno.test("anthropicStreamEventToOpenAI — usage state stored on StreamState after message_delta with usage", () => {
+test("anthropicStreamEventToOpenAI — usage state stored on StreamState after message_delta with usage", () => {
   const state = makeStreamState("gpt-4o");
   const event: StreamEvent = {
     type: "message_delta",

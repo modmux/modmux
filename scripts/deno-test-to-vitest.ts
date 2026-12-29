@@ -1,6 +1,6 @@
 // deno-test-to-vitest.ts — moves tests from `deno test` to Vitest.
 //
-//   node scripts/deno-test-to-vitest.ts tests/unit/log_test.ts [more files]
+//   node scripts/deno-test-to-vitest.ts tests/contract/error_test.ts [more files]
 //   pnpm fmt
 //
 // Rewrites Deno.test and the Deno APIs tests use, renames each file to

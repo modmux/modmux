@@ -1,33 +1,34 @@
+import { test } from "vitest";
 import { assertEquals } from "@std/assert";
 import { DEFAULT_MODEL_MAP, resolveModel } from "@modmux/gateway";
 
-Deno.test("resolveModel — known alias maps correctly", () => {
+test("resolveModel — known alias maps correctly", () => {
   assertEquals(resolveModel("gpt-4o"), "gpt-4o");
   assertEquals(resolveModel("claude-3-5-sonnet"), "claude-3.5-sonnet");
   assertEquals(resolveModel("default"), "gpt-41-copilot");
 });
 
-Deno.test("resolveModel — unknown name passes through unchanged", () => {
+test("resolveModel — unknown name passes through unchanged", () => {
   assertEquals(resolveModel("some-future-model"), "some-future-model");
   assertEquals(resolveModel("gpt-99"), "gpt-99");
 });
 
-Deno.test("resolveModel — user override wins over DEFAULT_MODEL_MAP", () => {
+test("resolveModel — user override wins over DEFAULT_MODEL_MAP", () => {
   const overrides = { "gpt-4o": "my-custom-model" };
   assertEquals(resolveModel("gpt-4o", overrides), "my-custom-model");
 });
 
-Deno.test("resolveModel — user override does not affect other entries", () => {
+test("resolveModel — user override does not affect other entries", () => {
   const overrides = { "gpt-4o": "my-custom-model" };
   assertEquals(resolveModel("gpt-4o-mini", overrides), "gpt-4o-mini");
 });
 
-Deno.test("resolveModel — user-only alias (not in DEFAULT_MODEL_MAP)", () => {
+test("resolveModel — user-only alias (not in DEFAULT_MODEL_MAP)", () => {
   const overrides = { "my-alias": "target-model-id" };
   assertEquals(resolveModel("my-alias", overrides), "target-model-id");
 });
 
-Deno.test("DEFAULT_MODEL_MAP — contains all expected base keys", () => {
+test("DEFAULT_MODEL_MAP — contains all expected base keys", () => {
   const requiredKeys = [
     "gpt-4o",
     "gpt-4o-mini",

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { upgrade } from "../../cli/src/upgrade.ts";
+import { _test, upgrade } from "../../cli/src/upgrade.ts";
 
 const PROGRAM = "/opt/modmux/modmux";
 const NEW_PROGRAM = new Uint8Array([1, 2, 3]);
@@ -122,4 +122,14 @@ describe("upgrade", () => {
     await expect(upgrade()).rejects.toThrow("exit 1");
     expect(mocks.replaceExecutable).not.toHaveBeenCalled();
   });
+});
+
+test("detectAssetNameFor includes windows arm64", () => {
+  expect(_test.detectAssetNameFor("windows", "aarch64")).toBe(
+    "modmux-windows-arm64.exe",
+  );
+  expect(_test.detectAssetNameFor("windows", "x86_64")).toBe(
+    "modmux-windows-x64.exe",
+  );
+  expect(_test.detectAssetNameFor("windows", "unknown")).toBe(null);
 });
