@@ -8,20 +8,7 @@ on:
 jobs:
   quality:
     name: Quality
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 26.15.1
-      - uses: pnpm/action-setup@v4 # version comes from packageManager
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Run quality checks
-        run: pnpm quality
+    uses: ./.github/workflows/ci.yml
 
   build:
     name: Build (${{ matrix.platform }})
