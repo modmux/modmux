@@ -62,7 +62,9 @@ async function spawnDetachedViaPS(
   env?: Record<string, string>,
 ): Promise<number> {
   const esc = (s: string) => s.replace(/'/g, "''");
-  const argList = args.map((a) => `'${esc(a)}'`).join(",");
+  // Start-Process joins arguments with spaces and does not quote them itself.
+  const quoteSpaces = (s: string) => (/\s/.test(s) ? `"${s}"` : s);
+  const argList = args.map((a) => `'${esc(quoteSpaces(a))}'`).join(",");
   const envPrefix = Object.entries(env ?? {})
     .map(([key, value]) => `$env:${key}='${esc(value)}'`)
     .join("; ");
