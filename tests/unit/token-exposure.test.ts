@@ -2,7 +2,13 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { type AuthToken, MacOSKeychainStore } from "../../gateway/src/token.ts";
+import {
+  type AuthToken,
+  FileTokenStore,
+  MacOSKeychainStore,
+  SecretServiceStore,
+  WindowsCredentialManagerStore,
+} from "../../gateway/src/token.ts";
 import { winCredWrite } from "../../gateway/src/windows-credential.ts";
 
 const token: AuthToken = {
@@ -15,6 +21,7 @@ let dir: string;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "modmux-token-"));
+  vi.stubEnv("HOME", dir);
   vi.stubEnv("PATH", `${dir}${delimiter}${process.env.PATH}`);
 });
 
@@ -63,4 +70,22 @@ describe.skipIf(process.platform === "win32")("saving a token", () => {
     const password = Buffer.from(await recorded("input"), "base64");
     expect(password.toString("utf16le")).toBe(token.accessToken);
   });
+
+  test.each([
+    [
+      "Secret Service",
+      "secret-tool",
+      (file: FileTokenStore) => new SecretServiceStore(file),
+    ],
+    ["Credential Manager", "pwsh", () => new WindowsCredentialManagerStore()],
+  ] as const)(
+    "removes an older token file once %s has the token",
+    async (_name, program, createStore) => {
+      await installRecorder(program);
+      const file = new FileTokenStore(join(dir, ".modmux"));
+      await file.save({ ...token, accessToken: "older" });
+      await createStore(file).save(token);
+      expect(await file.load()).toBeNull();
+    },
+  );
 });

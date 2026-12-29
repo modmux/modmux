@@ -149,7 +149,7 @@ export class MacOSKeychainStore implements TokenStore {
 
 const WIN_CRED_TARGET = "modmux";
 
-class WindowsCredentialManagerStore implements TokenStore {
+export class WindowsCredentialManagerStore implements TokenStore {
   private readonly fallback = new FileTokenStore(
     getDataDir(),
     getLegacyDataDir(),
@@ -165,6 +165,7 @@ class WindowsCredentialManagerStore implements TokenStore {
     } catch {
       return this.fallback.save(token);
     }
+    await this.fallback.clear();
   }
 
   async load(): Promise<AuthToken | null> {
@@ -219,7 +220,7 @@ class WindowsCredentialManagerStore implements TokenStore {
  * Transparently delegates to a FileTokenStore fallback if the daemon is
  * absent or the command fails.
  */
-class SecretServiceStore implements TokenStore {
+export class SecretServiceStore implements TokenStore {
   constructor(private fallback: FileTokenStore) {}
 
   async save(token: AuthToken): Promise<void> {
@@ -243,6 +244,7 @@ class SecretServiceStore implements TokenStore {
     if (!success) {
       return this.fallback.save(token);
     }
+    await this.fallback.clear();
   }
 
   async load(): Promise<AuthToken | null> {
