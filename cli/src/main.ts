@@ -1,7 +1,9 @@
 import {
   args,
   createDirectory,
+  execPath,
   exit,
+  os,
   pid,
   readTextFile,
   stdoutIsTerminal,
@@ -16,10 +18,11 @@ import {
 } from "./auth.ts";
 import { dirname } from "@std/path";
 import { VERSION } from "./version.ts";
-import { runUpgradeHelper, upgrade } from "./upgrade.ts";
+import { upgrade } from "./upgrade.ts";
 import { checkForNewerVersion, maybeNotifyUpdate } from "./update-check.ts";
 import { ensureMiseRestartHook, removeMiseRestartHook } from "./mise-hook.ts";
 import { isRunningFromMiseInstall } from "./mise-install.ts";
+import { removeReplacedExecutables } from "./replace-executable.ts";
 import { formatStatus, getServiceState } from "../../gateway/src/status.ts";
 import {
   getDaemonManager,
@@ -685,18 +688,6 @@ async function main() {
     exit(0);
   }
 
-  if (args[0] === "--upgrade-helper") {
-    const targetPath = args[1];
-    const downloadUrl = args[2];
-    const latestTag = args[3];
-    if (!targetPath || !downloadUrl || !latestTag) {
-      console.error("Error: Missing upgrade helper arguments.");
-      exit(1);
-    }
-    await runUpgradeHelper(targetPath, downloadUrl, latestTag);
-    return;
-  }
-
   // --daemon flag: run as background service
   if (args.includes("--daemon")) {
     // A service manager that cannot end its own processes needs the PID.
@@ -743,6 +734,9 @@ async function main() {
   } catch {
     // Non-fatal.
   }
+
+  // Windows cannot delete a program while the upgrade that replaced it runs.
+  if (os === "windows") await removeReplacedExecutables(execPath);
 
   // For the TUI, get the update version to display inline.
   // For all other commands (except upgrade), print the notice to stderr.

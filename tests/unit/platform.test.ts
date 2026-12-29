@@ -26,6 +26,7 @@ import {
   sendSignal,
   writeFile,
 } from "@modmux/platform";
+import { toSourceArgs } from "../../platform/src/process.ts";
 import { toArchitecture, toOperatingSystem } from "../../platform/src/os.ts";
 
 const onWindows = process.platform === "win32";
@@ -61,6 +62,18 @@ describe("operating system and architecture", () => {
     ["riscv64", "riscv64"],
   ] as const)("reports %s as %s", (nodeName, expected) => {
     expect(toArchitecture(nodeName)).toBe(expected);
+  });
+});
+
+describe("sourceArgs", () => {
+  test.each([
+    ["/opt/bin/deno", ["run", "--allow-all", "/src/main.ts"]],
+    ["/opt/bin/node", ["/src/main.ts"]],
+    ["/opt/bin/BUN.EXE", ["/src/main.ts"]],
+    ["/opt/bin/modmux", []],
+    ["/opt/bin/modmux-darwin-arm64", []],
+  ])("for %s is %j", (executable, expected) => {
+    expect(toSourceArgs(executable, "/src/main.ts")).toEqual(expected);
   });
 });
 

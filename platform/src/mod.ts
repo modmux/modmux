@@ -21,6 +21,7 @@ export {
   onSignal,
   pid,
   sendSignal,
+  sourceArgs,
   stdoutIsTerminal,
   type TerminationSignal,
 } from "./process.ts";

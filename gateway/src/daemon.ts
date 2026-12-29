@@ -1,12 +1,14 @@
 import {
   createDirectory,
+  execPath,
   getEnv,
   readTextFile,
   remove,
   sendSignal,
+  sourceArgs,
   writeFile,
 } from "@modmux/platform";
-import { basename, join } from "@std/path";
+import { join } from "@std/path";
 import { findFreePort, spawnDetached } from "./background-process.ts";
 import { syncConfiguredAgentsToPort } from "./config.ts";
 import { configDir, loadConfig } from "./store.ts";
@@ -74,18 +76,6 @@ async function removePid(): Promise<void> {
   }
 }
 
-function isDenoExecutable(path: string): boolean {
-  const name = basename(path).toLowerCase();
-  return name === "deno" || name === "deno.exe";
-}
-
-function daemonSpawnArgs(self: string): string[] {
-  if (isDenoExecutable(self)) {
-    return ["run", "--allow-all", Deno.mainModule, "--daemon"];
-  }
-  return ["--daemon"];
-}
-
 /**
  * Environment variables for a daemon that listens on `port`. The port replaces
  * any `MODMUX_PORT` the user set, which may be in use.
@@ -133,8 +123,6 @@ export async function startDaemon(): Promise<StartResult> {
   // Agents can still point at the port an earlier start fell back to.
   await syncConfiguredAgentsToPort(port, config);
 
-  // Self-spawn current CLI entrypoint with --daemon
-  const self = Deno.execPath();
   // Inject DENO_TLS_CA_STORE=system so the daemon uses the OS trust store by
   // default. This makes modmux work transparently on corporate networks with
   // TLS inspection (e.g. Zscaler) without any user-side env var configuration.
@@ -145,7 +133,11 @@ export async function startDaemon(): Promise<StartResult> {
       "System CA store auto-activated for daemon (DENO_TLS_CA_STORE=system)",
     );
   }
-  const pid = await spawnDetached(self, daemonSpawnArgs(self), daemonEnv);
+  const pid = await spawnDetached(
+    execPath,
+    [...sourceArgs, "--daemon"],
+    daemonEnv,
+  );
 
   await writeDaemonRecord(pid, port);
 

@@ -1,19 +1,18 @@
 import {
   arch,
-  copyFile,
+  execPath,
   exit,
   os,
-  pid,
-  remove,
-  rename,
   runProcess,
-  writeFile,
+  sourceArgs,
 } from "@modmux/platform";
-import { basename, dirname, join } from "@std/path";
-import { spawnDetached } from "../../gateway/src/background-process.ts";
-import { startDaemon, stopDaemon } from "../../gateway/src/daemon.ts";
+import {
+  getDaemonManager,
+  getServiceManager,
+} from "../../gateway/src/managers/mod.ts";
 import { ensureMiseRestartHook } from "./mise-hook.ts";
 import { isRunningFromMiseInstall } from "./mise-install.ts";
+import { replaceExecutable } from "./replace-executable.ts";
 import { VERSION } from "./version.ts";
 
 const REPO = "modmux/modmux";
@@ -30,8 +29,6 @@ interface GithubRelease {
 }
 
 interface BinaryUpgradePlan {
-  currentPath: string;
-  helperPath: string;
   latestTag: string;
   downloadUrl: string;
 }
@@ -52,11 +49,6 @@ function detectAssetNameFor(os: string, arch: string): string | null {
 
 function detectAssetName(): string | null {
   return detectAssetNameFor(os, arch);
-}
-
-function isDenoExecutable(path: string): boolean {
-  const name = basename(path).toLowerCase();
-  return name === "deno" || name === "deno.exe";
 }
 
 async function upgradeMise(): Promise<void> {
@@ -111,81 +103,7 @@ async function fetchLatestBinaryUpgradePlan(): Promise<BinaryUpgradePlan | null>
     exit(1);
   }
 
-  const currentPath = Deno.execPath();
-  const helperPath = join(
-    dirname(currentPath),
-    `${basename(currentPath)}.upgrade-helper${pid}`,
-  );
-
-  return {
-    currentPath,
-    helperPath,
-    latestTag,
-    downloadUrl: asset.browser_download_url,
-  };
-}
-
-async function launchUpgradeHelper(plan: BinaryUpgradePlan): Promise<void> {
-  if (isDenoExecutable(plan.currentPath)) {
-    console.error(
-      "Error: Self-upgrade is only supported from a compiled modmux binary.",
-    );
-    exit(1);
-  }
-
-  try {
-    await copyFile(plan.currentPath, plan.helperPath);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error(`Error: Could not prepare upgrade helper: ${msg}`);
-    exit(1);
-  }
-
-  try {
-    await spawnDetached(plan.helperPath, [
-      "--upgrade-helper",
-      plan.currentPath,
-      plan.downloadUrl,
-      plan.latestTag,
-    ]);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    await remove(plan.helperPath).catch(() => {});
-    console.error(`Error: Could not launch upgrade helper: ${msg}`);
-    exit(1);
-  }
-
-  console.log(`Upgrading from v${VERSION} to ${plan.latestTag}...`);
-  console.log("modmux will finish upgrading in the background.");
-}
-
-async function replaceBinary(
-  targetPath: string,
-  downloadedBytes: Uint8Array,
-): Promise<void> {
-  const tmpPath = `${targetPath}.upgrade-tmp`;
-
-  try {
-    await writeFile(tmpPath, downloadedBytes, { mode: 0o755 });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error(`Error: Could not write temporary file: ${msg}`);
-    exit(1);
-  }
-
-  try {
-    await rename(tmpPath, targetPath);
-  } catch {
-    try {
-      await copyFile(tmpPath, targetPath);
-      await remove(tmpPath);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      await remove(tmpPath).catch(() => {});
-      console.error(`Error: Could not replace binary: ${msg}`);
-      exit(1);
-    }
-  }
+  return { latestTag, downloadUrl: asset.browser_download_url };
 }
 
 async function downloadReleaseAsset(downloadUrl: string): Promise<Uint8Array> {
@@ -206,27 +124,46 @@ async function downloadReleaseAsset(downloadUrl: string): Promise<Uint8Array> {
 async function upgradeBinary(): Promise<void> {
   const plan = await fetchLatestBinaryUpgradePlan();
   if (plan === null) return;
-  await launchUpgradeHelper(plan);
-}
-
-export async function runUpgradeHelper(
-  targetPath: string,
-  downloadUrl: string,
-  latestTag: string,
-): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 300));
-
-  const downloadedBytes = await downloadReleaseAsset(downloadUrl);
-  const wasRunning = await stopDaemon().catch(() => false);
-  await replaceBinary(targetPath, downloadedBytes);
-
-  if (wasRunning) {
-    await startDaemon().catch(() => {});
+  if (sourceArgs.length > 0) {
+    console.error(
+      "Error: Self-upgrade is only supported from a compiled modmux binary.",
+    );
+    exit(1);
   }
 
-  console.log(`Modmux upgraded to ${latestTag}.`);
+  console.log(`Upgrading from v${VERSION} to ${plan.latestTag}...`);
+  const downloadedBytes = await downloadReleaseAsset(plan.downloadUrl);
+  const wasRunning = await isModmuxRunning();
+  try {
+    await replaceExecutable(execPath, downloadedBytes);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`Error: Could not replace ${execPath}: ${msg}`);
+    exit(1);
+  }
+  console.log(`Modmux upgraded to ${plan.latestTag}.`);
 
-  await remove(Deno.execPath()).catch(() => {});
+  if (wasRunning) await restartWithNewProgram();
+}
+
+async function isModmuxRunning(): Promise<boolean> {
+  return (
+    (await getDaemonManager().isRunning()) ||
+    (await getServiceManager().isRunning())
+  );
+}
+
+/** This process is still the old version, so it must not start the daemon. */
+async function restartWithNewProgram(): Promise<void> {
+  const { success } = await runProcess(execPath, ["restart"], {
+    output: "terminal",
+  }).catch(() => ({ success: false }));
+  if (!success) {
+    console.error(
+      "Error: Could not restart modmux. Run 'modmux restart' to use the new version.",
+    );
+    exit(1);
+  }
 }
 
 export async function upgrade(): Promise<void> {

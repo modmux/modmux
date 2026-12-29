@@ -1,4 +1,5 @@
 import process from "node:process";
+import { basename } from "node:path";
 import { isatty } from "node:tty";
 
 const EXECUTABLE_AND_SCRIPT = 2;
@@ -13,6 +14,24 @@ export const args: readonly string[] = process.argv.slice(
 
 /** Absolute path of the running executable: modmux itself when compiled. */
 export const execPath: string = process.execPath;
+
+/**
+ * Arguments that go before modmux's own when starting `execPath` again: they
+ * tell the runtime to run modmux from source. Empty when modmux is compiled.
+ */
+export const sourceArgs: readonly string[] = toSourceArgs(
+  process.execPath,
+  process.argv[1],
+);
+
+export function toSourceArgs(executable: string, script: string): string[] {
+  const runtime = basename(executable)
+    .toLowerCase()
+    .replace(/\.exe$/, "");
+  if (runtime === "deno") return ["run", "--allow-all", script];
+  if (runtime === "node" || runtime === "bun") return [script];
+  return [];
+}
 
 /** Process ID of the running process. */
 export const pid: number = process.pid;

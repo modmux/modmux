@@ -1,4 +1,4 @@
-import { getEnv, os } from "@modmux/platform";
+import { execPath, getEnv, os } from "@modmux/platform";
 import { join, normalize } from "@std/path";
 
 function homeDir(): string {
@@ -34,5 +34,5 @@ export function isExecPathInMiseInstall(execPath: string): boolean {
 }
 
 export function isRunningFromMiseInstall(): boolean {
-  return isExecPathInMiseInstall(Deno.execPath());
+  return isExecPathInMiseInstall(execPath);
 }
