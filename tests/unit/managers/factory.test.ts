@@ -5,10 +5,13 @@
  * ServiceManager interface and that getDaemonManager() satisfies DaemonManager.
  */
 
+import { test } from "vitest";
+import { os } from "@modmux/platform";
+import { makeTempDir } from "../../support/temp-dir.ts";
 import { assertEquals } from "@std/assert";
 import { getDaemonManager, getServiceManager } from "@modmux/gateway";
 
-Deno.test("getServiceManager — returns an object with required methods", () => {
+test("getServiceManager — returns an object with required methods", () => {
   const svc = getServiceManager();
   assertEquals(typeof svc.isInstalled, "function");
   assertEquals(typeof svc.isRunning, "function");
@@ -18,28 +21,21 @@ Deno.test("getServiceManager — returns an object with required methods", () =>
   assertEquals(typeof svc.stop, "function");
 });
 
-Deno.test("getServiceManager — accepts home override without throwing", () => {
+test("getServiceManager — accepts home override without throwing", () => {
   const svc = getServiceManager({ home: "/tmp/test-home" });
   assertEquals(typeof svc.isInstalled, "function");
 });
 
-Deno.test(
+test.skipIf(os !== "darwin" && os !== "linux")(
   "getServiceManager — isInstalled returns false for a fresh temp home",
-  {
-    ignore: Deno.build.os !== "darwin" && Deno.build.os !== "linux",
-  },
   async () => {
-    const home = await Deno.makeTempDir({ prefix: "modmux_factory_test_" });
-    try {
-      const installed = await getServiceManager({ home }).isInstalled();
-      assertEquals(installed, false);
-    } finally {
-      await Deno.remove(home, { recursive: true }).catch(() => {});
-    }
+    const home = await makeTempDir();
+    const installed = await getServiceManager({ home }).isInstalled();
+    assertEquals(installed, false);
   },
 );
 
-Deno.test("getDaemonManager — returns an object with required methods", () => {
+test("getDaemonManager — returns an object with required methods", () => {
   const dm = getDaemonManager();
   assertEquals(typeof dm.isRunning, "function");
   assertEquals(typeof dm.getPid, "function");

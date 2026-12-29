@@ -38,6 +38,7 @@ modmux/
 ├── tests/
 │   ├── contract/          # External interface and API contract tests
 │   ├── integration/       # Component interaction tests (file I/O, config round-trips)
+│   ├── support/           # Shared Vitest helpers (temp directories, running modmux)
 │   └── unit/              # Module tests (detector, translate, model-map)
 └── site/                  # Documentation website
 ```
@@ -80,6 +81,25 @@ modmux/
 4. Run quality gates before committing: `pnpm quality`
 5. Commit using [conventional commit](https://www.conventionalcommits.org/)
    format
+
+### Vitest tests
+
+- Change environment variables with `vi.stubEnv` and globals such as `fetch`
+  with `vi.stubGlobal`. Vitest restores both before the next test, even after a
+  failure. Do not assign to `process.env` or `globalThis`.
+- `makeTempDir()` and `useTempHome()` in `tests/support/temp-dir.ts` clean up
+  after the test. Call `useTempHome()` in any test that could read or write
+  `~/.modmux`.
+- `runModmux("--help")` in `tests/support/run-modmux.ts` runs the CLI from
+  source. Set `MODMUX_UPDATE_CHECK_ENABLED` to `false` to keep it off the
+  network.
+
+To move a file from Deno to Vitest, run the converter, then `pnpm fmt`, and
+convert by hand what it lists:
+
+```bash
+node scripts/deno-test-to-vitest.ts tests/unit/log_test.ts
+```
 
 ## Commands
 

@@ -1,3 +1,4 @@
+import { afterEach, test } from "vitest";
 import { assertEquals } from "@std/assert";
 import {
   __resetCopilotSdkTestDeps,
@@ -44,12 +45,12 @@ function setDeps(options: {
   });
 }
 
-Deno.test.afterEach(async () => {
+afterEach(async () => {
   await __resetCopilotSdkTestState();
   __resetCopilotSdkTestDeps();
 });
 
-Deno.test("selectGitHubQuotaSnapshot ignores repeated placeholder quotas", () => {
+test("selectGitHubQuotaSnapshot ignores repeated placeholder quotas", () => {
   const snapshot = selectGitHubQuotaSnapshot({
     chat: {
       entitlement: 1,
@@ -72,7 +73,7 @@ Deno.test("selectGitHubQuotaSnapshot ignores repeated placeholder quotas", () =>
   assertEquals(snapshot, null);
 });
 
-Deno.test("selectGitHubQuotaSnapshot prefers the largest real quota", () => {
+test("selectGitHubQuotaSnapshot prefers the largest real quota", () => {
   const snapshot = selectGitHubQuotaSnapshot({
     chat: {
       entitlement: 30,
@@ -105,7 +106,7 @@ Deno.test("selectGitHubQuotaSnapshot prefers the largest real quota", () => {
   ]);
 });
 
-Deno.test("fetchGitHubCopilotQuota returns error when all snapshots are placeholders", async () => {
+test("fetchGitHubCopilotQuota returns error when all snapshots are placeholders", async () => {
   let fetchCalls = 0;
   setDeps({
     tokenValue: token(),
@@ -142,7 +143,7 @@ Deno.test("fetchGitHubCopilotQuota returns error when all snapshots are placehol
   assertEquals(fetchCalls, 1);
 });
 
-Deno.test("fetchGitHubCopilotQuota reuses cached data", async () => {
+test("fetchGitHubCopilotQuota reuses cached data", async () => {
   let fetchCalls = 0;
   setDeps({
     tokenValue: token(),
@@ -174,7 +175,7 @@ Deno.test("fetchGitHubCopilotQuota reuses cached data", async () => {
   assertEquals(fetchCalls, 1);
 });
 
-Deno.test("fetchGitHubCopilotQuota resets cache after token change", async () => {
+test("fetchGitHubCopilotQuota resets cache after token change", async () => {
   let currentToken = token({ accessToken: "copilot-token-a" });
   let fetchCalls = 0;
 
@@ -218,7 +219,7 @@ Deno.test("fetchGitHubCopilotQuota resets cache after token change", async () =>
   assertEquals(fetchCalls, 2);
 });
 
-Deno.test("fetchGitHubCopilotQuota maps auth failures to unauthenticated", async () => {
+test("fetchGitHubCopilotQuota maps auth failures to unauthenticated", async () => {
   setDeps({
     tokenValue: token(),
     fetchImpl: () =>
@@ -229,7 +230,7 @@ Deno.test("fetchGitHubCopilotQuota maps auth failures to unauthenticated", async
   assertEquals(usage?.status, "unauthenticated");
 });
 
-Deno.test("fetchGitHubCopilotQuota returns error when the token cannot be read", async () => {
+test("fetchGitHubCopilotQuota returns error when the token cannot be read", async () => {
   __setCopilotSdkTestDeps({
     createTokenStore: () => ({
       ...makeTokenStore(null),
