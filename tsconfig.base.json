@@ -22,6 +22,9 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
 
+    // Node runs the sources by removing their types, so types must not affect output.
+    "erasableSyntaxOnly": true,
+
     // DOM supplies the web standard globals (fetch, streams, crypto) that deno.window did.
     "lib": ["ESNext", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "types": [],

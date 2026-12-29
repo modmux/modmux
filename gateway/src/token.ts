@@ -230,7 +230,11 @@ export class WindowsCredentialManagerStore implements TokenStore {
  * absent or the command fails.
  */
 export class SecretServiceStore implements TokenStore {
-  constructor(private fallback: FileTokenStore) {}
+  private fallback: FileTokenStore;
+
+  constructor(fallback: FileTokenStore) {
+    this.fallback = fallback;
+  }
 
   async save(token: AuthToken): Promise<void> {
     if (!(await this.isAvailable())) {
@@ -321,13 +325,12 @@ export class SecretServiceStore implements TokenStore {
 // ---------------------------------------------------------------------------
 
 export class FileTokenStore implements TokenStore {
+  private readonly dir: string;
   private readonly path: string;
   private readonly legacyPath: string | null;
 
-  constructor(
-    private readonly dir: string,
-    legacyDir?: string,
-  ) {
+  constructor(dir: string, legacyDir?: string) {
+    this.dir = dir;
     this.path = `${this.dir}/tokens.json`;
     this.legacyPath = legacyDir ? `${legacyDir}/tokens.json` : null;
   }

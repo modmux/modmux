@@ -477,6 +477,18 @@ export async function chat(
 // Enhanced Streaming Processor with Aggressive Flushing
 // ---------------------------------------------------------------------------
 
+interface StreamingProcessorConfig {
+  flushTimeoutMs: number;
+  maxBufferBytes: number;
+  enableAggressiveFlushing: boolean;
+  enableDiagnostics: boolean;
+}
+
+interface StreamingProcessorDiagnostics {
+  recordChunk?: (size: number) => void;
+  recordFlush?: (size: number, forced: boolean) => void;
+}
+
 /**
  * Enhanced streaming processor that fixes line-based buffering issues.
  * Implements timeout-based and size-based flushing for better streaming experience.
@@ -487,19 +499,19 @@ class StreamingProcessor {
   private flushTimer?: ReturnType<typeof setTimeout>;
   private decoder = new TextDecoder();
 
+  private config: StreamingProcessorConfig;
+  private onProcessedLine: (line: string) => void;
+  private diagnostics: StreamingProcessorDiagnostics;
+
   constructor(
-    private config: {
-      flushTimeoutMs: number;
-      maxBufferBytes: number;
-      enableAggressiveFlushing: boolean;
-      enableDiagnostics: boolean;
-    },
-    private onProcessedLine: (line: string) => void,
-    private diagnostics: {
-      recordChunk?: (size: number) => void;
-      recordFlush?: (size: number, forced: boolean) => void;
-    } = {},
-  ) {}
+    config: StreamingProcessorConfig,
+    onProcessedLine: (line: string) => void,
+    diagnostics: StreamingProcessorDiagnostics = {},
+  ) {
+    this.config = config;
+    this.onProcessedLine = onProcessedLine;
+    this.diagnostics = diagnostics;
+  }
 
   /**
    * Process a chunk of data and emit processed lines
