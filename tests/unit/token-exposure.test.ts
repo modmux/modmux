@@ -9,7 +9,11 @@ import {
   SecretServiceStore,
   WindowsCredentialManagerStore,
 } from "../../gateway/src/token.ts";
-import { winCredWrite } from "../../gateway/src/windows-credential.ts";
+import {
+  winCredDelete,
+  winCredRead,
+  winCredWrite,
+} from "../../gateway/src/windows-credential.ts";
 
 const token: AuthToken = {
   accessToken: `secret-é"'$x`,
@@ -88,4 +92,67 @@ describe.skipIf(process.platform === "win32")("saving a token", () => {
       expect(await file.load()).toBeNull();
     },
   );
+});
+
+describe.skipIf(process.platform === "win32")("Credential Manager", () => {
+  const stored = `TOKEN=${Buffer.from("saved\0", "utf16le").toString("base64")}`;
+
+  /** Puts a pwsh on PATH that prints `output` and counts how often it runs. */
+  async function installPowerShell(output: string, code = 0): Promise<void> {
+    for (const name of ["pwsh", "powershell.exe"]) {
+      const path = join(dir, name);
+      await writeFile(
+        path,
+        `#!/bin/sh\necho run >> "${dir}/runs"\necho '${output}'\nexit ${code}\n`,
+      );
+      await chmod(path, 0o755);
+    }
+  }
+
+  async function runs(): Promise<number> {
+    return (await readFile(join(dir, "runs"), "utf8")).trim().split("\n")
+      .length;
+  }
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await installPowerShell("");
+    await winCredDelete("modmux");
+    await rm(join(dir, "runs"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("starts PowerShell once for reads close together", async () => {
+    await installPowerShell(stored);
+    const reads = [winCredRead("modmux"), winCredRead("modmux")];
+    expect(await Promise.all(reads)).toEqual(["saved", "saved"]);
+    expect(await runs()).toBe(1);
+  });
+
+  test("notices a change by another process after 30 seconds", async () => {
+    await installPowerShell(stored);
+    expect(await winCredRead("modmux")).toBe("saved");
+    await installPowerShell("NOT_FOUND");
+    vi.setSystemTime(Date.now() + 30_000);
+    expect(await winCredRead("modmux")).toBeNull();
+  });
+
+  test("reads again after a write", async () => {
+    await installPowerShell("NOT_FOUND");
+    expect(await winCredRead("modmux")).toBeNull();
+    await winCredWrite("modmux", "copilot", "saved");
+    await installPowerShell(stored);
+    expect(await winCredRead("modmux")).toBe("saved");
+  });
+
+  test("throws when PowerShell fails, and tries again next time", async () => {
+    await installPowerShell("", 1);
+    await expect(winCredRead("modmux")).rejects.toThrow("exited with code 1");
+    await expect(winCredDelete("modmux")).rejects.toThrow("exited with code 1");
+    await installPowerShell(stored);
+    expect(await winCredRead("modmux")).toBe("saved");
+  });
 });

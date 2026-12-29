@@ -33,8 +33,8 @@ export interface TokenStore {
 /**
  * Returns the most secure TokenStore available on the current platform:
  * - macOS  : macOS Keychain via `security` CLI
- * - Windows: Windows Credential Manager via FFI (primary) or PowerShell P/Invoke (fallback),
- *            with a file-based fallback when both are unavailable.
+ * - Windows: Windows Credential Manager via PowerShell, with a file-based
+ *            fallback when PowerShell is unavailable.
  * - Linux  : Secret Service via `secret-tool`, falling back to a
  *            permission-locked (0600) file when the daemon is unavailable
  */
@@ -150,7 +150,7 @@ export class MacOSKeychainStore implements TokenStore {
 }
 
 // ---------------------------------------------------------------------------
-// Windows  (Credential Manager via FFI or PowerShell P/Invoke, file fallback)
+// Windows  (Credential Manager via PowerShell, file fallback)
 // ---------------------------------------------------------------------------
 
 const WIN_CRED_TARGET = "modmux";
