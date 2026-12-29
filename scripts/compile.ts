@@ -6,7 +6,6 @@ const COMPILE_PERMISSIONS = [
   "--allow-run",
   "--allow-read",
   "--allow-write",
-  "--allow-ffi",
 ] as const;
 
 export interface CompileOptions {

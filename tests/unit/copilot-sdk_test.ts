@@ -228,3 +228,15 @@ Deno.test("fetchGitHubCopilotQuota maps auth failures to unauthenticated", async
   const usage = await fetchGitHubCopilotQuota();
   assertEquals(usage?.status, "unauthenticated");
 });
+
+Deno.test("fetchGitHubCopilotQuota returns error when the token cannot be read", async () => {
+  __setCopilotSdkTestDeps({
+    createTokenStore: () => ({
+      ...makeTokenStore(null),
+      load: () => Promise.reject(new Error("PowerShell failed")),
+    }),
+    log: () => Promise.resolve(),
+  });
+
+  assertEquals((await fetchGitHubCopilotQuota())?.status, "error");
+});

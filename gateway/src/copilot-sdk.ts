@@ -200,8 +200,15 @@ function isAuthenticationError(error: unknown): boolean {
   );
 }
 
-async function loadStoredToken(): Promise<AuthToken | null> {
-  return await getTokenStore().load();
+async function loadStoredToken(): Promise<AuthToken | null | "unreadable"> {
+  try {
+    return await getTokenStore().load();
+  } catch (error) {
+    await copilotSdkRuntimeDeps.log("warn", "Could not read the stored token", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return "unreadable";
+  }
 }
 
 function tokenFingerprint(token: AuthToken): string {
@@ -312,6 +319,7 @@ export async function initializeCopilotSdkTracking(): Promise<
   GitHubCopilotUsageData["status"]
 > {
   const token = await loadStoredToken();
+  if (token === "unreadable") return "error";
   if (!token || token.expiresAt <= Date.now()) return "unauthenticated";
   return "authenticated";
 }
@@ -322,6 +330,7 @@ export function shutdownCopilotSdkTracking(): void {
 
 export async function fetchGitHubCopilotQuota(): Promise<GitHubCopilotUsageData | null> {
   const token = await loadStoredToken();
+  if (token === "unreadable") return buildUsageData("error");
   if (!token || token.expiresAt <= Date.now()) {
     return buildUsageData("unauthenticated");
   }

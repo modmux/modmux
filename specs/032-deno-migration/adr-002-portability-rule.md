@@ -58,7 +58,7 @@ Two structural rules back this up:
 | `Deno.execPath`                              | Wrapper over `process.execPath`                     | 2    |
 | `Deno.stdout.isTerminal`                     | Wrapper over `process.stdout.isTTY`                 | 2    |
 | `Deno.test`                                  | Vitest (`test`, `describe`, `afterEach`)            | n/a  |
-| `Deno.dlopen` (Windows credentials)          | Removed; see Known Exceptions                       | n/a  |
+| `Deno.dlopen` (Windows credentials)          | PowerShell, then `bun:ffi` in M4; see Known Exceptions | 2 + 3 |
 
 ### Behavior differences wrappers must preserve
 
@@ -79,13 +79,19 @@ Two structural rules back this up:
 
 - **Windows credentials.** `gateway/src/windows-credential.ts` already has two
   implementations: `Deno.dlopen` calls to `advapi32` (primary) and PowerShell
-  with inline C# P/Invoke (fallback) for read, write, and delete. Drop the FFI
-  path and keep the PowerShell P/Invoke implementation, ported off
+  with inline C# P/Invoke (fallback) for read, write, and delete. Drop the Deno
+  FFI path and keep the PowerShell P/Invoke implementation, ported off
   `Deno.Command` to the process wrapper. `cmdkey` is **not** an option: it can
   create, list, and delete credentials but cannot return the secret blob, so it
-  cannot implement `WindowsCredentialManagerStore.load()`. The cost of spawning
-  PowerShell on every read should be measured; if it matters, cache the token in
-  memory.
+  cannot implement `WindowsCredentialManagerStore.load()`. Deleting does use it,
+  because it is quicker and works where PowerShell is restricted. Measured in a
+  Windows 11 ARM virtual machine, a read takes 2 to 3 seconds, or about 10 when
+  PowerShell runs under x64 emulation; the FFI calls took under 0.2 seconds.
+  Starting PowerShell is most of that, so the script cannot be made fast. Reads
+  are therefore cached in memory for 30 seconds.
+  That is still too slow to ship, so M4 adds direct `advapi32` calls through
+  `bun:ffi` in the Bun adapter and keeps PowerShell as the fallback. The direct
+  calls also cover machines whose policy blocks inline C# in PowerShell.
 - **Windows service registration.** `@cross/service` generates a Windows batch
   file that launches the service through a `deno run` wrapper, so it cannot
   survive the migration as-is. See the JSR compatibility report.

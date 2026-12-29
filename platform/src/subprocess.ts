@@ -20,6 +20,8 @@ export interface RunProcessOptions {
    * - `"terminal"` shares the terminal with the program, including its input.
    */
   output?: "capture" | "ignore" | "terminal";
+  /** Ends the program and rejects if it takes longer than this. */
+  timeoutMs?: number;
 }
 
 export interface ProcessResult {
@@ -36,12 +38,12 @@ export interface ProcessResult {
  * Runs a program without a shell and waits for it to finish.
  *
  * A failing exit code is returned, not thrown. Rejects only if the program could
- * not be started, for example because it is not installed.
+ * not be started, for example because it is not installed, or if it timed out.
  */
 export function runProcess(
   command: string,
   args: readonly string[] = [],
-  { input, output = "capture" }: RunProcessOptions = {},
+  { input, output = "capture", timeoutMs }: RunProcessOptions = {},
 ): Promise<ProcessResult> {
   const outputStdio = OUTPUT_STDIO[output];
   const emptyStdin = output === "terminal" ? "inherit" : "ignore";
@@ -57,12 +59,31 @@ export function runProcess(
     const stdout = collectText(child.stdout);
     const stderr = collectText(child.stderr);
 
-    child.on("error", reject);
+    const timer =
+      timeoutMs === undefined
+        ? undefined
+        : setTimeout(() => {
+            child.kill();
+            // Programs it started can keep these open, and this process with them.
+            child.stdout?.destroy();
+            child.stderr?.destroy();
+            reject(
+              new Error(
+                `${command} did not finish within ${timeoutMs / 1000} seconds`,
+              ),
+            );
+          }, timeoutMs);
+
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
     // A program may exit without reading its input; its exit code decides.
     child.stdin?.on("error", () => {});
     child.stdin?.end(input);
 
     const finish = (exitCode: number | null, signal: NodeJS.Signals | null) => {
+      clearTimeout(timer);
       const code =
         exitCode ??
         SIGNAL_EXIT_CODE_BASE + (signal ? constants.signals[signal] : 0);
