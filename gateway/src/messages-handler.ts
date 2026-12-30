@@ -121,7 +121,6 @@ export async function handleMessages(req: Request): Promise<Response> {
                   queueChunk(toStreamEvent(event)),
                 );
               },
-              undefined,
               { signal: req.signal },
             );
             await pendingWrites;

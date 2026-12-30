@@ -222,20 +222,6 @@ export interface StreamEvent {
   [key: string]: unknown;
 }
 
-export interface StreamingConfig {
-  flushTimeoutMs: number;
-  maxBufferBytes: number;
-  enableAggressiveFlushing: boolean;
-  enableDiagnostics: boolean;
-}
-
-export const DEFAULT_STREAMING_CONFIG: StreamingConfig = {
-  flushTimeoutMs: 100,
-  maxBufferBytes: 1024,
-  enableAggressiveFlushing: false,
-  enableDiagnostics: false,
-};
-
 // ---------------------------------------------------------------------------
 // Utilities
 // ---------------------------------------------------------------------------

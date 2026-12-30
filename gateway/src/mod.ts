@@ -28,10 +28,6 @@ export {
   makeStreamState,
   openAIToAnthropic,
 } from "./openai-translate.ts";
-export {
-  getGlobalDiagnostics,
-  resetGlobalDiagnostics,
-} from "./streaming-diagnostics.ts";
 export { getUsageMetricsSnapshot } from "./usage-metrics.ts";
 export type {
   ContentBlock,

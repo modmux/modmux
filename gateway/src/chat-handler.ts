@@ -108,7 +108,6 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
                   pendingWrites = pendingWrites.then(() => queueChunk(line));
                 }
               },
-              undefined,
               { signal: req.signal },
             );
             await pendingWrites;

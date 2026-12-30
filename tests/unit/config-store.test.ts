@@ -99,13 +99,7 @@ test("saveConfig + loadConfig — round-trip", async () => {
     agents: [],
     modelMappingPolicy: "strict",
     lastStarted: "2026-01-01T00:00:00.000Z",
-    streaming: {
-      flushTimeoutMs: 100,
-      maxBufferBytes: 2048,
-      enableAggressiveFlushing: false,
-      enableDiagnostics: true,
-      highWaterMark: 32768,
-    },
+    streaming: { highWaterMark: 32768 },
     usageMetrics: {
       persist: true,
       snapshotIntervalMs: 120_000,
@@ -134,8 +128,7 @@ test("saveConfig + loadConfig — round-trip", async () => {
   assertEquals(loaded.modelMap, { "claude-3": "claude-3-sonnet" });
   assertEquals(loaded.modelMappingPolicy, "strict");
   assertEquals(loaded.lastStarted, "2026-01-01T00:00:00.000Z");
-  assertEquals(loaded.streaming.flushTimeoutMs, 100);
-  assertEquals(loaded.streaming.enableDiagnostics, true);
+  assertEquals(loaded.streaming, { highWaterMark: 32768 });
   assertEquals(loaded.usageMetrics.persist, true);
   assertEquals(loaded.usageMetrics.snapshotIntervalMs, 120_000);
   assertEquals(loaded.usageMetrics.filePath, "/tmp/modmux-usage.json");
@@ -147,6 +140,48 @@ test("saveConfig + loadConfig — round-trip", async () => {
   assertEquals(loaded.autoRouting.allowStaleCatalog, false);
   assertEquals(loaded.autoRouting.logDecisions, false);
 });
+
+test.each([
+  {
+    name: "defaults of an older version",
+    streaming: {
+      flushTimeoutMs: 50,
+      maxBufferBytes: 1024,
+      enableAggressiveFlushing: true,
+      enableDiagnostics: false,
+      highWaterMark: 32768,
+    },
+  },
+  {
+    name: "values that an older version rejects",
+    streaming: {
+      flushTimeoutMs: 0,
+      maxBufferBytes: "large",
+      enableAggressiveFlushing: null,
+      highWaterMark: 32768,
+    },
+  },
+])(
+  "loadConfig — drops removed streaming settings and keeps the rest: $name",
+  async ({ streaming }) => {
+    const configDir = join(await useTempHome(), ".modmux");
+    const file = join(configDir, "config.json");
+    await fs.mkdir(configDir, { recursive: true });
+    await fs.writeFile(
+      file,
+      JSON.stringify({ ...DEFAULT_CONFIG, port: 12000, streaming }),
+    );
+
+    const loaded = await loadConfig();
+    assertEquals(loaded.port, 12000);
+    assertEquals(loaded.streaming, { highWaterMark: 32768 });
+
+    await saveConfig(loaded);
+    const saved = JSON.parse(await fs.readFile(file, "utf8")) as ModmuxConfig;
+    assertEquals(saved.port, 12000);
+    assertEquals(saved.streaming, { highWaterMark: 32768 });
+  },
+);
 
 test("loadConfig — returns default updates config on first run", async () => {
   await useTempHome();

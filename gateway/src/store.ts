@@ -22,14 +22,6 @@ export interface ConfigEntry {
 }
 
 export interface StreamingConfig {
-  /** Timeout in milliseconds to force flush incomplete lines. Default: 50ms. */
-  flushTimeoutMs: number;
-  /** Maximum buffer size in bytes before forcing a flush. Default: 1024 bytes. */
-  maxBufferBytes: number;
-  /** Enable aggressive flushing for better streaming experience. Default: true. */
-  enableAggressiveFlushing: boolean;
-  /** Enable streaming diagnostics collection. Default: false. */
-  enableDiagnostics: boolean;
   /** ReadableStream high water mark. Default: 16384. */
   highWaterMark: number;
 }
@@ -111,10 +103,6 @@ export const DEFAULT_CONFIG: ModmuxConfig = {
   modelMappingPolicy: "compatible",
   lastStarted: null,
   streaming: {
-    flushTimeoutMs: 50,
-    maxBufferBytes: 1024,
-    enableAggressiveFlushing: true,
-    enableDiagnostics: false,
     highWaterMark: 16384,
   },
   usageMetrics: {
@@ -366,22 +354,6 @@ function validate(config: ModmuxConfig): void {
   // Validate streaming configuration
   if (config.streaming) {
     if (
-      config.streaming.flushTimeoutMs < 1 ||
-      config.streaming.flushTimeoutMs > 10000
-    ) {
-      throw new Error(
-        `Invalid streaming.flushTimeoutMs: ${config.streaming.flushTimeoutMs}. Must be 1-10000ms.`,
-      );
-    }
-    if (
-      config.streaming.maxBufferBytes < 64 ||
-      config.streaming.maxBufferBytes > 1048576
-    ) {
-      throw new Error(
-        `Invalid streaming.maxBufferBytes: ${config.streaming.maxBufferBytes}. Must be 64 bytes - 1MB.`,
-      );
-    }
-    if (
       config.streaming.highWaterMark < 1024 ||
       config.streaming.highWaterMark > 1048576
     ) {
@@ -435,10 +407,10 @@ export async function loadConfig(): Promise<ModmuxConfig> {
     const config: ModmuxConfig = applyEnvOverrides({
       ...DEFAULT_CONFIG,
       ...parsed,
-      // Ensure streaming config has defaults if partially specified
       streaming: {
-        ...DEFAULT_CONFIG.streaming,
-        ...(parsed.streaming || {}),
+        highWaterMark:
+          parsed.streaming?.highWaterMark ??
+          DEFAULT_CONFIG.streaming.highWaterMark,
       },
       // Ensure usage metrics config has defaults if partially specified
       usageMetrics: {
