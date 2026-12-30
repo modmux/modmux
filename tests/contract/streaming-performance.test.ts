@@ -126,7 +126,8 @@ test.each([MESSAGES, CHAT_COMPLETIONS])(
 test.each([MESSAGES, CHAT_COMPLETIONS])(
   "$path sends the text before the error when Copilot's connection breaks",
   async (endpoint) => {
-    const events = [copilotEvent("One"), copilotEvent("Two")];
+    const withoutNewline = copilotEvent("Two").trimEnd();
+    const events = [copilotEvent("One"), withoutNewline];
     stubCopilot({
       answer: () =>
         eventStream(

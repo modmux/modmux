@@ -741,6 +741,10 @@ export async function* chatStream(
     }
     // The last line may not end with a newline.
     yield* processLine(unfinishedLine);
+  } catch (err) {
+    // The connection can break between the last line and its newline.
+    yield* processLine(unfinishedLine);
+    throw err;
   } finally {
     reader.cancel().catch(() => {});
   }
