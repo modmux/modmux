@@ -86,6 +86,15 @@ describe("findServiceProgram", () => {
     expect(await findServiceProgram()).toBe(global);
   });
 
+  test("does not follow the newest version when another one is selected", async () => {
+    const dir = await makeMiseToolDir();
+    const selected = await addMiseVersion(dir, "0.8.0");
+    putOnPath(selected);
+    await addMiseVersion(dir, "0.9.0");
+    await linkMiseVersion(dir, "latest", "0.9.0");
+    expect(await findServiceProgram()).toBe(selected);
+  });
+
   test("follows the newest version when mise makes no global link", async () => {
     const dir = await makeMiseToolDir();
     putOnPath(await addMiseVersion(dir, "0.9.0"));

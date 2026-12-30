@@ -40,6 +40,12 @@ modmux restart
 Do not restart modmux from a mise `postinstall` hook. mise runs the hook before
 the login service can see the new version.
 
+### The login service on Windows
+
+If mise made no `global` folder link beside the versions, as 2026.8 and earlier
+do not, run `modmux install-service` again after each upgrade. Otherwise the
+service stops working when mise removes the old version.
+
 ### If mise installs no newer version
 
 - **You pinned a version.** Choose another one with

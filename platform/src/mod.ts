@@ -8,6 +8,7 @@ export {
   isNotFoundError,
   readDirectory,
   readTextFile,
+  realPath,
   remove,
   rename,
   writeFile,

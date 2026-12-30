@@ -1,4 +1,4 @@
-import { isFile, readTextFile } from "@modmux/platform";
+import { readTextFile } from "@modmux/platform";
 import { basename, dirname, join, relative, SEPARATOR } from "@std/path";
 import { parse as parseToml } from "@std/toml";
 
@@ -16,12 +16,6 @@ interface MiseRecord {
 
 const MODMUX_BACKEND = /[:/]modmux\/modmux(\[|$)/;
 
-/** Links that mise points at another version when it upgrades, best one first. */
-const VERSION_LINKS = [
-  "global", // The version in use outside any project. Older mise has no such link.
-  "latest",
-];
-
 /** Returns null if mise did not install `program`, or if it is not modmux. */
 export async function findMiseTool(program: string): Promise<MiseTool | null> {
   for (let dir = dirname(program); dir !== dirname(dir); dir = dirname(dir)) {
@@ -33,18 +27,16 @@ export async function findMiseTool(program: string): Promise<MiseTool | null> {
 }
 
 /**
- * Returns a path to `program` that leads to the new version after mise upgrades
- * modmux. Returns `program` itself if mise did not install it.
+ * Returns the path that `program`, which belongs to `tool`, has in another
+ * version's folder, or in a link to one.
  */
-export async function pathAcrossUpgrades(program: string): Promise<string> {
-  const tool = await findMiseTool(program);
-  if (!tool) return program;
+export function programInVersion(
+  tool: MiseTool,
+  program: string,
+  versionDir: string,
+): string {
   const [, ...pathInVersion] = relative(tool.dir, program).split(SEPARATOR);
-  for (const link of VERSION_LINKS) {
-    const linked = join(tool.dir, link, ...pathInVersion);
-    if (await isFile(linked)) return linked;
-  }
-  return program;
+  return join(versionDir, ...pathInVersion);
 }
 
 /** Where mise records which tool a folder holds depends on mise's version. */
