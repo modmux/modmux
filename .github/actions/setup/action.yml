@@ -1,0 +1,18 @@
+name: Set up Node, pnpm and Bun
+description:
+  Installs the pinned Node, pnpm and Bun versions, and the dependencies.
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v6 # version comes from packageManager
+    - uses: actions/setup-node@v6
+      with:
+        node-version: 26.15.1 # keep in sync with .mise.toml
+        cache: pnpm
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.5.0 # keep in sync with .mise.toml
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile

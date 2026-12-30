@@ -51,9 +51,9 @@ const WITH_AND_WITHOUT_STREAM = [true, false].flatMap((stream) =>
 async function requestAnswer(
   { path, body }: Endpoint,
   client: AbortController,
-  { stream }: { stream: boolean },
+  { stream, onDisconnect }: { stream: boolean; onDisconnect?: () => void },
 ): Promise<Response> {
-  const { port } = await startGateway();
+  const { port } = await startGateway({ onDisconnect });
   // Runs before the gateway stops, which waits for open responses to end.
   onTestFinished(() => client.abort());
   return fetch(`http://127.0.0.1:${port}${path}`, {
@@ -184,11 +184,15 @@ describe("keeps work that clients share", () => {
       },
     });
     const first = new AbortController();
-    requestAnswer(endpoint, first, { stream: false }).catch(() => {});
+    const noticed = vi.fn();
+    requestAnswer(endpoint, first, {
+      stream: false,
+      onDisconnect: noticed,
+    }).catch(() => {});
     await vi.waitFor(() => expect(sharedRequests).toHaveLength(1));
 
     first.abort();
-    await settle();
+    await vi.waitFor(() => expect(noticed).toHaveBeenCalled());
     expect(sharedRequests[0].signal.aborted).toBe(false);
     sharedAnswer.resume();
     await settle();
@@ -207,16 +211,18 @@ describe("keeps work that clients share", () => {
   });
 });
 
-describe("asks Copilot only once when the client disconnects", () => {
+describe("stops asking Copilot when the client disconnects", () => {
   const longestRetryDelay = 500;
 
   test.each(WITH_AND_WITHOUT_STREAM)(
     "$path while waiting to retry, stream: $stream",
     async (endpoint) => {
       const asked = vi.fn();
+      const stopped = vi.fn();
       stubCopilot({
-        answer: () => {
+        answer: ({ signal }) => {
           asked();
+          signal.addEventListener("abort", stopped);
           return new Response("Slow down", { status: 429 });
         },
       });
@@ -225,8 +231,11 @@ describe("asks Copilot only once when the client disconnects", () => {
       await vi.waitFor(() => expect(asked).toHaveBeenCalled());
 
       client.abort();
+      // On a slow computer, a retry can start before the gateway notices.
+      await vi.waitFor(() => expect(stopped).toHaveBeenCalled());
+      asked.mockClear();
       await new Promise((resolve) => setTimeout(resolve, longestRetryDelay));
-      expect(asked).toHaveBeenCalledOnce();
+      expect(asked).not.toHaveBeenCalled();
     },
   );
 

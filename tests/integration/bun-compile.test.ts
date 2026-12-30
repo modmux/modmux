@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { arch, execPath, os, runProcess } from "@modmux/platform";
+import { arch, os, runProcess } from "@modmux/platform";
 import { assertEquals } from "@std/assert";
 import { beforeAll, describe, test, vi } from "vitest";
 import { VERSION } from "../../cli/src/version.ts";
@@ -24,7 +24,8 @@ async function runCompiled(cwd: string, ...args: string[]): Promise<string> {
 // Only Bun can compile, so `pnpm test:bun` runs these.
 describe.skipIf(!process.versions.bun)("modmux compiled with Bun", () => {
   beforeAll(async () => {
-    const { success, stderr } = await runProcess(execPath, [
+    // Not `execPath`: on Windows, Vitest runs Bun as "node.exe", which cannot compile.
+    const { success, stderr } = await runProcess("bun", [
       join(REPO_ROOT, "scripts", "compile-bun.ts"),
     ]);
     if (!success) throw new Error(stderr);

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, test, vi } from "vitest";
+import { hideSavedSignIn } from "../support/copilot.ts";
 import { useTempHome } from "../support/temp-dir.ts";
 import { assertEquals } from "@std/assert";
 import { clearTokenCache } from "@modmux/providers";
@@ -30,6 +31,7 @@ function makeModelsResponse(ids: string[]): Response {
 
 beforeEach(async () => {
   await useTempHome();
+  hideSavedSignIn();
   vi.stubEnv("MODMUX_GITHUB_TOKEN", TEST_GITHUB_TOKEN);
 });
 
