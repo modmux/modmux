@@ -482,11 +482,15 @@ export async function chat(
 // Streaming chat
 // ---------------------------------------------------------------------------
 
-export async function chatStream(
+/**
+ * Streams Copilot's answer. It reads from Copilot only when the caller asks for
+ * the next event. A caller that stops early must call `return()`, as `for await`
+ * does, which stops the request to Copilot.
+ */
+export async function* chatStream(
   request: ProxyRequest,
-  onChunk: (event: StreamEvent) => void,
   opts?: ChatOptions,
-): Promise<void> {
+): AsyncGenerator<StreamEvent, void> {
   const copilotToken = await getToken({ getGitHubToken: opts?.getGitHubToken });
 
   const body: OpenAIChatRequest = {
@@ -518,7 +522,7 @@ export async function chatStream(
     const errorType = statusToAnthropicError(result.status);
     const messageId = generateMessageId();
 
-    onChunk({
+    yield {
       type: "message_start",
       message: {
         id: messageId,
@@ -532,13 +536,13 @@ export async function chatStream(
           cache_creation_input_tokens: 0,
         },
       },
-    });
-    onChunk({
+    };
+    yield {
       type: "content_block_start",
       index: 0,
       content_block: { type: "text" },
-    });
-    onChunk({
+    };
+    yield {
       type: "content_block_delta",
       index: 0,
       delta: {
@@ -547,9 +551,9 @@ export async function chatStream(
           result.errorBody ? ` — ${result.errorBody}` : ""
         }`,
       },
-    });
-    onChunk({ type: "content_block_stop", index: 0 });
-    onChunk({
+    };
+    yield { type: "content_block_stop", index: 0 };
+    yield {
       type: "message_delta",
       usage: {
         input_tokens: 0,
@@ -558,8 +562,8 @@ export async function chatStream(
         cache_creation_input_tokens: 0,
       },
       delta: { type: "stop_reason", stop_reason: "end_turn" },
-    });
-    onChunk({ type: "message_stop" });
+    };
+    yield { type: "message_stop" };
     return;
   }
 
@@ -586,10 +590,10 @@ export async function chatStream(
     { index: number; id: string; name: string }
   >();
 
-  const emitHeader = () => {
+  function* emitHeader(): Generator<StreamEvent, void> {
     if (headerEmitted) return;
     headerEmitted = true;
-    onChunk({
+    yield {
       type: "message_start",
       message: {
         id: messageId,
@@ -603,12 +607,12 @@ export async function chatStream(
           cache_creation_input_tokens: 0,
         },
       },
-    });
-  };
+    };
+  }
 
-  const emitDone = (
+  function* emitDone(
     stopReason: "end_turn" | "max_tokens" | "tool_use" | null,
-  ) => {
+  ): Generator<StreamEvent, void> {
     if (doneEmitted) return;
     doneEmitted = true;
 
@@ -618,10 +622,10 @@ export async function chatStream(
     for (const info of toolCallBlocks.values()) openIndices.push(info.index);
     openIndices.sort((a, b) => a - b);
     for (const idx of openIndices) {
-      onChunk({ type: "content_block_stop", index: idx });
+      yield { type: "content_block_stop", index: idx };
     }
 
-    onChunk({
+    yield {
       type: "message_delta",
       usage: {
         input_tokens: actualInputTokens,
@@ -630,19 +634,19 @@ export async function chatStream(
         cache_creation_input_tokens: 0,
       },
       delta: { type: "stop_reason", stop_reason: stopReason ?? "end_turn" },
-    });
-    onChunk({ type: "message_stop" });
-  };
+    };
+    yield { type: "message_stop" };
+  }
 
-  const processLine = (line: string) => {
+  function* processLine(line: string): Generator<StreamEvent, void> {
     const trimmed = line.trim();
     if (!trimmed.startsWith("data:")) return;
 
     const data = trimmed.slice("data:".length).trim();
 
     if (data === "[DONE]") {
-      emitHeader();
-      emitDone(pendingStopReason ?? "end_turn");
+      yield* emitHeader();
+      yield* emitDone(pendingStopReason ?? "end_turn");
       return;
     }
 
@@ -667,25 +671,25 @@ export async function chatStream(
 
     // Handle text content
     if (delta.content) {
-      emitHeader();
+      yield* emitHeader();
       if (textBlockIndex < 0) {
         textBlockIndex = nextBlockIndex++;
-        onChunk({
+        yield {
           type: "content_block_start",
           index: textBlockIndex,
           content_block: { type: "text" },
-        });
+        };
       }
-      onChunk({
+      yield {
         type: "content_block_delta",
         index: textBlockIndex,
         delta: { type: "text_delta", text: delta.content },
-      });
+      };
     }
 
     // Handle tool call deltas
     if (delta.tool_calls) {
-      emitHeader();
+      yield* emitHeader();
       for (const tcDelta of delta.tool_calls) {
         const tcIndex = tcDelta.index;
 
@@ -695,33 +699,33 @@ export async function chatStream(
           const id = tcDelta.id ?? `tool_${blockIndex}`;
           const name = tcDelta.function?.name ?? "";
           toolCallBlocks.set(tcIndex, { index: blockIndex, id, name });
-          onChunk({
+          yield {
             type: "content_block_start",
             index: blockIndex,
             content_block: { type: "tool_use", id, name, input: {} },
-          });
+          };
         }
 
         if (tcDelta.function?.arguments) {
           const blockInfo = toolCallBlocks.get(tcIndex)!;
-          onChunk({
+          yield {
             type: "content_block_delta",
             index: blockInfo.index,
             delta: {
               type: "input_json_delta",
               partial_json: tcDelta.function.arguments,
             },
-          });
+          };
         }
       }
     }
 
     if (finish_reason) {
-      emitHeader();
+      yield* emitHeader();
       // Defer emitDone — wait for the usage chunk that follows finish_reason
       pendingStopReason = finishReasonToStopReason(finish_reason);
     }
-  };
+  }
 
   const decoder = new TextDecoder();
   let unfinishedLine = "";
@@ -733,18 +737,22 @@ export async function chatStream(
       const text = unfinishedLine + decoder.decode(value, { stream: true });
       const lines = text.split("\n");
       unfinishedLine = lines.pop() ?? "";
-      for (const line of lines) processLine(line);
+      for (const line of lines) yield* processLine(line);
     }
-  } finally {
     // The last line may not end with a newline.
-    processLine(unfinishedLine);
-    reader.releaseLock();
+    yield* processLine(unfinishedLine);
+  } catch (err) {
+    // The connection can break between the last line and its newline.
+    yield* processLine(unfinishedLine);
+    throw err;
+  } finally {
+    reader.cancel().catch(() => {});
   }
   opts?.signal?.throwIfAborted();
 
   // Flush if [DONE] was never received
-  emitHeader();
-  emitDone("end_turn");
+  yield* emitHeader();
+  yield* emitDone("end_turn");
 }
 
 // ---------------------------------------------------------------------------

@@ -5,11 +5,8 @@ import {
   isRecord,
   readJsonBody,
 } from "./request-utils.ts";
-import {
-  errorResponse,
-  EVENT_STREAM_HEADERS,
-  jsonResponse,
-} from "./response-utils.ts";
+import { errorResponse, jsonResponse } from "./response-utils.ts";
+import { eventStreamResponse } from "./event-stream.ts";
 import { toStreamEvent } from "./transform.ts";
 import type { Message, ProxyRequest } from "./types.ts";
 import { validateRequest } from "./types.ts";
@@ -75,92 +72,7 @@ export async function handleMessages(req: Request): Promise<Response> {
   }
 
   if (request.stream) {
-    const config = await loadConfig();
-
-    let isClosed = false;
-    const stream = new ReadableStream(
-      {
-        async start(controller) {
-          const encoder = new TextEncoder();
-          let backpressureCount = 0;
-
-          const queueChunk = async (data: string): Promise<void> => {
-            if (isClosed) return;
-
-            try {
-              controller.enqueue(encoder.encode(data));
-            } catch (err) {
-              if (err instanceof TypeError && err.message.includes("full")) {
-                backpressureCount++;
-                // Implement exponential backoff for backpressure
-                const delay = Math.min(100 * backpressureCount, 1000);
-                await new Promise((resolve) => setTimeout(resolve, delay));
-
-                if (!isClosed) {
-                  // Retry the enqueue
-                  controller.enqueue(encoder.encode(data));
-                }
-              } else if (
-                err instanceof TypeError &&
-                err.message.includes("close")
-              ) {
-                // Stream is already closed, ignore
-                isClosed = true;
-              } else {
-                throw err;
-              }
-            }
-          };
-
-          try {
-            let pendingWrites: Promise<void> = Promise.resolve();
-            await chatStream(
-              request,
-              (event) => {
-                pendingWrites = pendingWrites.then(() =>
-                  queueChunk(toStreamEvent(event)),
-                );
-              },
-              { signal: req.signal },
-            );
-            await pendingWrites;
-          } catch (err) {
-            if (!isClosed) {
-              const errorEvent = {
-                type: "error" as const,
-                error: {
-                  type: "service_error",
-                  message:
-                    err instanceof Error
-                      ? err.message
-                      : "Internal server error",
-                  param: null,
-                },
-              };
-              await queueChunk(
-                `event: error\ndata: ${JSON.stringify(errorEvent)}\n\n`,
-              );
-            }
-          } finally {
-            if (!isClosed) {
-              isClosed = true;
-              controller.close();
-            }
-          }
-        },
-        cancel() {
-          isClosed = true;
-        },
-      },
-      {
-        highWaterMark: config.streaming.highWaterMark,
-      },
-    );
-
-    return new Response(stream, {
-      status: 200,
-      headers: EVENT_STREAM_HEADERS,
-    });
+    return eventStreamResponse(streamEvents(request, req.signal));
   }
 
   try {
@@ -176,6 +88,27 @@ export async function handleMessages(req: Request): Promise<Response> {
       err instanceof Error ? err.message : "Copilot unavailable",
       null,
     );
+  }
+}
+
+async function* streamEvents(
+  request: ProxyRequest,
+  signal: AbortSignal,
+): AsyncGenerator<string, void> {
+  try {
+    for await (const event of chatStream(request, { signal })) {
+      yield toStreamEvent(event);
+    }
+  } catch (err) {
+    const errorEvent = {
+      type: "error",
+      error: {
+        type: "service_error",
+        message: err instanceof Error ? err.message : "Internal server error",
+        param: null,
+      },
+    };
+    yield `event: error\ndata: ${JSON.stringify(errorEvent)}\n\n`;
   }
 }
 
