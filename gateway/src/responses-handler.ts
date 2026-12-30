@@ -232,6 +232,7 @@ export async function handleResponses(req: Request): Promise<Response> {
       },
       {
         candidateModels,
+        signal: req.signal,
       },
     );
 
@@ -276,9 +277,11 @@ export async function handleResponses(req: Request): Promise<Response> {
       headers: upstream.headers,
     });
   } catch (err) {
-    await log("warn", "responses: proxy error", {
-      message: err instanceof Error ? err.message : String(err),
-    });
+    if (!req.signal.aborted) {
+      await log("warn", "responses: proxy error", {
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
     return openAIServiceUnavailable(err);
   }
 }

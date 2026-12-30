@@ -77,12 +77,12 @@ export async function handleMessages(req: Request): Promise<Response> {
   if (request.stream) {
     const config = await loadConfig();
 
+    let isClosed = false;
     const stream = new ReadableStream(
       {
         async start(controller) {
           const encoder = new TextEncoder();
           let backpressureCount = 0;
-          let isClosed = false;
 
           const queueChunk = async (data: string): Promise<void> => {
             if (isClosed) return;
@@ -114,11 +114,16 @@ export async function handleMessages(req: Request): Promise<Response> {
 
           try {
             let pendingWrites: Promise<void> = Promise.resolve();
-            await chatStream(request, (event) => {
-              pendingWrites = pendingWrites.then(() =>
-                queueChunk(toStreamEvent(event)),
-              );
-            });
+            await chatStream(
+              request,
+              (event) => {
+                pendingWrites = pendingWrites.then(() =>
+                  queueChunk(toStreamEvent(event)),
+                );
+              },
+              undefined,
+              { signal: req.signal },
+            );
             await pendingWrites;
           } catch (err) {
             if (!isClosed) {
@@ -144,6 +149,9 @@ export async function handleMessages(req: Request): Promise<Response> {
             }
           }
         },
+        cancel() {
+          isClosed = true;
+        },
       },
       {
         highWaterMark: config.streaming.highWaterMark,
@@ -157,10 +165,12 @@ export async function handleMessages(req: Request): Promise<Response> {
   }
 
   try {
-    const response = await chat(request);
+    const response = await chat(request, { signal: req.signal });
     return jsonResponse(response);
   } catch (err) {
-    console.error("Request Chat Error:", "400", err);
+    if (!req.signal.aborted) {
+      console.error("Request Chat Error:", "400", err);
+    }
     return errorResponse(
       503,
       "service_error",

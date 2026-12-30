@@ -249,28 +249,35 @@ export async function shutdownUsageMetrics(): Promise<void> {
   await shutdownCopilotSdkTracking();
 }
 
+/**
+ * Counts a request. A null `status` means that the client disconnected before
+ * the answer, which is neither a success nor an error.
+ */
 export function recordUsage(
   endpoint: string,
-  status: number,
+  status: number | null,
   elapsedMs: number,
   dimensions?: UsageMetricDimensions,
 ): void {
   const endpointMetrics = state.endpoints[endpoint] ?? createEndpointMetrics();
   endpointMetrics.calls += 1;
 
-  const bucket = classifyStatus(status);
-  if (bucket !== null) {
-    endpointMetrics.status[bucket] += 1;
-  }
-
-  updateLatency(endpointMetrics.latency_ms, elapsedMs);
   state.endpoints[endpoint] = endpointMetrics;
-
   state.totals.requests += 1;
-  if (status >= 200 && status < 300) {
-    state.totals.success += 1;
-  } else if (status >= 400) {
-    state.totals.errors += 1;
+
+  if (status !== null) {
+    const bucket = classifyStatus(status);
+    if (bucket !== null) {
+      endpointMetrics.status[bucket] += 1;
+    }
+
+    updateLatency(endpointMetrics.latency_ms, elapsedMs);
+
+    if (status >= 200 && status < 300) {
+      state.totals.success += 1;
+    } else if (status >= 400) {
+      state.totals.errors += 1;
+    }
   }
 
   incrementDimension(state.models, dimensions?.model);

@@ -38,6 +38,8 @@ export interface FakeCopilot {
   models?: Partial<CopilotModel>[];
   /** Answers each chat or Responses request. Without it, they fail. */
   answer?: (request: Request) => Response | Promise<Response>;
+  /** Runs before it answers a request for a token or the list of models. */
+  beforeSetup?: (request: Request) => void | Promise<void>;
 }
 
 /**
@@ -48,20 +50,34 @@ export interface FakeCopilot {
 export function stubCopilot({
   models = [{ id: "gpt-4o" }, { id: "gpt-4o-mini" }],
   answer,
+  beforeSetup,
 }: FakeCopilot = {}): void {
   hideSavedSignIn();
   vi.stubEnv("MODMUX_GITHUB_TOKEN", FAKE_GITHUB_TOKEN);
-  vi.stubGlobal("fetch", (input: string | URL, init?: RequestInit) => {
+  // Under Node, the signal of a garbage-collected Request never aborts.
+  const requests: Request[] = [];
+  vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     if (new URL(url).hostname === "127.0.0.1") return realFetch(input, init);
-    if (url === TOKEN_URL) return Promise.resolve(tokenResponse());
-    if (url === MODELS_URL) {
-      return Promise.resolve(Response.json({ data: models }));
+    init?.signal?.throwIfAborted();
+    if (url === TOKEN_URL || url === MODELS_URL) {
+      await beforeSetup?.(new Request(url, init));
+      return url === TOKEN_URL
+        ? tokenResponse()
+        : Response.json({ data: models });
     }
     if (answer && COMPLETION_URLS.includes(url)) {
-      return Promise.resolve(answer(new Request(url, init)));
+      const request = new Request(url, init);
+      requests.push(request);
+      return Promise.race([answer(request), rejectOnAbort(request.signal)]);
     }
-    return Promise.reject(new Error(`Unexpected request in a test: ${url}`));
+    throw new Error(`Unexpected request in a test: ${url}`);
+  });
+}
+
+function rejectOnAbort(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason));
   });
 }
 

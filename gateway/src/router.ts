@@ -125,7 +125,7 @@ export async function handleRequest(req: Request): Promise<Response> {
     if (endpoint !== null) {
       recordUsage(
         endpoint,
-        response.status,
+        req.signal.aborted ? null : response.status,
         performance.now() - startedAt,
         dimensions,
       );
