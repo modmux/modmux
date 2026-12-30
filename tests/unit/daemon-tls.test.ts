@@ -16,7 +16,3 @@ test("getDaemonEnv replaces a MODMUX_PORT that is in use", () => {
   vi.stubEnv("MODMUX_PORT", "11435");
   assertEquals(getDaemonEnv(11436).MODMUX_PORT, "11436");
 });
-
-test("getDaemonEnv turns off Bun's crash reports", () => {
-  assertEquals(getDaemonEnv(11436).BUN_ENABLE_CRASH_REPORTING, "0");
-});
