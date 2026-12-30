@@ -1,5 +1,7 @@
 import { parse as parseToml, stringify as stringifyToml } from "@std/toml";
 import { fromFileUrl, join, resolve } from "@std/path";
+import { replaceExecutable } from "../cli/src/replace-executable.ts";
+import { isModmuxRunning, restartWith } from "../cli/src/running-modmux.ts";
 import { runCompile } from "./compile.ts";
 
 const PATH_GUARD_BEGIN = "# modmux-path-begin";
@@ -43,119 +45,14 @@ function isInSessionPath(installDir: string): boolean {
     .some((p) => p.toLowerCase() === installDir.toLowerCase());
 }
 
-// ---------------------------------------------------------------------------
-// Daemon lifecycle helpers (mirrors gateway/src/daemon.ts without importing it)
-// ---------------------------------------------------------------------------
-
-function getModmuxConfigDir(): string {
-  const fromEnv = Deno.env.get("MODMUX_CONFIG_DIR");
-  if (fromEnv?.trim()) return fromEnv.trim();
-  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? ".";
-  return join(home, ".modmux");
-}
-
-async function readDaemonPid(): Promise<number | null> {
-  const pidFile = join(getModmuxConfigDir(), "modmux.pid");
+async function compileProgram(repoRoot: string): Promise<Uint8Array> {
+  const dir = await Deno.makeTempDir({ prefix: "modmux-install-" });
   try {
-    const raw = await Deno.readTextFile(pidFile);
-    const pid = parseInt(raw.trim(), 10);
-    return isNaN(pid) ? null : pid;
-  } catch {
-    return null;
-  }
-}
-
-async function isProcessAlive(pid: number): Promise<boolean> {
-  try {
-    if (Deno.build.os === "windows") {
-      const { code } = await new Deno.Command("powershell", {
-        args: [
-          "-NoProfile",
-          "-NonInteractive",
-          "-Command",
-          `Get-Process -Id ${pid} -ErrorAction SilentlyContinue`,
-        ],
-        stdout: "piped",
-        stderr: "null",
-      }).output();
-      return code === 0;
-    }
-    const { code } = await new Deno.Command("kill", {
-      args: ["-0", String(pid)],
-      stdout: "null",
-      stderr: "null",
-    }).output();
-    return code === 0;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Stops the running modmux daemon if one is detected via the PID file.
- * Waits up to 3 s for the process to exit.
- * Returns the PID if the daemon was running and stopped, null otherwise.
- */
-async function stopRunningDaemon(): Promise<number | null> {
-  const pid = await readDaemonPid();
-  if (pid === null || !(await isProcessAlive(pid))) return null;
-
-  try {
-    Deno.kill(pid, "SIGTERM");
-  } catch {
-    // Process may have already exited between the check and the kill
-  }
-
-  for (let i = 0; i < 30; i++) {
-    await new Promise((r) => setTimeout(r, 100));
-    if (!(await isProcessAlive(pid))) break;
-  }
-
-  try {
-    await Deno.remove(join(getModmuxConfigDir(), "modmux.pid"));
-  } catch {
-    /* ignore */
-  }
-
-  return pid;
-}
-
-/**
- * Restarts the modmux daemon using the newly installed binary.
- * Spawns detached so the install script can exit cleanly.
- * On Windows uses PowerShell Start-Process to avoid a console window popup.
- */
-function restartDaemon(binaryPath: string): void {
-  try {
-    if (Deno.build.os === "windows") {
-      const esc = (s: string) => s.replace(/'/g, "''");
-      new Deno.Command("powershell", {
-        args: [
-          "-NonInteractive",
-          "-Command",
-          `Start-Process -FilePath '${esc(
-            binaryPath,
-          )}' -ArgumentList 'start' -WindowStyle Hidden`,
-        ],
-        stdin: "null",
-        stdout: "null",
-        stderr: "null",
-      })
-        .spawn()
-        .unref();
-    } else {
-      new Deno.Command(binaryPath, {
-        args: ["start"],
-        stdin: "null",
-        stdout: "null",
-        stderr: "null",
-        detached: true,
-      })
-        .spawn()
-        .unref();
-    }
-  } catch {
-    // Non-fatal — daemon will need to be started manually
+    const output = join(dir, getExecutableName());
+    await runCompile({ cwd: repoRoot, output });
+    return await Deno.readFile(output);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
   }
 }
 
@@ -295,27 +192,17 @@ async function main(): Promise<void> {
   // Resolve repository root from this script location so invocation cwd does not matter.
   const repoRoot = resolve(fromFileUrl(new URL("..", import.meta.url)));
 
+  const program = await compileProgram(repoRoot);
+  const wasRunning = await isModmuxRunning();
   await Deno.mkdir(installDir, { recursive: true });
-
-  // Stop the daemon before compiling so the binary is not locked on Windows.
-  const stoppedPid = await stopRunningDaemon();
-  if (stoppedPid !== null) {
-    console.log(`Stopped running modmux daemon (PID ${stoppedPid}).`);
-  }
-
-  await runCompile({ cwd: repoRoot, output: outputPath });
-
-  if (Deno.build.os !== "windows") {
-    await Deno.chmod(outputPath, 0o755);
-  }
-
-  // Restart daemon if it was running before the install.
-  if (stoppedPid !== null) {
-    restartDaemon(outputPath);
-    console.log("Restarted modmux daemon.");
-  }
-
+  await replaceExecutable(outputPath, program);
   console.log(`\nInstalled modmux to ${outputPath}`);
+
+  if (wasRunning && !(await restartWith(outputPath))) {
+    console.error(
+      "Could not restart modmux. Run 'modmux restart' to use the new version.",
+    );
+  }
 
   const alreadyInPath = isInSessionPath(installDir);
 

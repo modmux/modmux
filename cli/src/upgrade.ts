@@ -6,13 +6,10 @@ import {
   runProcess,
   sourceArgs,
 } from "@modmux/platform";
-import {
-  getDaemonManager,
-  getServiceManager,
-} from "../../gateway/src/managers/mod.ts";
 import { ensureMiseRestartHook } from "./mise-hook.ts";
 import { isRunningFromMiseInstall } from "./mise-install.ts";
 import { replaceExecutable } from "./replace-executable.ts";
+import { isModmuxRunning, restartWith } from "./running-modmux.ts";
 import { isNewerVersion } from "./update-check.ts";
 import { VERSION } from "./version.ts";
 
@@ -185,22 +182,7 @@ async function upgradeBinary(): Promise<void> {
   }
   console.log(`Modmux upgraded to ${latestTag}.`);
 
-  if (wasRunning) await restartWithNewProgram();
-}
-
-async function isModmuxRunning(): Promise<boolean> {
-  return (
-    (await getDaemonManager().isRunning()) ||
-    (await getServiceManager().isRunning())
-  );
-}
-
-/** This process is still the old version, so it must not start the daemon. */
-async function restartWithNewProgram(): Promise<void> {
-  const { success } = await runProcess(execPath, ["restart"], {
-    output: "terminal",
-  }).catch(() => ({ success: false }));
-  if (!success) {
+  if (wasRunning && !(await restartWith(execPath))) {
     console.error(
       "Error: Could not restart modmux. Run 'modmux restart' to use the new version.",
     );
