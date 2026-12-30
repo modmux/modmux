@@ -12,9 +12,19 @@ import {
 import { makeTempDir, useTempHome } from "../../support/temp-dir.ts";
 
 const spawnDetached = vi.hoisted(() => vi.fn());
-vi.mock("../../../gateway/src/background-process.ts", () => ({
+vi.mock("../../../gateway/src/background-process.ts", async (original) => ({
+  ...(await original<object>()),
   findFreePort: (port: number) => Promise.resolve(port),
   spawnDetached,
+}));
+
+/** How the tests' own runtime starts modmux from source. */
+const sourceArgs = vi.hoisted((): string[] => []);
+const isPortListening = vi.hoisted(() => vi.fn());
+vi.mock("@modmux/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@modmux/platform")>()),
+  isPortListening,
+  sourceArgs,
 }));
 
 const STAY_RUNNING = "setInterval(() => {}, 1000)";
@@ -31,12 +41,20 @@ async function startProgram(
   return program as ChildProcess & { pid: number };
 }
 
-/** Starts a program that looks like the daemon when run from `script`. */
-async function startDaemonFrom(script: string) {
+/** Writes a program that keeps running to `script`, in a new folder. */
+async function writeDaemonScript(script: string): Promise<string> {
   const path = join(await makeTempDir(), script);
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, STAY_RUNNING);
-  return startProgram(process.execPath, [path, "--daemon"]);
+  return path;
+}
+
+/** Starts a program that looks like the daemon when run from `script`. */
+async function startDaemonFrom(script: string) {
+  return startProgram(process.execPath, [
+    await writeDaemonScript(script),
+    "--daemon",
+  ]);
 }
 
 async function endedProgramPid(): Promise<number> {
@@ -56,9 +74,9 @@ async function limitPathTo(programs: Record<string, string>): Promise<void> {
 }
 
 /** Starts a daemon that runs `onSigterm`, in shell code, instead of ending. */
-async function startStubbornDaemon(onSigterm: string) {
+async function startStubbornDaemon(onSigterm: string, name = "modmux") {
   const dir = await makeTempDir();
-  const path = join(dir, "modmux");
+  const path = join(dir, name);
   const ready = join(dir, "ready");
   await writeFile(
     path,
@@ -78,6 +96,7 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
     await mkdir(dir);
     pidFile = join(dir, "modmux.pid");
     spawnDetached.mockReset();
+    isPortListening.mockReset().mockResolvedValue(false);
   });
 
   test("is not running without a PID file", async () => {
@@ -130,6 +149,86 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
       expect(await ended).toEqual([null, "SIGTERM"]);
     },
   );
+
+  test.each(["mm.mjs", "a -b/modmux.mjs", "José/mm.mjs"])(
+    "keeps track of a daemon that it started from %s",
+    async (script) => {
+      const path = await writeDaemonScript(script);
+      sourceArgs.splice(0, Infinity, path);
+      onTestFinished(() => void sourceArgs.splice(0));
+      const started = Promise.withResolvers<ChildProcess>();
+      spawnDetached.mockImplementation(async (command, args) => {
+        const program = await startProgram(command, args);
+        started.resolve(program);
+        return program.pid;
+      });
+      const { port } = await startDaemon();
+      const daemon = await started.promise;
+
+      // Another copy of modmux can run from elsewhere, and without a locale.
+      sourceArgs.splice(0);
+      vi.stubEnv("LANG", undefined);
+      vi.stubEnv("LC_ALL", "C");
+      expect(await getDaemonPid()).toBe(daemon.pid);
+      expect(await startDaemon()).toEqual({ already: true, port });
+      const ended = once(daemon, "exit");
+      expect(await stopDaemon()).toBe(true);
+      expect(await ended).toEqual([null, "SIGTERM"]);
+    },
+  );
+
+  test("does not stop another program whose name was recorded", async () => {
+    const other = await startDaemonFrom("mm.mjs");
+    const recorded = `${process.execPath} /elsewhere/mm.mjs --daemon`;
+    await writeFile(pidFile, `${other.pid}\n11436\n${recorded}\n`);
+    expect(await stopDaemon()).toBe(false);
+    expect(isRunning(other)).toBe(true);
+    await expect(readFile(pidFile)).rejects.toThrow("ENOENT");
+  });
+
+  test("keeps an older PID file whose process might be modmux", async () => {
+    isPortListening.mockResolvedValue(true);
+    const daemon = await startStubbornDaemon("exit", "mm");
+    await writeFile(pidFile, `${daemon.pid}\n`);
+    expect(await getDaemonPid()).toBe(daemon.pid);
+    await expect(startDaemon()).rejects.toThrow(`process ${daemon.pid}`);
+    await expect(stopDaemon()).rejects.toThrow(`process ${daemon.pid}`);
+    expect(isRunning(daemon)).toBe(true);
+    expect(await readFile(pidFile, "utf8")).toBe(`${daemon.pid}\n`);
+  });
+
+  test("checks an older PID file even if the config is not valid", async () => {
+    const other = await startStubbornDaemon("exit", "other");
+    await writeFile(pidFile, `${other.pid}\n`);
+    vi.stubEnv("MODMUX_PORT", "not-a-port");
+    expect(await stopDaemon()).toBe(false);
+    expect(isRunning(other)).toBe(true);
+  });
+
+  test.each([
+    ["status", getDaemonPid, null],
+    ["stop", stopDaemon, false],
+  ])("%s keeps the PID file of a daemon that just started", async (...args) => {
+    const [, command, notRunning] = args;
+    const other = await startStubbornDaemon("exit", "other");
+    const daemon = await startDaemonFrom("modmux.mjs");
+    await writeFile(pidFile, `${other.pid}\n`);
+    isPortListening.mockImplementationOnce(async () => {
+      await writeFile(pidFile, `${daemon.pid}\n11435\n`);
+      return false;
+    });
+    expect(await command()).toBe(notRunning);
+    expect(await getDaemonPid()).toBe(daemon.pid);
+  });
+
+  test("starts when an older PID file names a program without the port", async () => {
+    const other = await startStubbornDaemon("exit", "other");
+    await writeFile(pidFile, `${other.pid}\n`);
+    const daemon = await startDaemonFrom("modmux.mjs");
+    spawnDetached.mockResolvedValue(daemon.pid);
+    expect((await startDaemon()).already).toBe(false);
+    expect(isRunning(other)).toBe(true);
+  });
 
   test("stops a daemon whose PID file has no port", async () => {
     const daemon = await startDaemonFrom("modmux.mjs");

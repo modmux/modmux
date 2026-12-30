@@ -1,7 +1,12 @@
 import http from "node:http";
 import net from "node:net";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { type HttpServer, isPortFree, serveHttp } from "@modmux/platform";
+import {
+  type HttpServer,
+  isPortFree,
+  isPortListening,
+  serveHttp,
+} from "@modmux/platform";
 
 const HOST = "127.0.0.1";
 const encoder = new TextEncoder();
@@ -191,6 +196,7 @@ describe("serveHttp", () => {
     expect(await response.text()).toBe("first last");
     await stopped;
     expect(await isPortFree(HOST, server.port)).toBe(true);
+    expect(await isPortListening(server.port)).toBe(false);
   });
 
   test("answers every request a connection sent before stopping", async () => {
@@ -252,6 +258,7 @@ describe("serveHttp", () => {
   test("rejects when the port is in use", async () => {
     const { server } = await serve(() => new Response());
     expect(await isPortFree(HOST, server.port)).toBe(false);
+    expect(await isPortListening(server.port)).toBe(true);
     await expect(
       serveHttp({
         hostname: HOST,

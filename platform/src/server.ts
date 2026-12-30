@@ -5,6 +5,7 @@ import {
 } from "node:http";
 import {
   type AddressInfo,
+  connect,
   createServer as createTcpServer,
   type Socket,
 } from "node:net";
@@ -12,6 +13,8 @@ import { Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
 const NO_TIMEOUT = 0;
+/** Windows retries a refused connection for seconds. */
+const LOCAL_CONNECT_TIMEOUT_MS = 500;
 /** Node allows 16 KiB, which long tokens and metadata headers can exceed. */
 const MAX_HEADER_BYTES = 256 * 1024;
 
@@ -206,5 +209,22 @@ function writable(outgoing: ServerResponse): Promise<void> {
     };
     outgoing.on("drain", done);
     outgoing.on("close", done);
+  });
+}
+
+/**
+ * Whether a program on this computer accepts connections on `port`. Unlike
+ * `isPortFree`, this never takes the port, so checks can run at the same time.
+ */
+export function isPortListening(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect({ port, host: "127.0.0.1" });
+    const finish = (isListening: boolean) => {
+      socket.destroy();
+      resolve(isListening);
+    };
+    socket.setTimeout(LOCAL_CONNECT_TIMEOUT_MS, () => finish(false));
+    socket.on("connect", () => finish(true));
+    socket.on("error", () => finish(false));
   });
 }

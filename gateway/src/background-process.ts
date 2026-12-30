@@ -9,15 +9,19 @@ import {
   spawnDetachedProcess,
 } from "@modmux/platform";
 
+/** How many ports `findFreePort` tries. */
+export const PORT_CANDIDATES = 20;
+
 /**
  * Find the first free TCP port starting at `preferred`, scanning upward.
- * Tries up to 20 candidates before giving up.
+ * Throws if none of the `PORT_CANDIDATES` ports is free.
  */
 export async function findFreePort(preferred: number): Promise<number> {
-  for (let port = preferred; port < preferred + 20; port++) {
+  for (let port = preferred; port < preferred + PORT_CANDIDATES; port++) {
     if (await isPortFree("127.0.0.1", port)) return port;
   }
-  throw new Error(`No free port found in range ${preferred}-${preferred + 19}`);
+  const last = preferred + PORT_CANDIDATES - 1;
+  throw new Error(`No free port found in range ${preferred}-${last}`);
 }
 
 /**
