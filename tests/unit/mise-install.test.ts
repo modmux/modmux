@@ -16,6 +16,12 @@ describe("findMiseTool", () => {
     ["the documented install", MISE_NAME, MISE_NAME, "github-modmux-modmux"],
     ["an alias", "mm", MISE_NAME, "mm"],
     ["the older ubi backend", "ubi:modmux/modmux", "ubi:modmux/modmux", "u"],
+    [
+      "other capital letters",
+      "github:Modmux/modmux",
+      "github:Modmux/modmux",
+      "g",
+    ],
     ["an install with options", MISE_NAME, `${MISE_NAME}[bin=modmux]`, "g"],
   ])("recognizes %s", async (_, name, backend, folder) => {
     const dir = await makeMiseToolDir({ name, backend, folder });

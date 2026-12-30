@@ -59,48 +59,60 @@ function detectAssetName(): string | null {
 
 async function upgradeMise(tool: MiseTool): Promise<void> {
   const before = await checkModmux();
-  const oldVersionDir = await selectedVersionDir(tool.name);
+  const oldVersionDir = await findSelectedVersion(tool.name);
   console.log("Upgrading via mise...");
-  await runMise(["upgrade", tool.name], { output: "terminal" });
+  const { success, code } = await runMise("upgrade", tool.name, {
+    output: "terminal",
+  });
+  if (!success) {
+    console.error(`Error: mise upgrade exited with code ${code}`);
+    exit(code);
+  }
 
-  const versionDir = await selectedVersionDir(tool.name);
+  const versionDir = await findSelectedVersion(tool.name);
+  if (versionDir === null) {
+    console.error(
+      "Error: mise did not say where it installed modmux. Run 'modmux restart' to use the new version.",
+    );
+    exit(1);
+  }
+  const program = programInVersion(tool, execPath, versionDir);
+  const version = await readVersion(program);
   // mise also succeeds when a pinned version or a release's age holds it back.
-  if (versionDir === oldVersionDir) {
+  if (versionDir === oldVersionDir && !isNewerVersion(version, VERSION)) {
     console.log(
       `mise installed no newer version of Modmux. This is version ${VERSION}.`,
     );
     return;
   }
-  const program = programInVersion(tool, execPath, versionDir);
-  console.log(`Modmux upgraded to v${await readVersion(program)}.`);
+  console.log(`Modmux upgraded to v${version}.`);
   await restartIfRunning(before, program);
 }
 
-/** The folder of the version that mise selects in the current directory. */
-async function selectedVersionDir(name: string): Promise<string> {
-  return (await runMise(["where", name])).stdout.trim();
+/**
+ * The folder of the version that mise selects in the current directory. Returns
+ * null if that version is not installed.
+ */
+async function findSelectedVersion(name: string): Promise<string | null> {
+  const { success, stdout } = await runMise("where", name);
+  return success ? stdout.trim() : null;
 }
 
-/** Runs `mise <command> <name>`. Ends modmux if that fails. */
+/** Ends the command if mise cannot be started. */
 async function runMise(
-  [command, name]: [command: string, name: string],
+  command: "upgrade" | "where",
+  name: string,
   options: RunProcessOptions = {},
 ): Promise<ProcessResult> {
-  const result = await runProcess("mise", [command, name], options).catch(
-    (err) => {
-      console.error(`Error: Could not start mise: ${messageOf(err)}`);
-      console.error(
-        `mise installed modmux, so upgrade it with 'mise upgrade ${name}'. Then run 'modmux restart'.`,
-      );
-      return exit(1);
-    },
-  );
-  if (!result.success) {
-    if (result.stderr) console.error(result.stderr.trim());
-    console.error(`Error: mise ${command} exited with code ${result.code}`);
-    exit(result.code);
+  try {
+    return await runProcess("mise", [command, name], options);
+  } catch (err) {
+    console.error(`Error: Could not start mise: ${messageOf(err)}`);
+    console.error(
+      `mise installed modmux, so upgrade it with 'mise upgrade ${name}'. Then run 'modmux restart'.`,
+    );
+    exit(1);
   }
-  return result;
 }
 
 /** Ends the command if the program that mise installed does not run. */
@@ -113,7 +125,7 @@ async function readVersion(program: string): Promise<string> {
     // It could not even be started.
   }
   console.error(
-    `Error: The program that mise installed does not run: ${program}`,
+    `Error: Could not run the program that mise installed: ${program}\nIf 'modmux --version' shows the new version, run 'modmux restart'.`,
   );
   exit(1);
 }

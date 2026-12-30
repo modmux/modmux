@@ -14,7 +14,7 @@ interface MiseRecord {
   full?: unknown;
 }
 
-const MODMUX_BACKEND = /[:/]modmux\/modmux(\[|$)/;
+const MODMUX_BACKEND = /[:/]modmux\/modmux(\[|$)/i;
 
 /** Returns null if mise did not install `program`, or if it is not modmux. */
 export async function findMiseTool(program: string): Promise<MiseTool | null> {
