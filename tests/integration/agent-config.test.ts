@@ -161,26 +161,35 @@ test("configureAgent(claude-code) — merges only ANTHROPIC keys, preserves othe
 });
 
 // ---------------------------------------------------------------------------
-// Cline — full JSON write
+// Cline — no longer supported, but earlier versions saved entries for it
 // ---------------------------------------------------------------------------
 
-test("configureAgent(cline) — writes globalState with openai provider fields", async () => {
-  const config = { ...DEFAULT_CONFIG };
-  const entry = await configureAgent("cline", 11434, config, {
-    homeDir,
-    skipValidation: true,
+test("unconfigureAgent(cline) — restores the file an earlier version changed", async () => {
+  const configPath = `${homeDir}/.cline/data/globalState.json`;
+  const backupPath = `${configPath}.modmux-backup`;
+  await fs.mkdir(`${homeDir}/.cline/data`, { recursive: true });
+  await fs.writeFile(configPath, '{"openAiBaseUrl":"http://127.0.0.1:11435"}');
+  await fs.writeFile(backupPath, '{"theme":"dark"}');
+
+  await unconfigureAgent("cline", {
+    ...DEFAULT_CONFIG,
+    agents: [
+      {
+        agentName: "cline",
+        configPath,
+        backupPath,
+        endpoint: "http://127.0.0.1:11435",
+        appliedAt: "2026-12-01T00:00:00.000Z",
+        validatedAt: null,
+      },
+    ],
   });
 
-  const state = JSON.parse(await fs.readFile(entry.configPath, "utf8"));
-  assertEquals(state.welcomeViewCompleted, true);
-  assertEquals(state.actModeApiProvider, "openai");
-  assertEquals(state.planModeApiProvider, "openai");
-  assertEquals(state.openAiBaseUrl, "http://127.0.0.1:11434");
-  assertEquals(state.actModeOpenAiModelId, "gpt-4o");
-
-  const secretsPath = `${homeDir}/.cline/data/secrets.json`;
-  const secrets = JSON.parse(await fs.readFile(secretsPath, "utf8"));
-  assertEquals(secrets.openAiApiKey, "modmux");
+  assertEquals(await fs.readFile(configPath, "utf8"), '{"theme":"dark"}');
+  const saved = JSON.parse(
+    await fs.readFile(`${homeDir}/.modmux/config.json`, "utf8"),
+  );
+  assertEquals(saved.agents, []);
 });
 
 // ---------------------------------------------------------------------------

@@ -84,6 +84,33 @@ If the agent is still missing or misconfigured:
 - close the agent before rewriting its config
 - make sure Modmux is running before configuring the agent
 
+## Cline
+
+Modmux no longer configures Cline. `modmux configure cline` in earlier versions
+saved an address that Cline could not use.
+
+To undo an earlier setup, run:
+
+```bash
+modmux unconfigure cline
+```
+
+This does not restore the API key of Cline's **OpenAI Compatible** provider,
+which the setup replaced with `modmux`. If you use that provider for something
+else, enter its key again.
+
+Cline 3 keeps its own copy of the settings. If it still tries to use Modmux,
+choose another provider in Cline.
+
+To connect Cline to Modmux yourself, choose the **OpenAI Compatible** provider
+in Cline and enter:
+
+- Base URL: `http://127.0.0.1:11435/v1`. The `/v1` is required.
+- API key: any text, such as `modmux`
+- Model: a model from `http://127.0.0.1:11435/v1/models`
+
+If Modmux starts on another port, change the address in Cline.
+
 ## API request failed
 
 Confirm the local service first:

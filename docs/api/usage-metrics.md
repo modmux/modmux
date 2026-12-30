@@ -55,7 +55,7 @@ GET /v1/usage
         "503": 1
       }
     },
-    "cline": {
+    "codex": {
       "requests": 85,
       "totalDuration": 24000.1,
       "averageDuration": 282.4,
@@ -303,7 +303,6 @@ All requests to tracked endpoints automatically record metrics:
 | User-Agent Contains        | Detected As   |
 | -------------------------- | ------------- |
 | `claude-code`, `anthropic` | `claude-code` |
-| `cline`                    | `cline`       |
 | `codex`                    | `codex`       |
 | (other/unknown)            | `unknown`     |
 

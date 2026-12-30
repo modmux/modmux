@@ -78,7 +78,6 @@ For supported coding agents, Modmux can configure them directly:
 
 ```bash
 modmux configure claude-code
-modmux configure cline
 modmux configure codex
 modmux doctor
 ```

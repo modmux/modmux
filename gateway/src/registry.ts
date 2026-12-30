@@ -22,13 +22,6 @@ export const AGENT_REGISTRY: AgentRecord[] = [
     state: "not-installed",
   },
   {
-    name: "cline",
-    displayName: "Cline",
-    binaryNames: ["cline"],
-    extensionIds: ["saoudrizwan.claude-dev"],
-    state: "not-installed",
-  },
-  {
     name: "codex",
     displayName: "Codex",
     binaryNames: ["codex"],

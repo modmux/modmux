@@ -10,7 +10,7 @@ Website: https://modmux.dev/
 
 - Exposes one local endpoint for supported coding agents
 - Supports Anthropic-compatible and OpenAI-compatible APIs
-- Supports Claude Code, Cline, and Codex
+- Supports Claude Code and Codex
 - Keeps configuration reversible with `modmux unconfigure`
 - Tracks GitHub Copilot quota usage out of the box
 - Exposes status, health, usage, and model discovery endpoints
@@ -104,7 +104,7 @@ Core infrastructure that powers the local gateway:
 | ---------------------------------- | ------------- | ----------------------------------------- |
 | **Copilot Authentication & Setup** | 001, 008      | GitHub OAuth, daemon autostart            |
 | **Protocol Translation**           | 002, 003, 010 | Anthropic & OpenAI compatible APIs        |
-| **Multi-Agent Support**            | 004, 006, 019 | Claude Code, Cline, Codex integration     |
+| **Multi-Agent Support**            | 004, 006, 019 | Claude Code, Codex integration            |
 | **Usage & Observability**          | 011, 023      | Status commands, real-time quota tracking |
 | **Cross-Platform Support**         | 012           | Windows, macOS, Linux service abstraction |
 

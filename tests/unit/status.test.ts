@@ -129,8 +129,8 @@ test("formatStatus — no agents configured → Agents: none", () => {
 });
 
 test("formatStatus — agents list rendered comma-separated", () => {
-  const out = formatStatus(baseState({}), ["claude-code", "cline"], "0.7.1");
-  assertStringIncludes(out, "Agents:   claude-code, cline");
+  const out = formatStatus(baseState({}), ["claude-code", "codex"], "0.7.1");
+  assertStringIncludes(out, "Agents:   claude-code, codex");
 });
 
 test("formatStatus — single agent rendered without trailing comma", () => {

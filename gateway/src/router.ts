@@ -26,7 +26,6 @@ function detectAgentFromUserAgent(
   if (normalized.includes("claude-code") || normalized.includes("anthropic")) {
     return "claude-code";
   }
-  if (normalized.includes("cline")) return "cline";
   if (normalized.includes("codex")) return "codex";
   return undefined;
 }
