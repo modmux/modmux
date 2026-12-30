@@ -52,6 +52,23 @@ async function startModmux(): Promise<{ stdout: string; port: number }> {
   return { stdout: stdout.trim(), port };
 }
 
+/**
+ * Installs a login service that a stand-in for systemctl controls. The stand-in
+ * runs `script` and logs its arguments to the file at the returned path.
+ */
+async function installFakeService(script = ""): Promise<string> {
+  const home = dirname(configDir);
+  const unitDir = join(home, ".config", "systemd", "user");
+  await mkdir(unitDir, { recursive: true });
+  await writeFile(join(unitDir, "modmux.service"), "");
+  const calls = join(home, "systemctl-calls");
+  const systemctl = join(await makeTempDir(), "systemctl");
+  await writeFile(systemctl, `#!/bin/sh\necho "$@" >> "${calls}"\n${script}\n`);
+  await chmod(systemctl, 0o755);
+  vi.stubEnv("PATH", `${dirname(systemctl)}:${process.env.PATH}`);
+  return calls;
+}
+
 /** Listens on a free port until the test ends or `stop` is called. */
 async function occupyPort() {
   const handler = () => new Response("not modmux");
@@ -137,16 +154,22 @@ describe.runIf(process.platform === "linux")("modmux start", () => {
     },
   );
 
+  test("fails and starts nothing when the login service does not stop", async () => {
+    const calls = await installFakeService("echo 'No bus' >&2; exit 1");
+    for (const command of ["stop", "restart"]) {
+      const { stdout, stderr, code } = await runModmux(command);
+      assertEquals({ stdout, code }, { stdout: "", code: 1 });
+      assertEquals(
+        stderr.trim(),
+        "Error: Could not stop the Modmux service: No bus",
+      );
+    }
+    const ran = await readFile(calls, "utf8");
+    assertEquals(ran.includes("--user start"), false);
+  });
+
   test("does not start the login service when the config is not valid", async () => {
-    const home = dirname(configDir);
-    const unitDir = join(home, ".config", "systemd", "user");
-    await mkdir(unitDir, { recursive: true });
-    await writeFile(join(unitDir, "modmux.service"), "");
-    const calls = join(home, "systemctl-calls");
-    const systemctl = join(await makeTempDir(), "systemctl");
-    await writeFile(systemctl, `#!/bin/sh\necho "$@" >> "${calls}"\n`);
-    await chmod(systemctl, 0o755);
-    vi.stubEnv("PATH", `${dirname(systemctl)}:${process.env.PATH}`);
+    const calls = await installFakeService();
     vi.stubEnv("MODMUX_PORT", "not-a-port");
 
     const { stderr, code } = await runModmux("restart");

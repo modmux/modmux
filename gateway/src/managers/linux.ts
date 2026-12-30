@@ -187,10 +187,11 @@ export class LinuxServiceManager implements ServiceManager {
 
     if (opts.dryRun) return { removed: true };
 
-    await runCommand(
-      ["systemctl", "--user", "disable", "--now", SERVICE_NAME],
-      { ignoreFailure: true },
-    );
+    // First, because without the unit file the service is hard to stop.
+    await this.stop();
+    await runCommand(["systemctl", "--user", "disable", SERVICE_NAME], {
+      ignoreFailure: true,
+    });
 
     try {
       await remove(targetUnit);
@@ -210,8 +211,25 @@ export class LinuxServiceManager implements ServiceManager {
   }
 
   async stop(): Promise<void> {
-    await runCommand(["systemctl", "--user", "stop", SERVICE_NAME], {
-      ignoreFailure: true,
-    });
+    // Waits for the service to end, and kills it if that takes too long.
+    const { success, stderr } = await runProcess("systemctl", [
+      "--user",
+      "stop",
+      SERVICE_NAME,
+    ]);
+    // It also fails when systemd has not loaded the service.
+    if (success || (await this.#isKnownToBeStopped())) return;
+    throw new Error(`Could not stop the Modmux service: ${stderr.trim()}`);
+  }
+
+  /** False if systemd cannot be reached, because the service may be running. */
+  async #isKnownToBeStopped(): Promise<boolean> {
+    const { stdout } = await runProcess("systemctl", [
+      "--user",
+      "show",
+      "--property=ActiveState",
+      SERVICE_NAME,
+    ]);
+    return /^ActiveState=(inactive|failed)$/m.test(stdout);
   }
 }
