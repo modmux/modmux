@@ -205,7 +205,11 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
     expect(isRunning(other)).toBe(true);
   });
 
-  test("keeps the PID file of a daemon that started during a check", async () => {
+  test.each([
+    ["status", getDaemonPid, null],
+    ["stop", stopDaemon, false],
+  ])("%s keeps the PID file of a daemon that just started", async (...args) => {
+    const [, command, notRunning] = args;
     const other = await startStubbornDaemon("exit", "other");
     const daemon = await startDaemonFrom("modmux.mjs");
     await writeFile(pidFile, `${other.pid}\n`);
@@ -213,7 +217,7 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
       await writeFile(pidFile, `${daemon.pid}\n11435\n`);
       return false;
     });
-    expect(await getDaemonPid()).toBe(null);
+    expect(await command()).toBe(notRunning);
     expect(await getDaemonPid()).toBe(daemon.pid);
   });
 

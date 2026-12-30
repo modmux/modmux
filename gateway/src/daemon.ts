@@ -81,6 +81,14 @@ async function removePid(): Promise<void> {
 }
 
 /**
+ * Removes the PID file that `record` was read from. Keeps it if a new daemon
+ * started in the meantime: checking the old one can take seconds.
+ */
+async function removeRecord(record: DaemonRecord | null): Promise<void> {
+  if ((await readDaemonRecord())?.pid === record?.pid) await removePid();
+}
+
+/**
  * Environment variables for a daemon that listens on `port`. The port replaces
  * any `MODMUX_PORT` the user set, which may be in use.
  */
@@ -116,7 +124,7 @@ export async function startDaemon(): Promise<StartResult> {
 
   // Stale PID — clean up
   if (existing !== null) {
-    await removePid();
+    await removeRecord(existing);
   }
 
   const config = await loadConfig();
@@ -160,7 +168,7 @@ export async function startDaemon(): Promise<StartResult> {
 export async function stopDaemon(timeoutMs = 10_000): Promise<boolean> {
   const record = await readDaemonRecord();
   if (record === null || !(await isDaemon(record.pid, record.command))) {
-    await removePid();
+    await removeRecord(record);
     return false;
   }
   const { pid, command } = record;
@@ -195,8 +203,7 @@ export async function getDaemonPid(): Promise<number | null> {
   const record = await readDaemonRecord();
   if (record === null) return null;
   if (await isProbablyDaemon(record.pid, record.command)) return record.pid;
-  // A new daemon can have started during the check, which can take seconds.
-  if ((await readDaemonRecord())?.pid === record.pid) await removePid();
+  await removeRecord(record);
   return null;
 }
 
