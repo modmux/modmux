@@ -224,7 +224,10 @@ async function readStoredToken(): Promise<
     const message = error instanceof Error ? error.message : String(error);
     console.error(`Error: Could not read your saved sign-in: ${message}`);
     await log("error", `Could not read your saved sign-in: ${message}`);
-    console.error(`Run '${CANONICAL_CLI_NAME} auth login' to sign in again.`);
+    // On macOS, a new sign-in could not be saved either.
+    if (os !== "darwin") {
+      console.error(`Run '${CANONICAL_CLI_NAME} auth login' to sign in again.`);
+    }
     return "unreadable";
   }
 }

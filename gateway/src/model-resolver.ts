@@ -1,4 +1,4 @@
-import { TokenInvalidError } from "./errors.ts";
+import { SignInUnreadableError, TokenInvalidError } from "./errors.ts";
 import { DEFAULT_MODEL_MAP } from "./models.ts";
 import {
   type CopilotModel,
@@ -77,8 +77,13 @@ async function getModelEndpointSets(): Promise<ModelEndpointSets> {
   try {
     sets = await fetchModelEndpointSets();
   } catch (error) {
-    // A new sign-in must work at once.
-    if (error instanceof TokenInvalidError) return sets;
+    // Signing in, or unlocking the credential store, must work at once.
+    if (
+      error instanceof TokenInvalidError ||
+      error instanceof SignInUnreadableError
+    ) {
+      return sets;
+    }
   }
   if (generation === cacheGeneration) {
     cachedSets = sets;

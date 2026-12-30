@@ -227,3 +227,14 @@ test("a failed sign-in leaves a running modmux alone", async () => {
   expect((await run("auth", "login")).code).toBe(1);
   expect(stub.forgetSignIn).not.toHaveBeenCalled();
 });
+
+test("advises to sign in again only where that can help", async () => {
+  stub.loadSignIn.mockRejectedValue(new Error("It is locked."));
+  const { code, output } = await run("auth", "status");
+  expect(code).toBe(1);
+  expect(output).toContain("It is locked.");
+  // On macOS, a new sign-in needs the same Keychain.
+  expect(output.includes("modmux auth login")).toBe(
+    process.platform !== "darwin",
+  );
+});
