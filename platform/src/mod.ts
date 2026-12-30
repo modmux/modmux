@@ -1,4 +1,4 @@
-export { getEnv } from "./env.ts";
+export { getEnv, requireTrustedCertificates } from "./env.ts";
 export {
   copyFile,
   createDirectory,

@@ -35,5 +35,6 @@ jobs:
       # Type-checks with both Deno and tsc: release builds compile with Deno until M4.
       - name: Run quality checks
         run: pnpm quality
+      # Also compiles modmux with Bun and runs the result.
       - name: Run tests under Bun
         run: pnpm test:bun

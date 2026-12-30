@@ -6,6 +6,7 @@ import {
   os,
   pid,
   readTextFile,
+  requireTrustedCertificates,
   stdoutIsTerminal,
   writeFile,
 } from "@modmux/platform";
@@ -678,6 +679,8 @@ function applySettingChange(
 }
 
 async function main() {
+  requireTrustedCertificates();
+
   if (args.includes("--help") || args.includes("-h")) {
     showHelp();
     exit(0);

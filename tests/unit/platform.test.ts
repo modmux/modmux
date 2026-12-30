@@ -26,6 +26,7 @@ import {
   readTextFile,
   remove,
   rename,
+  requireTrustedCertificates,
   sendSignal,
   writeFile,
 } from "@modmux/platform";
@@ -78,6 +79,12 @@ describe("sourceArgs", () => {
   ])("for %s is %j", (executable, expected) => {
     expect(toSourceArgs(executable, "/src/main.ts")).toEqual(expected);
   });
+});
+
+test("requireTrustedCertificates overrides an environment that skips the check", () => {
+  vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+  requireTrustedCertificates();
+  expect(getEnv("NODE_TLS_REJECT_UNAUTHORIZED")).toBeUndefined();
 });
 
 describe("getEnv", () => {

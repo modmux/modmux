@@ -6,6 +6,7 @@
   "scripts": {
     "check": "deno check",
     "compile": "deno run -A scripts/compile.ts",
+    "compile:bun": "bun scripts/compile-bun.ts",
     "dev": "deno run -A cli/src/main.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",

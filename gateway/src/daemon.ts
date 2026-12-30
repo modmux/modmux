@@ -84,6 +84,8 @@ export function getDaemonEnv(port: number): Record<string, string> {
   return {
     MODMUX_PORT: String(port),
     DENO_TLS_CA_STORE: getEnv("DENO_TLS_CA_STORE") ?? "system",
+    // Builds compiled with Bun otherwise send a report if the runtime crashes.
+    BUN_ENABLE_CRASH_REPORTING: "0",
   };
 }
 
