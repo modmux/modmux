@@ -106,7 +106,7 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
     // token must remain intact. authenticate() calls store.save() on success,
     // which overwrites the stored token atomically.
     try {
-      await authenticate();
+      await signIn();
       console.log("Authenticated successfully.");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -162,6 +162,22 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
   console.log(
     `  Expires : ${expiresStr} (${daysLeft} day${daysLeft !== 1 ? "s" : ""})`,
   );
+}
+
+/** Signs in, and makes a running modmux use the new account. */
+async function signIn(): Promise<void> {
+  await authenticate();
+  try {
+    if ((await forgetSignInInRunningModmux()) !== "uses-token-variable") return;
+    console.log(
+      `The running ${APP_NAME} still uses the token in MODMUX_GITHUB_TOKEN. To use this sign-in, remove that variable, then run '${CANONICAL_CLI_NAME} restart'.`,
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.log(
+      `${message} Then run '${CANONICAL_CLI_NAME} start' to use this sign-in.`,
+    );
+  }
 }
 
 async function cmdLogout(): Promise<void> {
@@ -239,7 +255,7 @@ async function ensureSignedIn(): Promise<boolean> {
     return true;
   }
   try {
-    await authenticate();
+    await signIn();
     return true;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

@@ -82,7 +82,7 @@ export async function forgetSignInInRunningModmux(): Promise<RunningModmux> {
     (serviceRuns && !hasConfirmed(servicePort))
   ) {
     throw new Error(
-      "Modmux is still running and did not confirm that it forgot your sign-in, so it can keep using your account. Run 'modmux stop' to end that.",
+      "Modmux is still running and did not confirm that it forgot your sign-in, so it can keep using the account it had. Run 'modmux stop' to end that.",
     );
   }
   // The login service cannot be checked on every computer.

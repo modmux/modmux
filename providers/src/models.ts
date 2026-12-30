@@ -40,14 +40,22 @@ export interface ModelEndpointSets {
 // ---------------------------------------------------------------------------
 
 let cachedModelIds: Set<string> | null = null;
+/** Changes whenever the cache is cleared. */
+let cacheGeneration = 0;
 
-function setCachedModelIds(modelIds: Iterable<string>): Set<string> {
-  cachedModelIds = new Set(modelIds);
-  return cachedModelIds;
+/** Keeps the IDs, unless the cache was cleared since they were requested. */
+function setCachedModelIds(
+  modelIds: Iterable<string>,
+  requestedIn: number,
+): Set<string> {
+  const ids = new Set(modelIds);
+  if (requestedIn === cacheGeneration) cachedModelIds = ids;
+  return ids;
 }
 
 export function clearModelIdsCache(): void {
   cachedModelIds = null;
+  cacheGeneration++;
 }
 
 function uniq(values: string[]): string[] {
@@ -175,6 +183,7 @@ async function fetchModelIds(opts?: { token?: string }): Promise<Set<string>> {
 export async function fetchModelList(opts?: {
   token?: string;
 }): Promise<string[]> {
+  const generation = cacheGeneration;
   const { token } = opts?.token ? { token: opts.token } : await getToken();
   const response = await fetch("https://api.githubcopilot.com/models", {
     headers: {
@@ -195,7 +204,7 @@ export async function fetchModelList(opts?: {
   const body = (await response.json()) as CopilotModelsResponse;
   const modelIds = body.data.map((m) => m.id);
   if (!opts?.token) {
-    setCachedModelIds(modelIds);
+    setCachedModelIds(modelIds, generation);
   }
   return modelIds;
 }
@@ -255,7 +264,8 @@ async function getAvailableModelIds(opts?: {
     return await fetchModelIds({ token: opts.token });
   }
   if (cachedModelIds !== null) return cachedModelIds;
-  return setCachedModelIds(await fetchModelIds());
+  const generation = cacheGeneration;
+  return setCachedModelIds(await fetchModelIds(), generation);
 }
 
 // ---------------------------------------------------------------------------
