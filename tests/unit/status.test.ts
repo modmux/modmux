@@ -30,6 +30,7 @@ function makeServiceManager(
   return {
     isInstalled: () => Promise.resolve(installed),
     isRunning: () => Promise.resolve(running),
+    checkRunning: () => Promise.resolve(running),
     install: () => Promise.reject(new Error("not used")),
     uninstall: () => Promise.reject(new Error("not used")),
     start: () => Promise.resolve(),

@@ -97,7 +97,7 @@ async function readServiceState(): Promise<string> {
   if (!success) {
     throw new Error(
       `Could not reach systemd for this user: ${stderr.trim()}\n` +
-        "Sign in as this user directly, not with su or sudo, then try again.",
+        "Sign in as this user directly, not with su or sudo.",
     );
   }
   return stdout.trim().replace("ActiveState=", "");
@@ -131,6 +131,15 @@ export class LinuxServiceManager implements ServiceManager {
       return code === 0;
     } catch {
       return false;
+    }
+  }
+
+  async checkRunning(): Promise<boolean> {
+    try {
+      return !STOPPED_STATES.includes(await readServiceState());
+    } catch (error) {
+      if (!(await this.isInstalled())) return false;
+      throw error;
     }
   }
 

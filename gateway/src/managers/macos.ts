@@ -114,7 +114,7 @@ async function readServiceState(): Promise<ServiceState> {
     const { message } = launchctlError("launchctl print", result);
     throw new Error(
       `Could not check the Modmux service: ${message}\n` +
-        "Sign in as this user directly, not with su or sudo, then try again.",
+        "Sign in as this user directly, not with su or sudo.",
     );
   }
   return HAS_PROCESS.test(result.stdout) ? "running" : "stopped";
@@ -157,11 +157,16 @@ export class MacOSServiceManager implements ServiceManager {
     );
   }
 
-  async isRunning(): Promise<boolean> {
+  isRunning(): Promise<boolean> {
+    return this.checkRunning().catch(() => false);
+  }
+
+  async checkRunning(): Promise<boolean> {
     try {
       return (await readServiceState()) === "running";
-    } catch {
-      return false;
+    } catch (error) {
+      if (!(await this.isInstalled())) return false;
+      throw error;
     }
   }
 

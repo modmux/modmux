@@ -22,6 +22,9 @@ class UnsupportedServiceManager implements ServiceManager {
   isRunning(): Promise<boolean> {
     return Promise.resolve(false);
   }
+  checkRunning(): Promise<boolean> {
+    return Promise.resolve(false);
+  }
   install(_opts?: ServiceInstallOptions): Promise<ServiceInstallResult> {
     return Promise.reject(new UnsupportedPlatformError(os));
   }
