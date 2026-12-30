@@ -1,11 +1,18 @@
 import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { arch, os, runProcess } from "@modmux/platform";
-import { assertEquals } from "@std/assert";
-import { beforeAll, describe, test, vi } from "vitest";
+import {
+  assertArrayIncludes,
+  assertEquals,
+  assertStringIncludes,
+} from "@std/assert";
+import { beforeAll, describe, onTestFinished, test, vi } from "vitest";
 import {
   winCredRead,
   winCredWrite,
@@ -24,6 +31,44 @@ const PROGRAM = join(
 async function runCompiled(cwd: string, ...args: string[]): Promise<string> {
   const { stdout } = await promisify(execFile)(PROGRAM, args, { cwd });
   return stdout.trim();
+}
+
+const READ_INVALID_MEMORY = `
+  import { read } from "bun:ffi";
+  read.u8(8);
+`;
+
+/** Runs a program that must crash inside Bun, and has its report sent to `reportUrl`. */
+async function crash(
+  program: string,
+  args: string[],
+  cwd: string,
+  reportUrl: string,
+): Promise<void> {
+  // Turns reports on, also on Linux, where Bun sends none by default.
+  vi.stubEnv("BUN_CRASH_REPORT_URL", reportUrl);
+  // Without that address, Bun must not send a real report instead.
+  vi.stubEnv("BUN_ENABLE_CRASH_REPORTING", "0");
+  const stderr = await promisify(execFile)(program, args, { cwd }).then(
+    () => "",
+    (error: { stderr?: string }) => error.stderr ?? "",
+  );
+  assertStringIncludes(stderr, "Bun has crashed");
+}
+
+/** Records the first part of the path of each request, until the test ends. */
+async function startReportServer(): Promise<{ url: string; names: string[] }> {
+  const names: string[] = [];
+  const server = createServer((request, response) => {
+    names.push(request.url?.split("/")[1] ?? "");
+    response.end();
+  });
+  onTestFinished(() => {
+    server.close();
+  });
+  await once(server.listen(0, "127.0.0.1"), "listening");
+  const { port } = server.address() as AddressInfo;
+  return { url: `http://127.0.0.1:${port}`, names };
 }
 
 // Only Bun can compile, so `pnpm test:bun` runs these.
@@ -63,6 +108,23 @@ describe.skipIf(!process.versions.bun)("modmux compiled with Bun", () => {
       "Model mapping policy: compatible",
     );
   });
+
+  test("sends no report when Bun crashes", async () => {
+    await useTempHome();
+    vi.stubEnv("NO_PROXY", "127.0.0.1");
+    const dir = await makeTempDir();
+    await writeFile(join(dir, "crash.ts"), READ_INVALID_MEMORY);
+    const { url, names } = await startReportServer();
+
+    vi.stubEnv("BUN_OPTIONS", "--preload=./crash.ts");
+    await crash(PROGRAM, ["--version"], dir, `${url}/modmux`);
+    vi.stubEnv("BUN_OPTIONS", undefined);
+    // Bun itself does send one. Its arrival shows that the server would have
+    // received an earlier one from modmux.
+    await crash("bun", ["crash.ts"], dir, `${url}/bun`);
+    await vi.waitFor(() => assertArrayIncludes(names, ["bun"]), 30_000);
+    assertEquals(names, ["bun"]);
+  }, 60_000);
 
   test.runIf(os === "windows")(
     "deletes a Windows credential without starting another program",
