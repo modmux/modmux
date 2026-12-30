@@ -96,13 +96,6 @@ modmux/
   source. Set `MODMUX_UPDATE_CHECK_ENABLED` to `false` to keep it off the
   network.
 
-To move a file from Deno to Vitest, run the converter, then `pnpm fmt`, and
-convert by hand what it lists:
-
-```bash
-node scripts/deno-test-to-vitest.ts tests/unit/example_test.ts
-```
-
 ## Commands
 
 ```bash
