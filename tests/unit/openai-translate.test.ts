@@ -366,7 +366,7 @@ test("anthropicToOpenAI — usage includes prompt_tokens_details and completion_
 });
 
 test("anthropicStreamEventToOpenAI — message_delta with usage emits stop + usage chunks", () => {
-  const state = makeStreamState("gpt-4o");
+  const state = makeStreamState("gpt-4o", { includeUsage: true });
   const event: StreamEvent = {
     type: "message_delta",
     delta: { type: "stop_reason", stop_reason: "max_tokens" },

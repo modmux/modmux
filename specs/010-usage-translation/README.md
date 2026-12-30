@@ -74,7 +74,8 @@ Cline, and Codex CLI can display real token counts.
 - [x] **R-009** `anthropicStreamEventToOpenAI()` MUST emit a final SSE usage
       chunk
       (`{ choices: [], usage: { prompt_tokens, completion_tokens, total_tokens } }`)
-      when the `message_delta` event carries a non-null `usage`
+      when the `message_delta` event carries a non-null `usage` and the client
+      set `include_usage`
 - [x] **R-010** `toResponsesBody()` in `src/server/responses-handler.ts` MUST
       include `input_tokens_details: { cached_tokens: 0 }` and
       `output_tokens_details: { reasoning_tokens: 0 }`
@@ -255,7 +256,8 @@ Three coordinated changes inside `chatStream`:
 3. `/v1/messages` (non-streaming): response `usage` includes
    `cache_read_input_tokens` and `cache_creation_input_tokens` (both `0`)
 4. `/v1/chat/completions` (streaming): last `data:` line before `[DONE]` is a
-   JSON chunk with empty `choices[]` and populated `usage` object
+   JSON chunk with empty `choices[]` and populated `usage` object, when the
+   client set `include_usage`
 5. `/v1/chat/completions` (non-streaming): `usage` includes
    `prompt_tokens_details` and `completion_tokens_details`
 6. `/v1/responses` (non-streaming + streaming): `response.completed.usage`
@@ -267,8 +269,9 @@ Three coordinated changes inside `chatStream`:
 ## Design Decisions
 
 - `stream_options.include_usage: true` is always sent internally by `chatStream`
-  regardless of what the client requests — safe because clients that don't want
-  usage will ignore the extra chunk
+  regardless of what the client requests, because `/v1/messages` needs it.
+  `/v1/chat/completions` sends the usage chunk on only when the client set
+  `include_usage` (changed in #126)
 - `message_start.input_tokens` uses the local char/4 estimator (~+/-10% for
   typical text), which is accurate enough for display. Copilot's actual
   `prompt_tokens` arrives later in `message_delta` and overwrites the estimate

@@ -59,7 +59,10 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
   };
 
   if (anthropicReq.stream) {
-    return eventStreamResponse(streamChunks(anthropicReq, req.signal));
+    const includeUsage = openAIReq.stream_options?.include_usage === true;
+    return eventStreamResponse(
+      streamChunks(anthropicReq, includeUsage, req.signal),
+    );
   }
 
   try {
@@ -73,9 +76,10 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
 
 async function* streamChunks(
   request: ProxyRequest,
+  includeUsage: boolean,
   signal: AbortSignal,
 ): AsyncGenerator<string, void> {
-  const state = makeStreamState(request.model);
+  const state = makeStreamState(request.model, { includeUsage });
   try {
     for await (const event of chatStream(request, { signal })) {
       const chunk = anthropicStreamEventToOpenAI(event, state);

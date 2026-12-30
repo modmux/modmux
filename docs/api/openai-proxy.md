@@ -224,10 +224,19 @@ data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1677652
 
 data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1677652288,"model":"gpt-4o","choices":[{"index":0,"delta":{"content":" a Python"},"finish_reason":null}]}
 
-data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1677652288,"model":"gpt-4o","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":25,"completion_tokens":45,"total_tokens":70}}
+data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1677652288,"model":"gpt-4o","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
 
 data: [DONE]
 ```
+
+With `"stream_options": { "include_usage": true }`, one more chunk comes just
+before `[DONE]`. Its `choices` list is empty:
+
+```http
+data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1677652288,"model":"gpt-4o","choices":[],"usage":{"prompt_tokens":25,"completion_tokens":45,"total_tokens":70,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0}}}
+```
+
+Unlike OpenAI, Modmux doesn't add `"usage": null` to the other chunks.
 
 ### Finish Reasons
 
