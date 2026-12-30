@@ -121,7 +121,9 @@ describe.skipIf(!process.versions.bun)("modmux compiled with Bun", () => {
     vi.stubEnv("BUN_OPTIONS", undefined);
     // Bun itself does send one. Its arrival shows that the server would have
     // received an earlier one from modmux.
-    await crash("bun", ["crash.ts"], dir, `${url}/bun`);
+    // On Windows, the program that sends it keeps its current folder in use, so
+    // that must not be the temporary one.
+    await crash("bun", [join(dir, "crash.ts")], REPO_ROOT, `${url}/bun`);
     await vi.waitFor(() => assertArrayIncludes(names, ["bun"]), 30_000);
     assertEquals(names, ["bun"]);
   }, 60_000);
