@@ -49,7 +49,7 @@ import {
 import { keypress, mapKey } from "../../gateway/src/input.ts";
 import { fetchModelList } from "../../providers/src/models.ts";
 import { getLogPath, log } from "../../gateway/src/log.ts";
-import { startServer } from "@modmux/gateway";
+import { startServer, tokenFromVariable } from "@modmux/gateway";
 
 export { authenticate, getStoredToken, isTokenValid } from "./auth.ts";
 export type { AuthToken } from "../../gateway/src/token.ts";
@@ -107,6 +107,11 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
       console.error(`Error: Authentication failed: ${message}`);
       exit(1);
     }
+    if (await daemonTokenFromVariable()) {
+      console.log(
+        "MODMUX_GITHUB_TOKEN is set, so modmux uses that token instead of this sign-in.",
+      );
+    }
     return;
   }
 
@@ -131,6 +136,14 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
   }
 
   // status (default)
+  const variableToken = await daemonTokenFromVariable();
+  if (variableToken) {
+    console.log("Auth status: using the token in MODMUX_GITHUB_TOKEN");
+    const username = await getGitHubUsername(variableToken);
+    if (username) console.log(`  Account : ${username}`);
+    return;
+  }
+
   const token = await readStoredToken();
   if (token === "unreadable") exit(1);
   if (!token || !isTokenValid(token)) {
@@ -145,7 +158,7 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
   );
   const expiresStr = expiresDate.toISOString().slice(0, 10);
 
-  const username = await getGitHubUsername(token);
+  const username = await getGitHubUsername(token.accessToken);
 
   console.log("Auth status: authenticated");
   if (username) console.log(`  Account : ${username}`);
@@ -168,7 +181,26 @@ async function readStoredToken(): Promise<
   }
 }
 
+/** Returns false if there is no GitHub token to use, and none was added. */
 export async function ensureAuthenticated(): Promise<boolean> {
+  return tokenFromVariable() !== undefined || (await ensureSignedIn());
+}
+
+/** The login service does not get the variables of the shell that starts it. */
+async function daemonTokenFromVariable(): Promise<string | undefined> {
+  const token = tokenFromVariable();
+  if (!token || (await getServiceManager().isInstalled())) return undefined;
+  return token;
+}
+
+async function ensureDaemonCanStart(): Promise<boolean> {
+  return (
+    (await daemonTokenFromVariable()) !== undefined || (await ensureSignedIn())
+  );
+}
+
+/** Starts a sign-in if no valid one is saved. */
+async function ensureSignedIn(): Promise<boolean> {
   const stored = await readStoredToken();
   // Signing in again here would also open a browser from the background daemon.
   if (stored === "unreadable") return false;
@@ -186,8 +218,7 @@ export async function ensureAuthenticated(): Promise<boolean> {
 }
 
 async function cmdStart(): Promise<void> {
-  const authenticated = await ensureAuthenticated();
-  if (!authenticated) exit(1);
+  if (!(await ensureDaemonCanStart())) exit(1);
   const svc = getServiceManager();
   const dm = getDaemonManager();
   const serviceInstalled = await svc.isInstalled();
@@ -238,7 +269,7 @@ async function cmdStop(): Promise<void> {
 
 async function cmdRestart(): Promise<void> {
   // A sign-in that cannot be read must not leave a working gateway stopped.
-  if (!(await ensureAuthenticated())) exit(1);
+  if (!(await ensureDaemonCanStart())) exit(1);
   const svc = getServiceManager();
   const daemonStopped = await getDaemonManager().stop();
   const serviceInstalled = await svc.isInstalled();
@@ -796,7 +827,7 @@ export async function main(): Promise<void> {
       await cmdStatus();
       break;
     case "auth":
-      await cmdAuth(args[1]);
+      await exitOnError(() => cmdAuth(args[1]));
       break;
     case "configure":
       await cmdConfigure(args[1]);
@@ -808,7 +839,7 @@ export async function main(): Promise<void> {
       await cmdDoctor();
       break;
     case "models":
-      await cmdModels();
+      await exitOnError(cmdModels);
       break;
     case "model-policy":
       await cmdModelPolicy(args[1]);

@@ -1,4 +1,4 @@
-import { afterEach, test } from "vitest";
+import { afterEach, test, vi } from "vitest";
 import { assertEquals } from "@std/assert";
 import {
   __resetCopilotSdkTestDeps,
@@ -241,3 +241,24 @@ test("fetchGitHubCopilotQuota returns error when the token cannot be read", asyn
 
   assertEquals((await fetchGitHubCopilotQuota())?.status, "error");
 });
+
+test.each([
+  [undefined, "Bearer made-up-variable"],
+  [{ savedSignInOnly: true }, "Bearer copilot-token"],
+])(
+  "fetchGitHubCopilotQuota(%o) chooses the account when MODMUX_GITHUB_TOKEN is set",
+  async (options, expected) => {
+    vi.stubEnv("MODMUX_GITHUB_TOKEN", "made-up-variable");
+    let authorization: string | null = null;
+    setDeps({
+      tokenValue: token(),
+      fetchImpl: (_input, init) => {
+        authorization = new Headers(init?.headers).get("Authorization");
+        return Promise.resolve(makeResponse({}));
+      },
+    });
+
+    await fetchGitHubCopilotQuota(options);
+    assertEquals(authorization, expected);
+  },
+);

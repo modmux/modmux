@@ -31,12 +31,21 @@ deno task install
 
 ## Authentication failed
 
-Check that the GitHub account you used has Copilot access, then run:
+Check which GitHub account Modmux uses, and that it has Copilot access:
 
 ```bash
-modmux stop
-modmux start
+modmux auth status
 ```
+
+To sign in again, or with another account, run:
+
+```bash
+modmux auth login
+modmux restart
+```
+
+If `modmux auth status` says that it uses `MODMUX_GITHUB_TOKEN`, change or
+remove that variable instead, then run `modmux restart`.
 
 If the device flow still fails:
 
