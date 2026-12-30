@@ -4,6 +4,7 @@ name: macOS tests
 # must not mark CI as failed.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
   workflow_call: # release.yml waits for these too
@@ -11,9 +12,16 @@ on:
 permissions:
   contents: read
 
+# Mac runners are scarce, so a new commit on a pull request, or closing it, cancels
+# its earlier run. Other runs never share a group, so they always finish.
+concurrency:
+  group: macos-tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     name: Tests (macOS)
+    if: github.event.action != 'closed'
     runs-on: macos-latest
     timeout-minutes: 10
     steps:
