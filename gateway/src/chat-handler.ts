@@ -63,12 +63,12 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
     const config = await loadConfig();
     const state = makeStreamState(resolvedModel);
 
+    let isClosed = false;
     const stream = new ReadableStream(
       {
         async start(controller) {
           const encoder = new TextEncoder();
           let backpressureCount = 0;
-          let isClosed = false;
 
           const queueChunk = async (data: string): Promise<void> => {
             if (isClosed) return;
@@ -100,12 +100,17 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
 
           try {
             let pendingWrites: Promise<void> = Promise.resolve();
-            await chatStream(anthropicReq, (event) => {
-              const line = anthropicStreamEventToOpenAI(event, state);
-              if (line) {
-                pendingWrites = pendingWrites.then(() => queueChunk(line));
-              }
-            });
+            await chatStream(
+              anthropicReq,
+              (event) => {
+                const line = anthropicStreamEventToOpenAI(event, state);
+                if (line) {
+                  pendingWrites = pendingWrites.then(() => queueChunk(line));
+                }
+              },
+              undefined,
+              { signal: req.signal },
+            );
             await pendingWrites;
 
             if (!isClosed) {
@@ -127,6 +132,9 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
             }
           }
         },
+        cancel() {
+          isClosed = true;
+        },
       },
       {
         highWaterMark: config.streaming.highWaterMark,
@@ -140,7 +148,7 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
   }
 
   try {
-    const anthropicResp = await chat(anthropicReq);
+    const anthropicResp = await chat(anthropicReq, { signal: req.signal });
     const openAIResp = anthropicToOpenAI(anthropicResp, resolvedModel);
     return jsonResponse(openAIResp);
   } catch (err) {

@@ -262,6 +262,7 @@ async function postWithModelFallback(
         ...body,
         model: candidate,
       }),
+      signal: opts?.signal,
     });
 
     if (response.ok) {
@@ -370,6 +371,12 @@ export function countTokens(request: {
 export interface ChatOptions {
   getGitHubToken?: () => Promise<string>;
   token?: string;
+  /**
+   * Stops the request to Copilot, such as when the client disconnects. Requests
+   * for a token or model list continue, because their results are cached for
+   * other clients.
+   */
+  signal?: AbortSignal;
 }
 
 export async function chat(
@@ -729,6 +736,10 @@ export async function chatStream(
   }
 
   const reader = result.response!.body!.getReader();
+  // Deno's fetch can ignore its signal once the response body is streaming.
+  opts?.signal?.addEventListener("abort", () => {
+    reader.cancel().catch(() => {});
+  });
 
   let headerEmitted = false;
   let doneEmitted = false;
@@ -900,6 +911,7 @@ export async function chatStream(
     processor.finish();
     reader.releaseLock();
   }
+  opts?.signal?.throwIfAborted();
 
   // Flush if [DONE] was never received
   emitHeader();
@@ -939,6 +951,7 @@ export async function proxyResponses(
         ...body,
         model: candidate,
       }),
+      signal: opts?.signal,
     });
 
     if (response.ok) {
