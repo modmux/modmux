@@ -1,0 +1,90 @@
+name: Build
+
+# Builds the release programs. Publishing is only in release.yml, so running this
+# by hand or in a pull request cannot make a release.
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/build.yml
+      - .github/actions/setup/**
+      - scripts/compile-bun.ts
+      - scripts/sync-version.ts
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      # Lets the other platforms finish, so that only the failed one needs a rerun.
+      fail-fast: false
+      # Each program is built on its own system and processor, where it can also run.
+      matrix:
+        include:
+          - platform: darwin-arm64
+            runner: macos-latest
+            artifact: modmux-darwin-arm64
+          - platform: darwin-x64
+            runner: macos-15-intel
+            artifact: modmux-darwin-x64
+          - platform: linux-x64
+            runner: ubuntu-latest
+            artifact: modmux-linux-x64
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            artifact: modmux-linux-arm64
+          - platform: windows-x64
+            runner: windows-latest
+            artifact: modmux-windows-x64.exe
+          - platform: windows-arm64
+            runner: windows-11-arm
+            artifact: modmux-windows-arm64.exe
+    defaults:
+      run:
+        shell: bash
+    env:
+      PROGRAM: bin/${{ matrix.artifact }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: denoland/setup-deno@v2 # only for sync-version.ts
+        with:
+          deno-version: v2.x
+      - name: Sync version
+        run: deno run -A scripts/sync-version.ts
+      - uses: ./.github/actions/setup
+      - name: Compile program
+        run: pnpm compile:bun ${{ matrix.platform }}
+      - name: Check version
+        run: |
+          expected="Modmux v$(node -p 'require("./deno.json").version')"
+          actual=$("$PROGRAM" --version)
+          echo "$actual"
+          [ "$actual" = "$expected" ]
+      # These two systems can also run programs for the other processor.
+      - name: Check processor and signature (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          lipo "$PROGRAM" -verify_arch ${{ matrix.platform == 'darwin-x64' && 'x86_64' || 'arm64' }}
+          codesign --verify --strict --verbose=2 "$PROGRAM"
+      - name: Check processor (Windows ARM64)
+        if: matrix.platform == 'windows-arm64'
+        shell: pwsh
+        run: |
+          $bytes = [System.IO.File]::ReadAllBytes($env:PROGRAM)
+          $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+          $machine = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          if ($machine -ne 0xAA64) {
+            throw ("Expected ARM64 PE machine 0xAA64, got 0x{0:X4}" -f $machine)
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ env.PROGRAM }}
+          # A release can wait for a rerun, which reuses the finished builds.
+          retention-days: 7
+          if-no-files-found: error

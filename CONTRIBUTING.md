@@ -130,6 +130,7 @@ pnpm compile                         # Compile binary → bin/modmux
 pnpm compile:bun                     # Compile with Bun → bin/modmux-<platform>
 pnpm compile:bun all                 # The same for every platform, on macOS
 pnpm sync-version                    # Sync version across artifacts
+gh workflow run build.yml            # Build the release files without publishing
 
 # Specs
 lean-spec board                      # View spec status

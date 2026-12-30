@@ -32,8 +32,10 @@ const COMPILE_OPTIONS = [
   // Users run modmux inside their projects, whose settings must not affect it.
   "--no-compile-autoload-dotenv",
   "--no-compile-autoload-bunfig",
-  // Bun would otherwise send a report to bun.report when it crashes. The option
-  // is undocumented, but the build fails if Bun no longer knows the name.
+  // Leaves out Bun's own command line, about half the file. Experimental in Bun.
+  "--trim",
+  // Bun would otherwise send a report to bun.report when it crashes, even with
+  // --trim. Undocumented, but the build fails if Bun no longer knows the name.
   "--trim-without=CrashReport",
 ];
 

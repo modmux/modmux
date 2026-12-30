@@ -19,11 +19,11 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      # Must run before pnpm: installing from source and release builds have only Deno.
+      # Must run before pnpm: people who install from source may have only Deno.
       - name: Compile with only Deno
         run: deno run -A scripts/compile.ts
       - uses: ./.github/actions/setup
-      # Type-checks with both Deno and tsc: release builds compile with Deno until M4.
+      # Type-checks with both Deno and tsc: installing from source still uses Deno.
       - name: Run quality checks
         run: pnpm quality
       # Also compiles modmux with Bun and runs the result.

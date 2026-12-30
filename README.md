@@ -33,7 +33,8 @@ If the install location is not already in your `PATH`, add it first.
 <summary>📖 Direct binary</summary>
 
 Download a platform build from
-[GitHub Releases](https://github.com/modmux/modmux/releases).
+[GitHub Releases](https://github.com/modmux/modmux/releases). See the
+[minimum systems](./docs/getting-started.md#direct-binary).
 
 </details>
 
