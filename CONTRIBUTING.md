@@ -99,6 +99,9 @@ modmux/
   `vitest.config.ts` sets `MODMUX_CREDENTIAL_TARGET` to another name. A test
   that writes to the real Credential Manager needs its own made-up name, and
   must delete it.
+- `runProcessFrom()` in `tests/support/programs.ts` answers calls to system
+  programs such as `launchctl`. Use it instead of shell scripts on `PATH`, which
+  are slow to start on a busy computer.
 - `runModmux("--help")` in `tests/support/run-modmux.ts` runs the CLI from
   source. Set `MODMUX_UPDATE_CHECK_ENABLED` to `false` to keep it off the
   network.

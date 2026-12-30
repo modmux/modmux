@@ -1,61 +1,67 @@
-import { chmod, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { exists } from "@modmux/platform";
+import { exists, type ProcessResult } from "@modmux/platform";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { MacOSServiceManager } from "../../gateway/src/managers/macos.ts";
+import { type Program, runProcessFrom } from "../support/programs.ts";
 import { makeTempDir } from "../support/temp-dir.ts";
+
+const runProcess = vi.hoisted(() => vi.fn());
+vi.mock("@modmux/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@modmux/platform")>()),
+  runProcess,
+}));
 
 /** What `launchctl print` does in each state, as seen on macOS 27. */
 const PRINT = {
-  running: `printf '\\tstate = running\\n\\tpid = 42\\n'`,
-  starting: `printf '\\tstate = spawn scheduled\\n'`,
-  stopping: `printf '\\tstate = SIGTERMed\\n\\tpid = 42\\n'`,
-  stopped: `printf '\\tstate = not running\\n\\t\\tpid = 7\\n'`,
-  notLoaded: `echo 'Could not find service' >&2; exit 113`,
-  noDesktop: `echo 'Could not find domain for user gui: 501' >&2; exit 112`,
-  unreachable: `echo 'Not permitted' >&2; exit 125`,
-};
+  running: { stdout: "\tstate = running\n\tpid = 42\n" },
+  starting: { stdout: "\tstate = spawn scheduled\n" },
+  stopping: { stdout: "\tstate = SIGTERMed\n\tpid = 42\n" },
+  stopped: { stdout: "\tstate = not running\n\t\tpid = 7\n" },
+  notLoaded: { code: 113, stderr: "Could not find service\n" },
+  noDesktop: {
+    code: 112,
+    stderr: "Could not find domain for user gui: 501\n",
+  },
+  unreachable: { code: 125, stderr: "Not permitted\n" },
+} satisfies Record<string, Partial<ProcessResult>>;
 type State = keyof typeof PRINT;
 
-let dir: string;
 let home: string;
 let plist: string;
 let manager: MacOSServiceManager;
+let programs: Record<string, Program>;
+let serviceState: State;
+/** The launchctl subcommands that ran. */
+let calls: string[];
 
-/**
- * Puts a stand-in for launchctl on PATH. Each value in `actions` is the shell
- * code of one subcommand, which can call `become <state>`.
- */
-async function stubLaunchctl(
+/** Installs a stand-in for launchctl. `actions` holds its other subcommands. */
+function stubLaunchctl(
   state: State,
-  actions: Record<string, string> = {},
-): Promise<void> {
-  await writeFile(join(dir, "state"), `${state}\n`);
-  const cases = (scripts: Record<string, string>) =>
-    Object.entries(scripts)
-      .map(([name, script]) => `${name}) ${script} ;;`)
-      .join("\n");
-  await installProgram(
-    "launchctl",
-    `cd "${dir}"
-become() { echo "$1" > state; }
-echo "$@" >> calls
-read -r state < state
-case "$1" in
-print) case "$state" in
-${cases(PRINT)}
-esac ;;
-${cases(actions)}
-esac`,
-  );
+  actions: Record<string, Program> = {},
+): void {
+  serviceState = state;
+  programs.launchctl = (args) => {
+    const [action] = args;
+    calls.push(action);
+    if (action === "print") return PRINT[serviceState];
+    return actions[action]?.(args) ?? {};
+  };
 }
 
-async function installProgram(name: string, script: string): Promise<void> {
-  await writeFile(join(dir, name), `#!/bin/sh\n${script}\n`);
-  await chmod(join(dir, name), 0o755);
-}
+/** A subcommand that changes the state of the service, then exits. */
+const become =
+  (state: State, code = 0): Program =>
+  () => {
+    serviceState = state;
+    return { code };
+  };
 
-const calls = () => readFile(join(dir, "calls"), "utf8");
+const fail =
+  (code: number, stderr = ""): Program =>
+  () => ({ code, stderr });
+
+const printCount = () => calls.filter((action) => action === "print").length;
 
 async function writePlist(content = "old"): Promise<void> {
   await mkdir(dirname(plist), { recursive: true });
@@ -63,18 +69,17 @@ async function writePlist(content = "old"): Promise<void> {
 }
 
 beforeEach(async () => {
-  dir = await makeTempDir();
+  const dir = await makeTempDir();
   home = await makeTempDir();
   plist = join(home, "Library", "LaunchAgents", "com.modmux.modmux.plist");
-  // Nothing else is on PATH, so no test can reach the real launchctl, which
-  // would stop or remove the developer's own login service.
+  await writeFile(join(dir, "modmux"), "");
   vi.stubEnv("PATH", dir);
-  await installProgram("id", "echo 501");
-  await installProgram("modmux", "");
+  calls = [];
+  programs = { id: () => ({ stdout: "501\n" }) };
+  runProcess.mockImplementation(runProcessFrom(programs));
   manager = new MacOSServiceManager(home);
 });
 
-// The stand-in is a shell script, which Windows cannot run.
 describe.skipIf(process.platform === "win32")("MacOSServiceManager", () => {
   test.each<[State, boolean]>([
     ["running", true],
@@ -85,7 +90,7 @@ describe.skipIf(process.platform === "win32")("MacOSServiceManager", () => {
     ["noDesktop", false],
     ["unreachable", false],
   ])("isRunning when the service is %s: %s", async (state, running) => {
-    await stubLaunchctl(state);
+    stubLaunchctl(state);
     expect(await manager.isRunning()).toBe(running);
   });
 
@@ -94,60 +99,56 @@ describe.skipIf(process.platform === "win32")("MacOSServiceManager", () => {
   });
 
   test("stop waits for the service to end", async () => {
-    await stubLaunchctl("running", { stop: "become stopping" });
+    stubLaunchctl("running", { stop: become("stopping") });
     let stopped = false;
     const stop = manager.stop().then(() => (stopped = true));
-    await vi.waitFor(async () =>
-      expect((await calls()).match(/print/g)?.length).toBeGreaterThan(2),
-    );
+    await vi.waitFor(() => expect(printCount()).toBeGreaterThan(2));
     expect(stopped).toBe(false);
-    await writeFile(join(dir, "state"), "stopped\n");
+    serviceState = "stopped";
     await stop;
   });
 
   test.each<State>(["stopped", "notLoaded", "noDesktop"])(
     "stop accepts a failure when the service is %s",
     async (state) => {
-      await stubLaunchctl(state, { stop: "exit 3" });
+      stubLaunchctl(state, { stop: fail(3) });
       await manager.stop();
     },
   );
 
   test("stop throws when launchctl fails and the service is running", async () => {
-    await stubLaunchctl("running", { stop: "echo 'No access' >&2; exit 1" });
+    stubLaunchctl("running", { stop: fail(1, "No access\n") });
     await expect(manager.stop()).rejects.toThrow(
       "Could not stop the Modmux service: launchctl stop failed (exit 1): No access",
     );
   });
 
   test("stop throws when launchctl cannot tell the state", async () => {
-    await stubLaunchctl("unreachable", { stop: "exit 1" });
+    stubLaunchctl("unreachable", { stop: fail(1) });
     await expect(manager.stop()).rejects.toThrow(/exit 125.*Not permitted/);
   });
 
-  test.each<[string, State, string]>([
-    ["is running", "running", "become notLoaded"],
+  test.each<[string, State, Program]>([
+    ["is running", "running", become("notLoaded")],
     // Older versions of macOS report that the service is still ending.
-    ["is slow to end", "running", "become notLoaded; exit 36"],
-    ["is not loaded", "notLoaded", "exit 3"],
-    ["has stopped but cannot be unloaded", "stopped", "exit 5"],
-    ["has no desktop session", "noDesktop", "exit 112"],
+    ["is slow to end", "running", become("notLoaded", 36)],
+    ["is not loaded", "notLoaded", fail(3)],
+    ["has stopped but cannot be unloaded", "stopped", fail(5)],
+    ["has no desktop session", "noDesktop", fail(112)],
   ])("uninstall removes a service that %s", async (_, state, bootout) => {
     await writePlist();
-    await stubLaunchctl(state, { bootout });
+    stubLaunchctl(state, { bootout });
     expect(await manager.uninstall()).toEqual({ removed: true });
     expect(await exists(plist)).toBe(false);
   });
 
   test("uninstall keeps the plist until the service has ended", async () => {
     await writePlist();
-    await stubLaunchctl("running", { bootout: "become stopping" });
+    stubLaunchctl("running", { bootout: become("stopping") });
     const uninstall = manager.uninstall();
-    await vi.waitFor(async () =>
-      expect((await calls()).match(/print/g)?.length).toBeGreaterThan(2),
-    );
+    await vi.waitFor(() => expect(printCount()).toBeGreaterThan(2));
     expect(await exists(plist)).toBe(true);
-    await writeFile(join(dir, "state"), "notLoaded\n");
+    serviceState = "notLoaded";
     expect(await uninstall).toEqual({ removed: true });
     expect(await exists(plist)).toBe(false);
   });
@@ -156,7 +157,7 @@ describe.skipIf(process.platform === "win32")("MacOSServiceManager", () => {
     "uninstall keeps the plist when launchctl fails and the service is %s",
     async (state) => {
       await writePlist();
-      await stubLaunchctl(state, { bootout: "exit 5" });
+      stubLaunchctl(state, { bootout: fail(5) });
       await expect(manager.uninstall()).rejects.toThrow("launchctl");
       expect(await exists(plist)).toBe(true);
     },
@@ -164,9 +165,13 @@ describe.skipIf(process.platform === "win32")("MacOSServiceManager", () => {
 
   test("install replaces a running service once it has ended", async () => {
     await writePlist();
-    await stubLaunchctl("running", {
-      bootout: "become stopping; (become notLoaded) > /dev/null 2>&1 &",
-      bootstrap: `[ "$state" = notLoaded ] || exit 5; become running`,
+    stubLaunchctl("running", {
+      bootout: (args) => {
+        setTimeout(() => (serviceState = "notLoaded"), 50);
+        return become("stopping")(args);
+      },
+      bootstrap: (args) =>
+        (serviceState === "notLoaded" ? become("running") : fail(5))(args),
     });
     const { configContent } = await manager.install();
     expect(await readFile(plist, "utf8")).toBe(configContent);
@@ -179,15 +184,15 @@ describe.skipIf(process.platform === "win32")("MacOSServiceManager", () => {
     ["noDesktop", "Sign in on this Mac's desktop"],
   ])("install changes nothing when it is %s", async (state, message) => {
     await writePlist();
-    await stubLaunchctl(state, { bootout: "exit 5" });
+    stubLaunchctl(state, { bootout: fail(5) });
     await expect(manager.install()).rejects.toThrow(message);
     expect(await readFile(plist, "utf8")).toBe("old");
-    expect(await calls()).not.toContain("bootstrap");
+    expect(calls).not.toContain("bootstrap");
   });
 
   test("install reports why a stopped service cannot be replaced", async () => {
     await writePlist();
-    await stubLaunchctl("stopped", { bootout: "exit 5" });
+    stubLaunchctl("stopped", { bootout: fail(5) });
     await expect(manager.install()).rejects.toThrow("launchctl bootout failed");
     expect(await readFile(plist, "utf8")).toBe("old");
     expect(await readdir(dirname(plist))).toHaveLength(1);
@@ -196,20 +201,20 @@ describe.skipIf(process.platform === "win32")("MacOSServiceManager", () => {
   test("install keeps the service running when it cannot write", async () => {
     await writePlist();
     await mkdir(`${plist}.new`); // In the way of the file that install writes.
-    await stubLaunchctl("running", { bootout: "become notLoaded" });
+    stubLaunchctl("running", { bootout: become("notLoaded") });
     await expect(manager.install()).rejects.toThrow("EISDIR");
     expect(await manager.isRunning()).toBe(true);
   });
 
   test("start explains that it needs a desktop session", async () => {
-    await stubLaunchctl("noDesktop", { start: "exit 3" });
+    stubLaunchctl("noDesktop", { start: fail(3) });
     await expect(manager.start()).rejects.toThrow(
       "Sign in on this Mac's desktop",
     );
   });
 
   test("start reports why launchctl failed", async () => {
-    await stubLaunchctl("notLoaded", { start: "exit 3" });
+    stubLaunchctl("notLoaded", { start: fail(3) });
     await expect(manager.start()).rejects.toThrow(
       "launchctl start failed (exit 3)",
     );
