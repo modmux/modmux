@@ -78,7 +78,7 @@ modmux/
 2. Implement the feature following the code style guidelines below
 3. Update documentation if API or behavior changes
 4. Run quality gates before committing: `pnpm quality`. CI also runs
-   `pnpm test:bun`.
+   `pnpm test:bun`, and both test commands on Windows and macOS.
 5. Commit using [conventional commit](https://www.conventionalcommits.org/)
    format
 

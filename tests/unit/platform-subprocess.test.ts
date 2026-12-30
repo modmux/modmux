@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
@@ -7,6 +7,7 @@ import {
   runProcess,
   spawnDetachedProcess,
 } from "@modmux/platform";
+import { makeTempDir } from "../support/temp-dir.ts";
 
 const onWindows = process.platform === "win32";
 
@@ -31,12 +32,11 @@ describe("runProcess", () => {
   });
 
   test("passes arguments without a shell interpreting them", async () => {
+    // On Windows, Vitest runs Bun as "node.exe", which drops arguments after -e.
+    const script = join(await makeTempDir(), "print-argument.cjs");
+    await writeFile(script, "process.stdout.write(process.argv[2])");
     const arg = `$HOME "quoted" 'single' ; echo no`;
-    const result = await runProcess(process.execPath, [
-      "-e",
-      "process.stdout.write(process.argv[1])",
-      arg,
-    ]);
+    const result = await runProcess(process.execPath, [script, arg]);
     expect(result.stdout).toBe(arg);
   });
 

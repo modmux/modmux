@@ -5,6 +5,7 @@ import {
   clearModelResolverCache,
   resolveModelForEndpoint,
 } from "@modmux/gateway";
+import { hideSavedSignIn } from "../support/copilot.ts";
 
 const TEST_GITHUB_TOKEN = "ghu_modmux_test_token";
 
@@ -25,6 +26,7 @@ afterEach(() => {
 });
 
 function stubLiveModels(models: Array<Record<string, unknown>>): void {
+  hideSavedSignIn();
   vi.stubEnv("MODMUX_GITHUB_TOKEN", TEST_GITHUB_TOKEN);
   vi.stubGlobal("fetch", (input: string | URL | Request) => {
     const url = input instanceof Request ? input.url : String(input);
