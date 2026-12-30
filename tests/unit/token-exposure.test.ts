@@ -34,12 +34,12 @@ afterEach(async () => {
   await rm(dir, { recursive: true });
 });
 
-/** Puts a program on PATH that records how it was called. */
-async function installRecorder(name: string): Promise<void> {
+/** Puts a program on PATH that records how it was called, and prints `output`. */
+async function installRecorder(name: string, output = ""): Promise<void> {
   const path = join(dir, name);
   await writeFile(
     path,
-    `#!/bin/sh\nprintf '%s\\n' "$@" > "${dir}/args"\ncat > "${dir}/input"\n`,
+    `#!/bin/sh\nprintf '%s\\n' "$@" > "${dir}/args"\ncat > "${dir}/input"\necho '${output}'\n`,
   );
   await chmod(path, 0o755);
 }
@@ -68,7 +68,7 @@ describe.skipIf(process.platform === "win32")("saving a token", () => {
   });
 
   test("sends it to PowerShell as input, not arguments", async () => {
-    await installRecorder("pwsh");
+    await installRecorder("pwsh", "STORED");
     await winCredWrite("modmux", "copilot", token.accessToken);
     expect(await recorded("args")).not.toContain("secret");
     const password = Buffer.from(await recorded("input"), "base64");
@@ -85,7 +85,7 @@ describe.skipIf(process.platform === "win32")("saving a token", () => {
   ] as const)(
     "removes an older token file once %s has the token",
     async (_name, program, createStore) => {
-      await installRecorder(program);
+      await installRecorder(program, "STORED");
       const file = new FileTokenStore(join(dir, ".modmux"));
       await file.save({ ...token, accessToken: "older" });
       await createStore(file).save(token);
@@ -150,6 +150,7 @@ describe.skipIf(process.platform === "win32")("Credential Manager", () => {
   test("reads again after a write", async () => {
     await installPowerShell("NOT_FOUND");
     expect(await winCredRead("modmux")).toBeNull();
+    await installPowerShell("STORED");
     await winCredWrite("modmux", "copilot", "saved");
     await installPowerShell(stored);
     expect(await winCredRead("modmux")).toBe("saved");
@@ -162,6 +163,19 @@ describe.skipIf(process.platform === "win32")("Credential Manager", () => {
     await expect(winCredRead("modmux")).rejects.toThrow("exited with code 1");
     vi.setSystemTime(Date.now() + 30_000);
     expect(await winCredRead("modmux")).toBe("saved");
+  });
+
+  test("reports a write that PowerShell stopped early, without repeating it", async () => {
+    await installPowerShell("");
+    await expect(winCredWrite("modmux", "copilot", "saved")).rejects.toThrow(
+      "stopped early",
+    );
+    expect(await runs()).toBe(1);
+  });
+
+  test("reports a read that PowerShell stopped early", async () => {
+    await installPowerShell("");
+    await expect(winCredRead("modmux")).rejects.toThrow("stopped early");
   });
 
   describe("token store", () => {
@@ -188,6 +202,12 @@ describe.skipIf(process.platform === "win32")("Credential Manager", () => {
       await installPowerShell("", 1);
       await file().save(older);
       expect(await new WindowsCredentialManagerStore().load()).toEqual(older);
+    });
+
+    test("saves to the file when PowerShell stops early", async () => {
+      await installPowerShell("");
+      await new WindowsCredentialManagerStore().save(newer);
+      expect(await file().load()).toEqual(newer);
     });
 
     test("reports a failed read", async () => {

@@ -17,6 +17,9 @@ const ERROR_NOT_FOUND = 1168;
 /** What the read script prints when there is no such credential. */
 const NOT_FOUND = "NOT_FOUND";
 
+/** What the write script prints when Windows has stored the password. */
+const STORED = "STORED";
+
 /** UTF-16 bytes with a terminating null character, as earlier versions stored. */
 function toWide(s: string): Uint8Array<ArrayBuffer> {
   const ab = new ArrayBuffer((s.length + 1) * 2);
@@ -48,7 +51,10 @@ public struct CREDENTIAL {
     public string UserName;
 }`.trim();
 
-/** The script reads the password from stdin, as Base64 of its UTF-16 bytes. */
+/**
+ * The script reads the password from stdin, as Base64 of its UTF-16 bytes, and
+ * prints `STORED`.
+ */
 function buildWriteScript(target: string, username: string): string {
   return `
 $ErrorActionPreference = 'Stop'
@@ -74,7 +80,8 @@ try {
     if (-not [CredMan]::CredWriteW([ref]$Cred, 0)) { throw 'CredWriteW failed' }
 } finally {
     [System.Runtime.InteropServices.Marshal]::FreeHGlobal($Cred.CredentialBlob)
-}`.trim();
+}
+Write-Host '${STORED}'`.trim();
 }
 
 /**
@@ -112,21 +119,20 @@ try {
 }`.trim();
 }
 
-async function psInvoke(
-  script: string,
-  { capture = false, input }: { capture?: boolean; input?: string } = {},
-): Promise<string> {
+/** Runs a script and returns what it prints, which must not be empty. */
+async function psInvoke(script: string, input?: string): Promise<string> {
   const args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script];
+  let stdout: string | null = null;
   let lastErr: Error = new Error("PowerShell unavailable");
   for (const exe of ["pwsh", "powershell.exe"]) {
     try {
       const out = await runProcess(exe, args, {
         input,
-        output: capture ? "capture" : "ignore",
         timeoutMs: POWERSHELL_TIMEOUT_MS,
       });
       if (out.success) {
-        return out.stdout;
+        stdout = out.stdout;
+        break;
       }
       lastErr = new Error(
         out.stderr.trim() || `${exe} exited with code ${out.code}`,
@@ -135,11 +141,19 @@ async function psInvoke(
       lastErr = e instanceof Error ? e : new Error(String(e));
     }
   }
-  throw lastErr;
+  if (stdout === null) throw lastErr;
+  // Microsoft Defender can end PowerShell with a successful exit code. Running
+  // the script again would only repeat what it blocked.
+  if (!stdout.trim()) {
+    throw new Error(
+      "PowerShell stopped early. Security software may have blocked it.",
+    );
+  }
+  return stdout;
 }
 
 async function readPassword(target: string): Promise<string | null> {
-  const out = await psInvoke(buildReadScript(target), { capture: true });
+  const out = await psInvoke(buildReadScript(target));
   for (const line of out.split(/\r?\n/)) {
     if (line.trim() === NOT_FOUND) return null;
     if (!line.startsWith("TOKEN=")) continue;
@@ -159,7 +173,10 @@ let lastRead: {
   expiresAt: number;
 } | null = null;
 
-/** Stores a password in Credential Manager, replacing any earlier one. */
+/**
+ * Stores a password in Credential Manager, replacing any earlier one. Throws if
+ * it was not stored.
+ */
 export async function winCredWrite(
   target: string,
   username: string,
@@ -167,9 +184,10 @@ export async function winCredWrite(
 ): Promise<void> {
   try {
     // Other programs can read a command's arguments, so send the password as input.
-    await psInvoke(buildWriteScript(target, username), {
-      input: btoa(String.fromCharCode(...toWide(password))),
-    });
+    await psInvoke(
+      buildWriteScript(target, username),
+      btoa(String.fromCharCode(...toWide(password))),
+    );
   } finally {
     lastRead = null;
   }
