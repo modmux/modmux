@@ -93,6 +93,14 @@ describe.skipIf(process.platform === "win32")("LinuxServiceManager", () => {
     expect(await manager.checkRunning()).toBe(false);
   });
 
+  test("says where to run modmux when there is no systemctl", async () => {
+    const { home } = await homeWithUnit();
+    vi.stubEnv("PATH", await makeTempDir());
+    const manager = new LinuxServiceManager(home);
+    await expect(manager.checkRunning()).rejects.toThrow("outside it");
+    await expect(manager.stop()).rejects.toThrow("outside it");
+  });
+
   test("install writes no unit file when systemd cannot be reached", async () => {
     const home = await makeTempDir();
     const systemctl = await stubFailingStop(NO_BUS);

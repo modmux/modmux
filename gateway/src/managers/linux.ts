@@ -2,6 +2,7 @@ import {
   createDirectory,
   exists,
   getEnv,
+  type ProcessResult,
   remove,
   runProcess,
   writeFile,
@@ -86,14 +87,25 @@ async function runCommand(
   }
 }
 
+/** Runs `systemctl --user`. Throws only if there is no systemctl. */
+async function userSystemctl(...args: string[]): Promise<ProcessResult> {
+  try {
+    return await runProcess("systemctl", ["--user", ...args]);
+  } catch {
+    throw new Error(
+      "Could not find systemctl, which controls the Modmux service.\n" +
+        "If this is a container, run modmux outside it, where you installed the service.",
+    );
+  }
+}
+
 /** Throws if the user's systemd cannot be reached. */
 async function readServiceState(): Promise<string> {
-  const { success, stdout, stderr } = await runProcess("systemctl", [
-    "--user",
+  const { success, stdout, stderr } = await userSystemctl(
     "show",
     "--property=ActiveState",
     SERVICE_NAME,
-  ]);
+  );
   if (!success) {
     throw new Error(
       `Could not reach systemd for this user: ${stderr.trim()}\n` +
@@ -242,11 +254,7 @@ export class LinuxServiceManager implements ServiceManager {
 
   async stop(): Promise<void> {
     // Waits for the service to end, and kills it if that takes too long.
-    const { success, stderr } = await runProcess("systemctl", [
-      "--user",
-      "stop",
-      SERVICE_NAME,
-    ]);
+    const { success, stderr } = await userSystemctl("stop", SERVICE_NAME);
     // It also fails when systemd has not loaded the service.
     if (success || STOPPED_STATES.includes(await readServiceState())) return;
     throw new Error(`Could not stop the Modmux service: ${stderr.trim()}`);
