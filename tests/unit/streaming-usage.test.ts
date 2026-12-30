@@ -98,7 +98,7 @@ test("estimateTokens — rounds up fractional tokens", () => {
 // ---------------------------------------------------------------------------
 
 test("anthropicStreamEventToOpenAI — message_delta with usage emits stop chunk + usage chunk", () => {
-  const state = makeStreamState("gpt-4o");
+  const state = makeStreamState("gpt-4o", { includeUsage: true });
   const event: StreamEvent = {
     type: "message_delta",
     delta: { type: "stop_reason", stop_reason: "end_turn" },
@@ -128,7 +128,7 @@ test("anthropicStreamEventToOpenAI — message_delta with usage emits stop chunk
 });
 
 test("anthropicStreamEventToOpenAI — message_delta without usage emits only stop chunk", () => {
-  const state = makeStreamState("gpt-4o");
+  const state = makeStreamState("gpt-4o", { includeUsage: true });
   const event: StreamEvent = {
     type: "message_delta",
     delta: { type: "stop_reason", stop_reason: "end_turn" },

@@ -411,12 +411,16 @@ const USAGE_CHUNK = `data: ${JSON.stringify({
 })}\n\n`;
 const DONE = "data: [DONE]\n\n";
 
-function streamChat(path = "/v1/chat/completions"): Promise<Response> {
+function streamChat(
+  path = "/v1/chat/completions",
+  options: Record<string, unknown> = {},
+): Promise<Response> {
   return post(port, path, {
     model: "gpt-4o",
     max_tokens: 10,
     messages: [{ role: "user", content: "ping" }],
     stream: true,
+    ...options,
   });
 }
 
@@ -433,7 +437,6 @@ test.each([
     ending: "the answer has usage",
     answer: () =>
       eventStream(makeSSEChatChunk("Hi", "stop") + USAGE_CHUNK + DONE),
-    contains: '"total_tokens":9',
   },
   {
     ending: "the answer has a tool call",
@@ -455,6 +458,58 @@ test.each([
     assertStringIncludes(text, contains);
     assertEquals(text.split(DONE).length - 1, 1);
     assert(text.endsWith(DONE), "[DONE] must be last");
+  },
+);
+
+test("OpenAI /v1/chat/completions — stream ends with a usage chunk when include_usage is true", async () => {
+  stubCopilot({
+    answer: () =>
+      eventStream(makeSSEChatChunk("Hi", "stop") + USAGE_CHUNK + DONE),
+  });
+  const response = await streamChat("/v1/chat/completions", {
+    stream_options: { include_usage: true },
+  });
+  const events = (await response.text()).trimEnd().split("\n\n");
+
+  assertEquals(events.at(-1), "data: [DONE]");
+  const usageChunk = JSON.parse(events.at(-2)!.slice("data: ".length));
+  assertEquals(usageChunk.choices, []);
+  assertEquals(usageChunk.usage.total_tokens, 9);
+  assertStringIncludes(events.at(-3)!, '"finish_reason":"stop"');
+});
+
+test.each([
+  { name: "there are no stream_options", options: {} },
+  {
+    name: "include_usage is false",
+    options: { stream_options: { include_usage: false } },
+  },
+  { name: "stream_options is empty", options: { stream_options: {} } },
+  { name: "stream_options is null", options: { stream_options: null } },
+  { name: "stream_options is a string", options: { stream_options: "usage" } },
+  {
+    name: "include_usage is a string",
+    options: { stream_options: { include_usage: "false" } },
+  },
+])(
+  "OpenAI /v1/chat/completions — stream has no usage when $name",
+  async ({ options }) => {
+    let copilotRequest: { stream_options?: unknown } = {};
+    stubCopilot({
+      answer: async (request) => {
+        copilotRequest = await request.json();
+        return eventStream(makeSSEChatChunk("Hi", "stop") + USAGE_CHUNK + DONE);
+      },
+    });
+    const response = await streamChat("/v1/chat/completions", options);
+    const text = await response.text();
+
+    assertEquals(response.status, 200);
+    assertStringIncludes(text, '"finish_reason":"stop"');
+    assertEquals(text.includes('"usage"'), false);
+    assertEquals(text.includes('"choices":[]'), false);
+    assert(text.endsWith(DONE), "[DONE] must be last");
+    assertEquals(copilotRequest.stream_options, { include_usage: true });
   },
 );
 

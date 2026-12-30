@@ -140,6 +140,7 @@ const STREAM_CHUNK_ID = () => `chatcmpl-${generateMessageId()}`;
 export interface StreamState {
   id: string;
   model: string;
+  includeUsage: boolean;
   nextToolCallIndex: number;
   toolCallIndexByBlockIndex: Map<number, number>;
   usage?: {
@@ -149,10 +150,15 @@ export interface StreamState {
   };
 }
 
-export function makeStreamState(model: string): StreamState {
+/** With `includeUsage`, the stream has a usage chunk before `[DONE]`. */
+export function makeStreamState(
+  model: string,
+  { includeUsage = false } = {},
+): StreamState {
   return {
     id: STREAM_CHUNK_ID(),
     model,
+    includeUsage,
     nextToolCallIndex: 0,
     toolCallIndexByBlockIndex: new Map(),
   };
@@ -300,9 +306,9 @@ export function anthropicStreamEventToOpenAI(
           total_tokens: event.usage.input_tokens + event.usage.output_tokens,
         };
       }
-      // Emit the stop chunk, then a usage chunk if usage data is available
+      // Emit the stop chunk, then a usage chunk if the client asked for one
       const stopLine = `data: ${JSON.stringify(chunk)}\n\n`;
-      if (state.usage) {
+      if (state.includeUsage && state.usage) {
         const usageChunk: OpenAIStreamChunk = {
           id: state.id,
           object: "chat.completion.chunk",
