@@ -1,13 +1,13 @@
 import {
   execPath,
-  isPortFree,
+  isPortListening,
   os,
   processExists,
   runProcess,
 } from "@modmux/platform";
 import { basename } from "@std/path";
 import { PORT_CANDIDATES } from "./background-process.ts";
-import { loadConfig } from "./store.ts";
+import { DEFAULT_CONFIG, loadConfig } from "./store.ts";
 
 /** Also matches a download that is still named after its platform. */
 const MODMUX_PROGRAM = /^modmux[^\\/]*$/i;
@@ -108,7 +108,7 @@ async function isDaemonCommand(
   if (
     startCommand === null &&
     couldBeRenamed &&
-    (await isAnyModmuxPortInUse())
+    (await isAnyModmuxPortListening())
   ) {
     throw unknownProcessError(pid);
   }
@@ -116,13 +116,11 @@ async function isDaemonCommand(
 }
 
 /** Also checks the ports that modmux uses when the configured one is taken. */
-async function isAnyModmuxPortInUse(): Promise<boolean> {
-  const { port } = await loadConfig();
-  const lastPort = Math.min(port + PORT_CANDIDATES - 1, HIGHEST_PORT);
-  for (let candidate = port; candidate <= lastPort; candidate++) {
-    if (!(await isPortFree("127.0.0.1", candidate))) return true;
-  }
-  return false;
+async function isAnyModmuxPortListening(): Promise<boolean> {
+  const { port } = await loadConfig().catch(() => DEFAULT_CONFIG);
+  const ports = Array.from({ length: PORT_CANDIDATES }, (_, i) => port + i);
+  const validPorts = ports.filter((candidate) => candidate <= HIGHEST_PORT);
+  return (await Promise.all(validPorts.map(isPortListening))).includes(true);
 }
 
 /** Returns null if the command line cannot be read. */

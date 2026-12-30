@@ -20,10 +20,10 @@ vi.mock("../../../gateway/src/background-process.ts", async (original) => ({
 
 /** How the tests' own runtime starts modmux from source. */
 const sourceArgs = vi.hoisted((): string[] => []);
-const isPortFree = vi.hoisted(() => vi.fn());
+const isPortListening = vi.hoisted(() => vi.fn());
 vi.mock("@modmux/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@modmux/platform")>()),
-  isPortFree,
+  isPortListening,
   sourceArgs,
 }));
 
@@ -96,7 +96,7 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
     await mkdir(dir);
     pidFile = join(dir, "modmux.pid");
     spawnDetached.mockReset();
-    isPortFree.mockReset().mockResolvedValue(true);
+    isPortListening.mockReset().mockResolvedValue(false);
   });
 
   test("is not running without a PID file", async () => {
@@ -187,7 +187,7 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
   });
 
   test("keeps an older PID file whose process might be modmux", async () => {
-    isPortFree.mockResolvedValue(false);
+    isPortListening.mockResolvedValue(true);
     const daemon = await startStubbornDaemon("exit", "mm");
     await writeFile(pidFile, `${daemon.pid}\n`);
     expect(await getDaemonPid()).toBe(daemon.pid);
@@ -195,6 +195,26 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
     await expect(stopDaemon()).rejects.toThrow(`process ${daemon.pid}`);
     expect(isRunning(daemon)).toBe(true);
     expect(await readFile(pidFile, "utf8")).toBe(`${daemon.pid}\n`);
+  });
+
+  test("checks an older PID file even if the config is not valid", async () => {
+    const other = await startStubbornDaemon("exit", "other");
+    await writeFile(pidFile, `${other.pid}\n`);
+    vi.stubEnv("MODMUX_PORT", "not-a-port");
+    expect(await stopDaemon()).toBe(false);
+    expect(isRunning(other)).toBe(true);
+  });
+
+  test("keeps the PID file of a daemon that started during a check", async () => {
+    const other = await startStubbornDaemon("exit", "other");
+    const daemon = await startDaemonFrom("modmux.mjs");
+    await writeFile(pidFile, `${other.pid}\n`);
+    isPortListening.mockImplementationOnce(async () => {
+      await writeFile(pidFile, `${daemon.pid}\n11435\n`);
+      return false;
+    });
+    expect(await getDaemonPid()).toBe(null);
+    expect(await getDaemonPid()).toBe(daemon.pid);
   });
 
   test("starts when an older PID file names a program without the port", async () => {

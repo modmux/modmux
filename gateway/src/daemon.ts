@@ -195,7 +195,8 @@ export async function getDaemonPid(): Promise<number | null> {
   const record = await readDaemonRecord();
   if (record === null) return null;
   if (await isProbablyDaemon(record.pid, record.command)) return record.pid;
-  await removePid();
+  // A new daemon can have started during the check, which can take seconds.
+  if ((await readDaemonRecord())?.pid === record.pid) await removePid();
   return null;
 }
 

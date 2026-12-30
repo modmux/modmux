@@ -30,6 +30,7 @@ export { promptAndWaitForEnter } from "./prompt.ts";
 export {
   type HttpServer,
   isPortFree,
+  isPortListening,
   serveHttp,
   type ServeOptions,
 } from "./server.ts";

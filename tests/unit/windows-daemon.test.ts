@@ -6,19 +6,19 @@ const NO_MATCH = "INFO: No tasks are running which match the criteria.";
 const BLOCKED = Symbol("blocked");
 
 const runProcess = vi.hoisted(() => vi.fn());
-const isPortFree = vi.hoisted(() => vi.fn());
+const isPortListening = vi.hoisted(() => vi.fn());
 vi.mock("@modmux/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@modmux/platform")>()),
   execPath: "/tools/gateway.exe",
   runProcess,
-  isPortFree,
+  isPortListening,
 }));
 
 const outputs: Record<string, string | typeof BLOCKED> = {};
 
 beforeEach(async () => {
   await useTempHome(); // Its config names the port
-  isPortFree.mockResolvedValue(true);
+  isPortListening.mockResolvedValue(false);
   outputs["tasklist.exe"] = BLOCKED;
   outputs.powershell = BLOCKED;
   runProcess.mockImplementation((command: string) => {
@@ -91,14 +91,14 @@ test("throws for a possible renamed daemon only while the port is in use", async
   outputs.powershell = encoded(String.raw`"C:\José\mm.exe" --daemon`);
   expect(await isWindowsDaemon(42)).toBe(false);
   // As when another program has the configured port, 11435.
-  isPortFree.mockImplementation((_, port) => Promise.resolve(port !== 11436));
+  isPortListening.mockImplementation((port) => Promise.resolve(port === 11436));
   await expect(isWindowsDaemon(42)).rejects.toThrow("process 42");
 });
 
 test("checks no port above the highest one", async () => {
   vi.stubEnv("MODMUX_PORT", "65530");
-  isPortFree.mockImplementation((_, port) =>
-    port > 65535 ? Promise.reject(new RangeError()) : Promise.resolve(true),
+  isPortListening.mockImplementation((port) =>
+    port > 65535 ? Promise.reject(new RangeError()) : Promise.resolve(false),
   );
   outputs["tasklist.exe"] = row("other.exe");
   outputs.powershell = encoded(String.raw`"C:\other.exe" --daemon`);
