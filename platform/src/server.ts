@@ -1,6 +1,7 @@
 import {
   createServer as createHttpServer,
   type IncomingMessage,
+  request as httpRequest,
   type ServerResponse,
 } from "node:http";
 import {
@@ -15,6 +16,7 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 const NO_TIMEOUT = 0;
 /** Windows retries a refused connection for seconds. */
 const LOCAL_CONNECT_TIMEOUT_MS = 500;
+const LOCAL_ANSWER_TIMEOUT_MS = 5_000;
 /** Node allows 16 KiB, which long tokens and metadata headers can exceed. */
 const MAX_HEADER_BYTES = 256 * 1024;
 
@@ -226,5 +228,39 @@ export function isPortListening(port: number): Promise<boolean> {
     socket.setTimeout(LOCAL_CONNECT_TIMEOUT_MS, () => finish(false));
     socket.on("connect", () => finish(true));
     socket.on("error", () => finish(false));
+  });
+}
+
+/**
+ * Sends an empty POST request to a program on this computer. Returns null if it
+ * does not answer within 5 seconds. Unlike `fetch`, this never goes through the
+ * proxy in `HTTP_PROXY`.
+ */
+export async function postToLocalPort(
+  port: number,
+  path: string,
+): Promise<{ status: number; body: string } | null> {
+  if (!(await isPortListening(port))) return null;
+  return new Promise((resolve) => {
+    const request = httpRequest(
+      { host: "127.0.0.1", port, path, method: "POST" },
+      (response) => {
+        let body = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => (body += chunk));
+        response.on("end", () =>
+          finish({ status: response.statusCode ?? 0, body }),
+        );
+        response.on("error", () => finish(null));
+      },
+    );
+    const timeout = setTimeout(() => finish(null), LOCAL_ANSWER_TIMEOUT_MS);
+    const finish = (answer: { status: number; body: string } | null) => {
+      clearTimeout(timeout);
+      request.destroy();
+      resolve(answer);
+    };
+    request.on("error", () => finish(null));
+    request.end();
   });
 }

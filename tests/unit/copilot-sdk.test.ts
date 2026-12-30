@@ -4,6 +4,7 @@ import {
   __resetCopilotSdkTestDeps,
   __resetCopilotSdkTestState,
   __setCopilotSdkTestDeps,
+  clearQuotaCache,
   fetchGitHubCopilotQuota,
   selectGitHubQuotaSnapshot,
 } from "../../gateway/src/copilot-sdk.ts";
@@ -262,3 +263,31 @@ test.each([
     assertEquals(authorization, expected);
   },
 );
+
+test("a usage lookup does not fill the cache again after it was cleared", async () => {
+  const usage = {
+    quota_snapshots: {
+      premium_interactions: {
+        entitlement: 300,
+        remaining: 250,
+        unlimited: false,
+        overage_count: 0,
+        overage_permitted: false,
+        percent_remaining: 83,
+      },
+    },
+  };
+  let fetchCalls = 0;
+  setDeps({
+    tokenValue: token(),
+    fetchImpl: () => {
+      fetchCalls++;
+      if (fetchCalls === 1) clearQuotaCache();
+      return Promise.resolve(makeResponse(usage));
+    },
+  });
+  for (const _ of [1, 2, 3]) {
+    assertEquals((await fetchGitHubCopilotQuota())?.status, "authenticated");
+  }
+  assertEquals(fetchCalls, 2);
+});

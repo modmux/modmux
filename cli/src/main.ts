@@ -49,7 +49,12 @@ import {
 import { keypress, mapKey } from "../../gateway/src/input.ts";
 import { fetchModelList } from "../../providers/src/models.ts";
 import { getLogPath, log } from "../../gateway/src/log.ts";
-import { startServer, tokenFromVariable } from "@modmux/gateway";
+import {
+  forgetSignInInRunningModmux,
+  type RunningModmux,
+  startServer,
+  tokenFromVariable,
+} from "@modmux/gateway";
 
 export { authenticate, getStoredToken, isTokenValid } from "./auth.ts";
 export type { AuthToken } from "../../gateway/src/token.ts";
@@ -117,16 +122,7 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
   }
 
   if (sub === "logout") {
-    try {
-      await logout();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.error(`Error: Could not delete your saved sign-in: ${message}`);
-      exit(1);
-    }
-    console.log(
-      `Logged out. Run '${CANONICAL_CLI_NAME} auth login' to re-authenticate.`,
-    );
+    await cmdLogout();
     return;
   }
 
@@ -166,6 +162,41 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
   console.log(
     `  Expires : ${expiresStr} (${daysLeft} day${daysLeft !== 1 ? "s" : ""})`,
   );
+}
+
+async function cmdLogout(): Promise<void> {
+  const problems: string[] = [];
+  try {
+    await logout();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    problems.push(`Could not delete your saved sign-in: ${message}`);
+  }
+
+  // Even if the sign-in stays: when it cannot be read, this still ends access.
+  let runningModmux: RunningModmux | undefined;
+  try {
+    runningModmux = await forgetSignInInRunningModmux();
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message : String(error));
+  }
+
+  if (problems.length > 0) {
+    for (const problem of problems) console.error(`Error: ${problem}`);
+    exit(1);
+  }
+  console.log(
+    `Logged out. Run '${CANONICAL_CLI_NAME} auth login' to re-authenticate.`,
+  );
+  if (runningModmux === "uses-token-variable") {
+    console.log(
+      `${APP_NAME} is still running with the token in MODMUX_GITHUB_TOKEN. Run '${CANONICAL_CLI_NAME} stop' to end that.`,
+    );
+  } else if (runningModmux === "forgot") {
+    console.log(
+      `${APP_NAME} is still running, but agents cannot use it until you sign in again.`,
+    );
+  }
 }
 
 async function readStoredToken(): Promise<
@@ -439,9 +470,10 @@ async function cmdDoctor(): Promise<void> {
   console.log(`Last 5 errors: ${lastErrors}`);
 }
 
+type StoredToken = Awaited<ReturnType<typeof readStoredToken>>;
+
 /** The service ends by itself when it has no sign-in to use. */
-async function reportInstalledServiceState(): Promise<void> {
-  const token = await readStoredToken();
+async function reportInstalledServiceState(token: StoredToken): Promise<void> {
   if (token === "unreadable") return;
   if (!isTokenValid(token)) {
     console.log(
@@ -455,6 +487,18 @@ async function reportInstalledServiceState(): Promise<void> {
 
 async function cmdInstallService(): Promise<void> {
   try {
+    const token = await readStoredToken();
+    const canServiceRun = token !== "unreadable" && isTokenValid(token);
+    if (
+      !canServiceRun &&
+      ((await getDaemonManager().isRunning()) ||
+        (await getServiceManager().isRunning()))
+    ) {
+      throw new Error(
+        `${APP_NAME} is running, but to start again its login service needs a valid saved sign-in. Run '${CANONICAL_CLI_NAME} auth login', then try again. Nothing was changed.`,
+      );
+    }
+
     // Stop any running daemon before installing system service
     await getDaemonManager().stop();
 
@@ -463,7 +507,7 @@ async function cmdInstallService(): Promise<void> {
       console.log(`${APP_NAME} service installed.`);
       console.log(`  Config: ${result.configPath}`);
       console.log(`  Binary: ${result.binaryPath}`);
-      await reportInstalledServiceState();
+      await reportInstalledServiceState(token);
     } else {
       console.log(`${APP_NAME} service is already installed.`);
     }
@@ -753,6 +797,23 @@ function applySettingChange(
   }
 }
 
+/**
+ * Ends the daemon if it has no GitHub token to use. It never starts a sign-in:
+ * only a command that a person runs may do that.
+ */
+async function endUnlessSignedIn(): Promise<void> {
+  if (tokenFromVariable()) return;
+  const token = await readStoredToken();
+  if (token === "unreadable") exit(1);
+  if (isTokenValid(token)) return;
+  await log(
+    "error",
+    `Nobody is signed in, or the sign-in has expired, so the daemon did not start. ${HOW_TO_SIGN_IN_AND_START}`,
+  );
+  // After any other code, systemd would start the service again and again.
+  exit(0);
+}
+
 /** Runs the command in `args`. */
 export async function main(): Promise<void> {
   requireTrustedCertificates();
@@ -779,17 +840,7 @@ export async function main(): Promise<void> {
         await log("warn", `Could not write ${pidFile}: ${String(error)}`);
       }
     }
-    // Not ensureAuthenticated(): only a command that a person runs may sign in.
-    const token = await readStoredToken();
-    if (token === "unreadable") exit(1);
-    if (!isTokenValid(token)) {
-      await log(
-        "error",
-        `Nobody is signed in, or the sign-in has expired, so the daemon did not start. ${HOW_TO_SIGN_IN_AND_START}`,
-      );
-      // After any other code, systemd would start the service again and again.
-      exit(0);
-    }
+    await endUnlessSignedIn();
     try {
       const srv = await startServer();
       // Daemon stays alive until the server stops (e.g. on SIGTERM / shutdown).

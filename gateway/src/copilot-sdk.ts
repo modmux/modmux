@@ -63,6 +63,8 @@ export function __resetCopilotSdkTestDeps(): void {
 
 let cachedQuotaData: GitHubCopilotUsageData | null = null;
 let lastFetchTime = 0;
+/** Changes whenever the cache is cleared. */
+let quotaCacheGeneration = 0;
 let cachedTokenFingerprint: string | null = null;
 const CACHE_DURATION_MS = 60_000;
 
@@ -294,6 +296,7 @@ async function fetchInternalUsage(
     return cachedQuotaData;
   }
 
+  const generation = quotaCacheGeneration;
   try {
     const user = await fetchCopilotUser(token.accessToken);
     if (!user) {
@@ -310,7 +313,11 @@ async function fetchInternalUsage(
       return buildUsageData("error");
     }
 
-    return cacheUsageData(fingerprint, toUsageData(user, selected));
+    const usage = toUsageData(user, selected);
+    // The sign-in can have been deleted while GitHub answered.
+    return generation === quotaCacheGeneration
+      ? cacheUsageData(fingerprint, usage)
+      : usage;
   } catch (error) {
     const status = isAuthenticationError(error) ? "unauthenticated" : "error";
     await copilotSdkRuntimeDeps.log("warn", "Failed to fetch Copilot quota", {
@@ -354,6 +361,7 @@ export function clearQuotaCache(): void {
   cachedQuotaData = null;
   lastFetchTime = 0;
   cachedTokenFingerprint = null;
+  quotaCacheGeneration++;
 }
 
 export function __resetCopilotSdkTestState(): void {

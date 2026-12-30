@@ -165,6 +165,25 @@ tail -50 ~/.modmux/modmux.log
 If the backend remains unavailable, inspect `~/.modmux/modmux.log` for quota
 lookup failures.
 
+## Modmux does not start at login
+
+The service from `modmux install-service` ends when nobody is signed in or the
+sign-in has expired. Sign in, then start it:
+
+```bash
+modmux auth login
+modmux start
+```
+
+## Modmux still runs after logout
+
+`modmux auth logout` keeps Modmux running, but it forgets your sign-in. Agents
+get an error until you run `modmux auth login`. Answers already under way can
+still finish. To end Modmux too, run `modmux stop`.
+
+If Modmux was started with `MODMUX_GITHUB_TOKEN`, it keeps using that token, and
+`modmux auth logout` says so.
+
 ## "Your keyring is locked" on Linux
 
 Modmux cannot read your sign-in while your keyring is locked, for example after
