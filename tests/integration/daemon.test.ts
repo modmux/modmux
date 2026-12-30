@@ -1,10 +1,11 @@
 /** Integration tests for the daemon's lifecycle, run through the modmux CLI. */
 
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, assertEquals, assertMatch } from "@std/assert";
 import { isPortFree, serveHttp } from "@modmux/platform";
 import { beforeEach, describe, onTestFinished, test, vi } from "vitest";
+import { getDaemonPid, getDaemonPort } from "../../gateway/src/daemon.ts";
 import { isDaemon } from "../../gateway/src/daemon-process.ts";
 import { runModmux } from "../support/run-modmux.ts";
 import { makeTempDir, useTempHome } from "../support/temp-dir.ts";
@@ -41,13 +42,13 @@ async function saveMadeUpSignIn(): Promise<void> {
 /** Runs `modmux start`, and ends the daemon with the test if it still runs. */
 async function startModmux(): Promise<{ stdout: string; port: number }> {
   const { stdout, stderr, code } = await runModmux("start");
-  assertEquals({ stderr, code }, { stderr: "", code: 0 });
-  const [pid, port] = (await readFile(join(configDir, "modmux.pid"), "utf8"))
-    .split("\n")
-    .map(Number);
+  const pid = await getDaemonPid();
   onTestFinished(async () => {
-    if (await isDaemon(pid)) process.kill(pid, "SIGKILL");
+    if (pid !== null && (await isDaemon(pid))) process.kill(pid, "SIGKILL");
   });
+  assertEquals({ stderr, code }, { stderr: "", code: 0 });
+  const port = await getDaemonPort();
+  assert(port !== null, "modmux start did not leave a daemon running");
   return { stdout: stdout.trim(), port };
 }
 
