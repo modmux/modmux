@@ -105,6 +105,40 @@ test("fails when an older modmux runs beside one that confirms", async () => {
   await expect(forgetSignInInRunningModmux()).rejects.toThrow("older Modmux");
 });
 
+test("models of the old account that arrive late are not kept", async () => {
+  const [old, next] = ["claude-sonnet-4", "claude-sonnet-5"];
+  const models = [{ id: old }];
+  let answer = () => {};
+  const mayAnswer = new Promise<void>((resolve) => (answer = resolve));
+  let waiting = 0;
+  stubCopilot({
+    models,
+    beforeSetup: async ({ url }) => {
+      if (!url.endsWith("/models") || models[0].id === next) return;
+      waiting++;
+      await mayAnswer;
+    },
+  });
+  await savePort((await startGateway()).port);
+  const listModels = () =>
+    Promise.all([
+      resolveModel("claude-sonnet"),
+      getModelCatalog().then(({ modelIds }) => modelIds[0]),
+      resolveModelForEndpoint(next, "chat_completions", {}, "strict").then(
+        ({ rejected }) => (rejected ? old : next),
+      ),
+    ]);
+
+  const late = listModels();
+  await vi.waitFor(() => expect(waiting).toBe(3));
+  await forgetSignInInRunningModmux();
+  answer();
+  expect(await late).toEqual([old, old, old]);
+
+  models[0] = { id: next };
+  expect(await listModels()).toEqual([next, next, next]);
+});
+
 test("the next account gets its own models at once", async () => {
   const [first, next] = ["claude-sonnet-4", "claude-sonnet-5"];
   const models = [{ id: first }];

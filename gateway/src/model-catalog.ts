@@ -23,6 +23,8 @@ interface CachedCatalog {
 const DEFAULT_CATALOG_TTL_MS = 60_000;
 
 let cachedLiveCatalog: CachedCatalog | null = null;
+/** Changes whenever the cache is cleared. */
+let cacheGeneration = 0;
 
 function emptySets(): ModelEndpointSets {
   return { chat: new Set(), responses: new Set(), all: [] };
@@ -34,6 +36,7 @@ function toModelIds(all: CopilotModel[]): string[] {
 
 export function clearModelCatalogCache(): void {
   cachedLiveCatalog = null;
+  cacheGeneration++;
 }
 
 export async function getModelCatalog(
@@ -51,9 +54,12 @@ export async function getModelCatalog(
     };
   }
 
+  const generation = cacheGeneration;
   try {
     const sets = await fetchModelEndpointSets();
-    cachedLiveCatalog = { sets, fetchedAt: now };
+    if (generation === cacheGeneration) {
+      cachedLiveCatalog = { sets, fetchedAt: now };
+    }
     return {
       sets,
       modelIds: toModelIds(sets.all),

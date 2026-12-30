@@ -17,8 +17,8 @@ const stub = vi.hoisted(() => ({
   logout: vi.fn<() => Promise<void>>(),
   forgetSignIn: vi.fn(),
   startServer: vi.fn(() => Promise.resolve({ finished: Promise.resolve() })),
-  service: { install: vi.fn(), isRunning: vi.fn() },
-  daemon: { isRunning: vi.fn(), stop: vi.fn() },
+  service: { install: vi.fn(), isInstalled: vi.fn(), isRunning: vi.fn() },
+  daemon: { isRunning: vi.fn(), start: vi.fn(), stop: vi.fn() },
 }));
 
 vi.mock("@modmux/platform", async (importOriginal) => ({
@@ -194,3 +194,36 @@ test.each([
     expect(stub.service.install).not.toHaveBeenCalled();
   },
 );
+
+test.each([
+  ["auth login", ["auth", "login"]],
+  ["a sign-in that another command needs", ["start"]],
+])("a running modmux switches to the new account after %s", async (_, args) => {
+  stub.loadSignIn.mockResolvedValue(null);
+  stub.forgetSignIn.mockResolvedValue("forgot");
+  stub.daemon.start.mockResolvedValue({ already: true, port: 1 });
+  expect((await run(...args)).code).toBe(0);
+  // Before that, modmux would read the old sign-in again.
+  expect(stub.authenticate).toHaveBeenCalledBefore(stub.forgetSignIn);
+});
+
+test("a sign-in counts even if a running modmux may keep the old account", async () => {
+  stub.forgetSignIn.mockRejectedValue(new Error("Run 'modmux stop'."));
+  const { code, output } = await run("auth", "login");
+  expect(code).toBe(0);
+  expect(output).toContain("Authenticated successfully.");
+  expect(output).toContain("Run 'modmux stop'. Then run 'modmux start'");
+});
+
+test("auth login says when a running modmux uses MODMUX_GITHUB_TOKEN", async () => {
+  stub.forgetSignIn.mockResolvedValue("uses-token-variable");
+  const { code, output } = await run("auth", "login");
+  expect(code).toBe(0);
+  expect(output).toMatch(/running.*MODMUX_GITHUB_TOKEN.*modmux restart/);
+});
+
+test("a failed sign-in leaves a running modmux alone", async () => {
+  stub.authenticate.mockRejectedValue(new Error("Device flow expired."));
+  expect((await run("auth", "login")).code).toBe(1);
+  expect(stub.forgetSignIn).not.toHaveBeenCalled();
+});

@@ -27,6 +27,8 @@ const CACHE_TTL_MS = 60_000;
 
 let cachedSets: ModelEndpointSets | null = null;
 let cacheExpiresAt = 0;
+/** Changes whenever the cache is cleared. */
+let cacheGeneration = 0;
 
 /**
  * Emergency static fallbacks used only when the /models API is unavailable.
@@ -66,20 +68,23 @@ function categoryRank(category?: string): number {
 async function getModelEndpointSets(): Promise<ModelEndpointSets> {
   if (cachedSets && Date.now() < cacheExpiresAt) return cachedSets;
 
-  const emptySets: ModelEndpointSets = {
+  const generation = cacheGeneration;
+  let sets: ModelEndpointSets = {
     chat: new Set<string>(),
     responses: new Set<string>(),
     all: [] as CopilotModel[],
   };
   try {
-    cachedSets = await fetchModelEndpointSets();
+    sets = await fetchModelEndpointSets();
   } catch (error) {
     // A new sign-in must work at once.
-    if (error instanceof TokenInvalidError) return emptySets;
-    cachedSets = emptySets;
+    if (error instanceof TokenInvalidError) return sets;
   }
-  cacheExpiresAt = Date.now() + CACHE_TTL_MS;
-  return cachedSets;
+  if (generation === cacheGeneration) {
+    cachedSets = sets;
+    cacheExpiresAt = Date.now() + CACHE_TTL_MS;
+  }
+  return sets;
 }
 
 /**
@@ -157,6 +162,7 @@ function staticFallbackCandidates(
 export function clearModelResolverCache(): void {
   cachedSets = null;
   cacheExpiresAt = 0;
+  cacheGeneration++;
 }
 
 export async function resolveModelForEndpoint(

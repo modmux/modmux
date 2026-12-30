@@ -41,7 +41,6 @@ To sign in again, or with another account, run:
 
 ```bash
 modmux auth login
-modmux restart
 ```
 
 If `modmux auth status` says that it uses `MODMUX_GITHUB_TOKEN`, change or
