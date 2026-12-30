@@ -10,8 +10,10 @@ on:
       - .github/workflows/build.yml
       - .github/actions/setup/**
       - scripts/compile-bun.ts
+      - scripts/compiled-modmux.ts
       - scripts/fake-github.ts
       - scripts/smoke-test.ts
+      - scripts/smoke-test-login-service.ts
       - scripts/sync-version.ts
 
 permissions:
@@ -63,6 +65,14 @@ jobs:
         run: pnpm compile:bun ${{ matrix.platform }}
       - name: Test program
         run: node scripts/smoke-test.ts "$PROGRAM"
+      # systemd runs a user's services only with a login session, or with this.
+      - name: Let user services run (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - name: Test login service
+        run: node scripts/smoke-test-login-service.ts "$PROGRAM"
       # These two systems can also run programs for the other processor.
       - name: Check processor and signature (macOS)
         if: runner.os == 'macOS'

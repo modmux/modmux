@@ -9,7 +9,6 @@
 // or ended processes seem to keep running.
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
   copyFile,
@@ -23,7 +22,12 @@ import {
 import { type AddressInfo, createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import {
+  isRunning,
+  prepareCommands,
+  runTests,
+  waitForHealth,
+} from "./compiled-modmux.ts";
 import {
   ANSWER,
   GITHUB_TOKEN,
@@ -31,8 +35,6 @@ import {
   startFakeGitHub,
 } from "./fake-github.ts";
 
-const COMMAND_TIMEOUT_MS = 60_000;
-const START_TIMEOUT_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const isWindows = process.platform === "win32";
 
@@ -44,17 +46,6 @@ const STAND_INS = {
   busctl: 1,
   "secret-tool": 1,
 };
-
-interface CommandResult {
-  code: number | null;
-  output: string;
-}
-
-interface Health {
-  status: string;
-  pid: number;
-  version: string;
-}
 
 const builtProgram = process.argv[2];
 if (!builtProgram) throw new Error("Name the program to test");
@@ -83,6 +74,8 @@ const env: Record<string, string> = {
   MODMUX_CREDENTIAL_TARGET: "modmux-smoke-test",
   MODMUX_GITHUB_TOKEN: GITHUB_TOKEN,
 };
+
+const { modmux, expectModmux } = prepareCommands(program, env);
 
 /** Only what Windows and PowerShell need, so no setting of the user applies. */
 function windowsEnv(): Record<string, string> {
@@ -129,60 +122,6 @@ async function findFreePort(): Promise<number> {
   return port;
 }
 
-async function modmux(
-  args: string[],
-  extraEnv: Record<string, string> = {},
-): Promise<CommandResult> {
-  const child = spawn(program, args, {
-    env: { ...env, ...extraEnv },
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: COMMAND_TIMEOUT_MS,
-  });
-  let output = "";
-  for (const stream of [child.stdout, child.stderr]) {
-    stream.setEncoding("utf8").on("data", (text: string) => (output += text));
-  }
-  // "exit", because "close" would also wait for the daemon it may leave running.
-  const [code] = (await once(child, "exit")) as [number | null];
-  await sleep(50); // For the last output
-  console.log(`  $ modmux ${args.join(" ")} (exit ${code})`);
-  console.log(output.trim().replace(/^/gm, "    "));
-  return { code, output };
-}
-
-async function expectModmux(
-  args: string[],
-  { code, says }: { code: number; says: string },
-  extraEnv?: Record<string, string>,
-): Promise<void> {
-  const result = await modmux(args, extraEnv);
-  assert.equal(result.code, code, `Exit code of modmux ${args.join(" ")}`);
-  assert.ok(result.output.includes(says), `The output does not say "${says}"`);
-}
-
-/** Waits until modmux answers: it says that it runs once its process exists. */
-async function waitForHealth(onPort = port): Promise<Health> {
-  const deadline = Date.now() + START_TIMEOUT_MS;
-  for (;;) {
-    try {
-      const response = await fetch(`http://127.0.0.1:${onPort}/health`);
-      return (await response.json()) as Health;
-    } catch (error) {
-      if (Date.now() > deadline) throw error;
-      await sleep(100);
-    }
-  }
-}
-
-function isRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Asks for an answer as an agent does. */
 function ask(path: string, options: object = {}): Promise<Response> {
   return fetch(`http://127.0.0.1:${port}${path}`, {
@@ -204,7 +143,7 @@ async function expectStopped(pid: number): Promise<void> {
   await expectModmux(["status"], { code: 1, says: "Not running" });
 }
 
-const tests: Record<string, () => Promise<void>> = {
+const tests = {
   async "shows its version and help"() {
     await expectModmux(["--version"], { code: 0, says: `Modmux v${version}` });
     await expectModmux(["--help"], { code: 0, says: "Usage: modmux" });
@@ -220,7 +159,7 @@ const tests: Record<string, () => Promise<void>> = {
       code: 0,
       says: `Modmux is running on http://localhost:${port}`,
     });
-    const health = await waitForHealth();
+    const health = await waitForHealth(port);
     assert.equal(health.status, "ok");
     assert.equal(health.version, version);
     await expectModmux(["status"], {
@@ -253,23 +192,23 @@ const tests: Record<string, () => Promise<void>> = {
   },
 
   async "starts only once"() {
-    const { pid } = await waitForHealth();
+    const { pid } = await waitForHealth(port);
     await expectModmux(["start"], {
       code: 0,
       says: "Modmux is already running",
     });
-    assert.equal((await waitForHealth()).pid, pid);
+    assert.equal((await waitForHealth(port)).pid, pid);
   },
 
   async restarts() {
-    const before = await waitForHealth();
+    const before = await waitForHealth(port);
     await expectModmux(["restart"], { code: 0, says: "Modmux is running on" });
-    assert.notEqual((await waitForHealth()).pid, before.pid);
+    assert.notEqual((await waitForHealth(port)).pid, before.pid);
     assert.ok(!isRunning(before.pid), "The old process still runs");
   },
 
   async "refuses a damaged upgrade"() {
-    const { pid } = await waitForHealth();
+    const { pid } = await waitForHealth(port);
     const contents = await readFile(program);
     github.release = {
       tag: "v999.0.0",
@@ -282,12 +221,12 @@ const tests: Record<string, () => Promise<void>> = {
       says: "Your installed version was not changed",
     });
     assert.equal(sha256Of(await readFile(program)), sha256Of(contents));
-    assert.equal((await waitForHealth()).pid, pid);
+    assert.equal((await waitForHealth(port)).pid, pid);
   },
 
   // The new program is the same one, because no newer one exists yet.
   async "upgrades itself while it runs"() {
-    const before = await waitForHealth();
+    const before = await waitForHealth(port);
     const contents = await readFile(program);
     github.release!.program = contents;
     await expectModmux(["upgrade"], {
@@ -295,12 +234,12 @@ const tests: Record<string, () => Promise<void>> = {
       says: "Modmux upgraded to v999.0.0",
     });
     github.release = null;
-    assert.notEqual((await waitForHealth()).pid, before.pid);
+    assert.notEqual((await waitForHealth(port)).pid, before.pid);
     assert.ok(!isRunning(before.pid), "The old process still runs");
   },
 
   async "stops, and leaves nothing behind"() {
-    await expectStopped((await waitForHealth()).pid);
+    await expectStopped((await waitForHealth(port)).pid);
     await expectModmux(["stop"], { code: 0, says: "Modmux is not running." });
     assert.deepEqual(await readdir(programDir), [basename(program)]);
   },
@@ -308,7 +247,7 @@ const tests: Record<string, () => Promise<void>> = {
   async "says so without internet access"() {
     github.online = false;
     await expectModmux(["start"], { code: 0, says: "Modmux is running on" });
-    const { pid } = await waitForHealth();
+    const { pid } = await waitForHealth(port);
     const response = await ask("/v1/chat/completions");
     assert.equal(response.status, 503);
     await expectStopped(pid);
@@ -339,29 +278,8 @@ const tests: Record<string, () => Promise<void>> = {
   },
 };
 
-async function showLog(): Promise<void> {
-  const log = join(home, ".modmux", "modmux.log");
-  console.error(`modmux.log:\n${await readFile(log, "utf8").catch(String)}`);
-}
-
-let failed = false;
-const startedAt = Date.now();
-try {
-  for (const [name, test] of Object.entries(tests)) {
-    console.log(`\n${name}`);
-    await test();
-  }
-  const seconds = ((Date.now() - startedAt) / 1000).toFixed(0);
-  console.log(
-    `\nAll ${Object.keys(tests).length} tests passed in ${seconds} s.`,
-  );
-} catch (error) {
-  failed = true;
-  console.error("\nFAILED:", error);
-  await showLog();
-} finally {
-  if (failed) await modmux(["stop"]);
-  // Windows can keep a program locked for a moment after it ended.
-  await rm(dir, { recursive: true, force: true, maxRetries: 20 });
-}
-process.exit(failed ? 1 : 0);
+const passed = await runTests(tests, join(home, ".modmux", "modmux.log"));
+if (!passed) await modmux(["stop"]);
+// Windows can keep a program locked for a moment after it ended.
+await rm(dir, { recursive: true, force: true, maxRetries: 20 });
+process.exit(passed ? 0 : 1);
