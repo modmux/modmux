@@ -61,7 +61,6 @@ function detectAssetName(): string | null {
 
 async function upgradeMise(tool: MiseTool): Promise<void> {
   const before = await checkModmux();
-  const oldVersionDir = await findSelectedVersion(tool.name);
   console.log("Upgrading via mise...");
   const { success, code } = await runMise("upgrade", tool.name, {
     output: "terminal",
@@ -81,7 +80,7 @@ async function upgradeMise(tool: MiseTool): Promise<void> {
   const program = programInVersion(tool, execPath, versionDir);
   const version = await readVersion(program);
   // mise also succeeds when a pinned version or a release's age holds it back.
-  if (versionDir === oldVersionDir && !isNewerVersion(version, VERSION)) {
+  if (!isNewerVersion(version, VERSION)) {
     console.log(
       `mise installed no newer version of Modmux. This is version ${VERSION}.`,
     );

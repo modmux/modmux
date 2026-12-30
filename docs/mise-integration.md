@@ -40,6 +40,9 @@ modmux restart
 Do not restart modmux from a mise `postinstall` hook. mise runs the hook before
 the login service can see the new version.
 
+The login service starts the version that mise's global config selects, also
+when a project selects another one.
+
 ### The login service with mise 2026.8 or earlier
 
 These versions make no `global` link beside the installed versions. Run

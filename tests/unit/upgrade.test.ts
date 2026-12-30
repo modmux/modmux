@@ -382,6 +382,16 @@ describe("upgrade of a mise install", () => {
     expect(calls.at(-1)).toBe(`${programOf("0.9.0")} restart`);
   });
 
+  test("does not call it an upgrade when mise installs an older version", async () => {
+    mocks.daemonIsRunning.mockResolvedValue(true);
+    const calls = stubMise({ selected: null, upgradesTo: "0.7.1" });
+    await upgrade();
+    expect(calls).not.toContainEqual(expect.stringContaining("restart"));
+    expect(output.log).toHaveBeenLastCalledWith(
+      expect.stringContaining("no newer version"),
+    );
+  });
+
   test("upgrades when the selected version is not installed yet", async () => {
     const calls = stubMise({ selected: null, upgradesTo: "0.9.0" });
     await upgrade();
