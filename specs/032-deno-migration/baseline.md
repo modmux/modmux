@@ -90,7 +90,44 @@ The daemon used 59 MiB RSS afterwards.
   numbers.
 - Modmux reports the requested model name, so the upstream model that answered
   is not known.
-- `streaming-performance_test.ts` is not a substitute. Its empty temporary `HOME`
-  hides the stored sign-in, so it normally skips the measurement. If a GitHub
-  token is available another way, such as `GH_TOKEN` or `gh auth token`, it calls
-  Copilot and prints figures for a single request.
+- At v0.8.0, `streaming-performance_test.ts` was not a substitute. Its empty
+  temporary `HOME` hid the stored sign-in, so it normally skipped the
+  measurement. If a GitHub token was available another way, such as `GH_TOKEN` or
+  `gh auth token`, it called Copilot and printed figures for a single request.
+  Its replacement, `streaming-performance.test.ts`, uses a fake Copilot and checks
+  the order of events, not their timing.
+
+### After M2: Time Modmux Adds
+
+Measured on 2026-12-29 to check that replacing the `Deno.*` calls (M2) did not
+slow streaming down. No request went to Copilot, so these numbers cannot be
+compared with the ones above.
+
+| Median (10th to 90th percentile) | Without modmux | v0.8.0 (`57cd83b`) | M2 (`4c69009`) |
+| -------------------------------- | -------------: | -----------------: | -------------: |
+| Response headers                 | 0.5 ms (0.3–0.6) | 2.1 ms (1.3–2.4) | 2.6 ms (1.7–3.1) |
+| Added before the first chunk     | 0.6 ms (0.4–0.8) | 3.2 ms (2.2–3.7) | 4.1 ms (2.6–4.7) |
+| Added to the total time          | 0.6 ms (0.5–0.8) | 3.1 ms (2.2–3.6) | 3.8 ms (2.7–4.6) |
+| Delay of each event              | 0.2 ms (0.1–0.4) | 0.6 ms (0.4–1.1) | 0.7 ms (0.4–1.2) |
+| 5,000 events sent at once        | 5.1 ms (4.0–12.5) | 9.5 ms (7.4–17.8) | 10.6 ms (8.6–19.2) |
+| RSS after the paced requests     | | 59.2 MiB (58.4–61.0) | 58.1 MiB (57.9–58.4) |
+| Peak RSS                         | | 72.5 MiB (71.8–73.2) | 71.9 MiB (71.5–72.8) |
+
+M2 adds 0.8 ms before the first chunk, about 0.1% of the 816 ms above. Memory did
+not change.
+
+Method, which `scripts/measure-streaming.ts` repeats for any two builds:
+
+- Both versions were compiled for linux-arm64 with Deno 2.9.10, from copies whose
+  Copilot and GitHub addresses were replaced by a fake Copilot on
+  `http://127.0.0.1:9911`. This compares the source, not Deno with Bun.
+- The builds, the fake and the client ran in one `node:26.15.1` container with no
+  network, a made-up token, and a new home directory for each daemon.
+- The fake waited 100 ms, then sent 6 events 20 ms apart. Each event held the time
+  it was sent, and the fake recorded how long it waited. "Added" is the client's
+  time minus the fake's own time.
+- There were 10 rounds. Each started both builds afresh, sent each 20 discarded
+  warm-up requests, then 40 paced requests and 5 of 5,000 events. The first build
+  asked changed with every request. An answer counted only with HTTP 200, every
+  event, and `message_stop`.
+- The connection to the fake was plain HTTP, so TLS to Copilot is not included.

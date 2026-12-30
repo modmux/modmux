@@ -74,8 +74,7 @@ modmux/
 ## Development Process
 
 1. Write failing tests first (TDD) in the appropriate `tests/` subdirectory
-   - Name the file `*.test.ts` to run it with Vitest, or `*_test.ts` if the code
-     it covers still uses `Deno.*`
+   - Name the file `*.test.ts`
 2. Implement the feature following the code style guidelines below
 3. Update documentation if API or behavior changes
 4. Run quality gates before committing: `pnpm quality`
@@ -101,7 +100,7 @@ To move a file from Deno to Vitest, run the converter, then `pnpm fmt`, and
 convert by hand what it lists:
 
 ```bash
-node scripts/deno-test-to-vitest.ts tests/contract/streaming-performance_test.ts
+node scripts/deno-test-to-vitest.ts tests/unit/example_test.ts
 ```
 
 ## Commands
@@ -112,21 +111,19 @@ pnpm dev                             # Open the TUI from source
 pnpm dev start                       # Pass a command to modmux
 
 # Quality gate (run before committing)
-pnpm quality                         # lint + fmt:check + check + test + test:vitest
+pnpm quality                         # lint + fmt:check + check + test
 
 pnpm lint                            # oxlint, plus deno lint until Deno is removed
 pnpm fmt                             # Format with oxfmt
 pnpm fmt:check                       # Check formatting
 pnpm check                           # Type-check with Deno
-pnpm typecheck                       # Type-check with tsc (known Deno.* errors until M2)
+pnpm typecheck                       # Type-check with tsc
 
 # Testing
-pnpm test                            # Tests not yet migrated to Vitest (*_test.ts)
-pnpm test:vitest                     # Tests migrated to Vitest (*.test.ts)
-pnpm test:vitest tests/unit/         # Unit tests
-pnpm test:vitest tests/contract/     # Contract tests
-pnpm test tests/contract/            # Contract tests not yet migrated
-pnpm test:vitest tests/integration/  # Integration tests
+pnpm test                            # All tests
+pnpm test tests/unit/                # Unit tests
+pnpm test tests/contract/            # Contract tests
+pnpm test tests/integration/         # Integration tests
 
 # Building
 pnpm compile                         # Compile binary → bin/modmux
