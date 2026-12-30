@@ -66,8 +66,8 @@ Two structural rules back this up:
 - **Arguments.** `Deno.args` holds only application arguments, but
   `process.argv` also contains the executable and script paths. The wrapper
   returns `process.argv.slice(2)`, because the CLI dispatches on `args[0]`
-  (`cli/src/main.ts`). The offset must be confirmed inside a `bun build
-  --compile` binary by the binary smoke tests.
+  (`cli/src/main.ts`). The offset is the same inside a `bun build
+  --compile` binary, where Bun puts a virtual path in `process.argv[1]`.
 - **Platform and architecture identifiers.** Node reports `win32`, `x64`, and
   `arm64`; Deno reported `windows`, `x86_64`, and `aarch64`. Code that compares
   these values includes service-manager selection

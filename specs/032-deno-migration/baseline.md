@@ -131,3 +131,49 @@ Method, which `scripts/measure-streaming.ts` repeats for any two builds:
   asked changed with every request. An answer counted only with HTTP 200, every
   event, and `message_stop`.
 - The connection to the fake was plain HTTP, so TLS to Copilot is not included.
+
+## Compiled With Bun (#41)
+
+Measured on 2026-12-29 with Bun 1.5.0 and Deno 2.9.10. Both builds come from the
+same source, so this compares the compilers. "Trimmed" adds Bun's experimental
+`--trim`, which `scripts/compile-bun.ts` does not use.
+
+| Size, MiB     |  Deno |   Bun | Bun, trimmed |
+| ------------- | ----: | ----: | -----------: |
+| darwin-arm64  |  68.9 | 133.3 |         68.5 |
+| darwin-x64    |       | 144.0 |              |
+| linux-arm64   | 106.5 | 138.2 |         77.8 |
+| linux-x64     |       | 154.0 |              |
+| windows-arm64 |  74.4 | 142.5 |              |
+| windows-x64   |  81.2 | 155.3 |              |
+
+| `modmux --version`, median | Deno | Bun | Bun, trimmed |
+| -------------------------- | ---: | --: | -----------: |
+| darwin-arm64               | 50 ms | 25 ms | 25 ms |
+| linux-arm64, in Docker     | 53 ms | 17 ms | 16 ms |
+| windows-arm64, in a virtual machine | 420 ms | 103 ms | |
+| Peak RSS, darwin-arm64     | 40.6 MiB | 27.8 MiB | 28.0 MiB |
+
+| Streaming on linux-arm64, median | Deno | Bun | Bun, trimmed |
+| -------------------------------- | ---: | --: | -----------: |
+| Added before the first chunk     | 2.7 ms | 1.9 ms | 1.9 ms |
+| Added to the total time          | 3.0 ms | 2.0 ms | 2.0 ms |
+| Delay of each event              | 0.6 ms | 0.4 ms | 0.4 ms |
+| 5,000 events sent at once        | 12.1 ms | 6.0 ms | 6.5 ms |
+| RSS after the paced requests     | 58 MiB | 39 MiB | 39 MiB |
+| Peak RSS                         | 79 MiB | 59 MiB | 59 MiB |
+
+Start-up times are from 20 runs, or 8 on Windows. Streaming used
+`scripts/measure-streaming.ts` with one round in each of four containers at once,
+each on its own CPU cores. Memory is from a single round in one container,
+because containers that run together share the program's memory pages.
+
+| Minimum system | Deno         | Bun                      |
+| -------------- | ------------ | ------------------------ |
+| macOS          | 12           | 13                       |
+| Linux          | glibc 2.27   | glibc 2.17, kernel 3.10  |
+| Windows        | not measured | 10 version 1809          |
+| x64 processor  | not measured | SSE4.2 (Nehalem or newer) |
+
+The macOS and glibc versions were read from the programs. The others are from
+Bun's documentation.

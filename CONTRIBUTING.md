@@ -122,6 +122,8 @@ pnpm test tests/integration/         # Integration tests
 
 # Building
 pnpm compile                         # Compile binary → bin/modmux
+pnpm compile:bun                     # Compile with Bun → bin/modmux-<platform>
+pnpm compile:bun all                 # The same for every platform, on macOS
 pnpm sync-version                    # Sync version across artifacts
 
 # Specs
