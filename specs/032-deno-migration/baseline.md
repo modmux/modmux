@@ -136,7 +136,7 @@ Method, which `scripts/measure-streaming.ts` repeats for any two builds:
 
 Measured on 2026-12-29 with Bun 1.5.0 and Deno 2.9.10. Both builds come from the
 same source, so this compares the compilers. "Trimmed" adds Bun's experimental
-`--trim`, which `scripts/compile-bun.ts` does not use.
+`--trim`. Release builds use it since #42.
 
 | Size, MiB     |  Deno |   Bun | Bun, trimmed |
 | ------------- | ----: | ----: | -----------: |
@@ -177,3 +177,23 @@ because containers that run together share the program's memory pages.
 
 The macOS and glibc versions were read from the programs. The others are from
 Bun's documentation.
+
+## Release Builds With Bun (#42)
+
+Measured on 2026-12-30 with Bun 1.5.0, `--trim` and
+`--trim-without=CrashReport`.
+
+| Size, MiB     | v0.8.0 | Bun | Bun, trimmed |
+| ------------- | -----: | --: | -----------: |
+| darwin-arm64  |   67.0 | 133.0 | 68.5 |
+| darwin-x64    |   79.4 | 143.7 | 75.0 |
+| linux-arm64   |  103.0 | 136.2 | 77.7 |
+| linux-x64     |  102.1 | 151.9 | 85.0 |
+| windows-arm64 |   72.1 | 142.2 | 84.5 |
+| windows-x64   |   78.7 | 155.1 | 90.0 |
+
+Start-up time and streaming did not change. The exception is darwin-x64 on Apple
+silicon, where Rosetta starts the trimmed program in 286 ms instead of 58 ms.
+
+`--trim` without `--aot` removes only Bun's command line, `--watch` and `--hot`.
+It keeps crash reporting, so both options are needed.

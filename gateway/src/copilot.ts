@@ -40,10 +40,7 @@ export async function startDeviceFlow(): Promise<DeviceFlowState> {
     });
   } catch (err) {
     if (isTlsCertError(err)) {
-      console.error(
-        "[modmux] TLS certificate error during device flow. " +
-          "Re-run with: DENO_TLS_CA_STORE=system modmux auth login",
-      );
+      console.error("[modmux] TLS certificate error during device flow.");
       throw new TlsCertificateError();
     }
     throw err;
@@ -100,10 +97,7 @@ export async function pollForToken(
       });
     } catch (err) {
       if (isTlsCertError(err)) {
-        console.error(
-          "[modmux] TLS certificate error during token poll. " +
-            "Re-run with: DENO_TLS_CA_STORE=system modmux auth login",
-        );
+        console.error("[modmux] TLS certificate error during token poll.");
         throw new TlsCertificateError();
       }
       throw err;

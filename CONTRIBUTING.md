@@ -79,7 +79,8 @@ modmux/
 2. Implement the feature following the code style guidelines below
 3. Update documentation if API or behavior changes
 4. Run quality gates before committing: `pnpm quality`. CI also runs
-   `pnpm test:bun`, and both test commands on Windows and macOS.
+   `pnpm test:bun`, and both test commands on Windows. The macOS tests are a
+   separate workflow, which GitHub can cancel when it has no Mac runner.
 5. Commit using [conventional commit](https://www.conventionalcommits.org/)
    format
 
@@ -130,11 +131,21 @@ pnpm compile                         # Compile binary → bin/modmux
 pnpm compile:bun                     # Compile with Bun → bin/modmux-<platform>
 pnpm compile:bun all                 # The same for every platform, on macOS
 pnpm sync-version                    # Sync version across artifacts
+gh workflow run build.yml            # Build the release files without publishing
 
 # Specs
 lean-spec board                      # View spec status
 lean-spec validate                   # Validate all specs
 ```
+
+## Releasing
+
+1. Check that `version` in `deno.json` matches the tag you will push, such as
+   `0.9.0` for `v0.9.0`.
+2. Push the tag. `release.yml` runs `Quality` and the Windows and macOS tests,
+   builds the programs and publishes them.
+3. If a job fails because no runner was free, rerun only the failed jobs within
+   7 days. Nothing is published until every build passes.
 
 ## Code Style
 

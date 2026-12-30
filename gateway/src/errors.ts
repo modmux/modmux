@@ -56,8 +56,9 @@ export class TlsCertificateError extends NetworkError {
   constructor() {
     super(
       "TLS certificate error detected (likely a corporate proxy or VPN). " +
-        "Set DENO_TLS_CA_STORE=system and re-run Modmux — " +
-        "see docs/troubleshooting.md for details.",
+        "Install your organization's root certificate in the system's " +
+        "certificate store, then try again. See " +
+        "https://github.com/modmux/modmux/blob/main/docs/troubleshooting.md",
     );
     this.name = "TlsCertificateError";
   }

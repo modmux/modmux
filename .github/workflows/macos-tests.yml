@@ -1,0 +1,21 @@
+name: macOS tests
+
+# Apart from ci.yml, because GitHub cancels these when it has no Mac runner, which
+# must not mark CI as failed.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call: # release.yml waits for these too
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/test

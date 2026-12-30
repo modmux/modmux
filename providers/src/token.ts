@@ -67,10 +67,7 @@ async function fetchTokenEndpoint(
     });
   } catch (err) {
     if (isTlsCertError(err)) {
-      console.error(
-        "[modmux] TLS certificate error during token exchange. " +
-          "Re-run with DENO_TLS_CA_STORE=system (see docs/troubleshooting.md)",
-      );
+      console.error("[modmux] TLS certificate error during token exchange.");
       throw new TlsCertificateError();
     }
     throw err;

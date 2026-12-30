@@ -23,6 +23,13 @@ deno task install
 Download a platform build from
 [GitHub Releases](https://github.com/modmux/modmux/releases).
 
+Releases after 0.8.0 need at least:
+
+- macOS 13
+- Windows 10 version 1809
+- Linux with glibc 2.17 (not Alpine)
+- on x64, a processor with SSE4.2 (most made since 2009)
+
 ### Via Mise
 
 ```bash
