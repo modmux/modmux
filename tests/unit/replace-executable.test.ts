@@ -1,4 +1,5 @@
 import {
+  mkdir,
   mkdtemp,
   readdir,
   readFile,
@@ -74,6 +75,14 @@ describe("replaceExecutable", () => {
     );
     expect(await readFile(program, "utf8")).toBe("old");
     expect(await readdir(dir)).toEqual(["modmux.exe"]);
+  });
+
+  test("does not move a folder that has the program's name", async () => {
+    const folder = join(dir, "modmux");
+    await mkdir(folder);
+    await expect(replaceExecutable(folder, NEW_PROGRAM)).rejects.toThrow();
+    expect((await readdir(dir)).sort()).toEqual(["modmux", "modmux.exe"]);
+    expect(await readdir(folder)).toEqual([]);
   });
 
   test("keeps the old program when the new one cannot be written", async () => {

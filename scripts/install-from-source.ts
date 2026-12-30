@@ -1,5 +1,6 @@
 import { parse as parseToml, stringify as stringifyToml } from "@std/toml";
 import { fromFileUrl, join, resolve } from "@std/path";
+import { getServiceManager } from "../gateway/src/managers/mod.ts";
 import { replaceExecutable } from "../cli/src/replace-executable.ts";
 import { isModmuxRunning, restartWith } from "../cli/src/running-modmux.ts";
 import { runCompile } from "./compile.ts";
@@ -52,7 +53,8 @@ async function compileProgram(repoRoot: string): Promise<Uint8Array> {
     await runCompile({ cwd: repoRoot, output });
     return await Deno.readFile(output);
   } finally {
-    await Deno.remove(dir, { recursive: true });
+    // A virus scanner can still be reading the program on Windows.
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 }
 
@@ -198,12 +200,6 @@ async function main(): Promise<void> {
   await replaceExecutable(outputPath, program);
   console.log(`\nInstalled modmux to ${outputPath}`);
 
-  if (wasRunning && !(await restartWith(outputPath))) {
-    console.error(
-      "Could not restart modmux. Run 'modmux restart' to use the new version.",
-    );
-  }
-
   const alreadyInPath = isInSessionPath(installDir);
 
   // Current session: update mise.local.toml so the shell hook picks it up
@@ -259,6 +255,22 @@ async function main(): Promise<void> {
   console.log(
     "\nOverride install directory with MODMUX_INSTALL_DIR environment variable.",
   );
+
+  // Last, because it can wait for the user to sign in to GitHub.
+  if (wasRunning) await restartModmux(outputPath);
+}
+
+async function restartModmux(program: string): Promise<void> {
+  console.log("\nRestarting modmux...");
+  if (!(await restartWith(program))) {
+    console.error(
+      "Could not restart modmux. Run 'modmux restart' to use the new version.",
+    );
+  } else if (await getServiceManager().isInstalled()) {
+    console.log(
+      `The login service starts the program it was set up with. If that is not ${program}, run 'modmux install-service' again.`,
+    );
+  }
 }
 
 if (import.meta.main) {
