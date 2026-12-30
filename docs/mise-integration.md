@@ -54,9 +54,12 @@ To upgrade without using Mise, use the built-in upgrade command:
 modmux upgrade
 ```
 
-This fetches the latest release from GitHub, replaces the running binary, and
-restarts the service if it was running. Works regardless of how modmux was
-installed.
+This fetches the latest release from GitHub, checks that the download matches
+the SHA-256 value published with it, replaces the running binary, and restarts
+the service if it was running. Works regardless of how modmux was installed.
+
+When you upgrade from 0.8.0 or earlier, the old version can keep running in the
+background. Run `modmux restart` once the upgrade has finished.
 
 ## Service management tasks
 

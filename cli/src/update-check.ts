@@ -99,7 +99,8 @@ function comparePrerelease(a: string[], b: string[]): number {
   return 0;
 }
 
-function isNewerVersion(candidate: string, current: string): boolean {
+/** Whether `candidate` comes after `current`. False if either is not a version. */
+export function isNewerVersion(candidate: string, current: string): boolean {
   const candidateVersion = parseVersion(candidate);
   const currentVersion = parseVersion(current);
   if (candidateVersion === null || currentVersion === null) return false;
@@ -175,7 +176,3 @@ function printNotification(latestVersion: string): void {
   );
   console.error(`Run 'modmux upgrade' to update.\n`);
 }
-
-export const _test = {
-  isNewerVersion,
-};

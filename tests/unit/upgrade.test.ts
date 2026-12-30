@@ -2,9 +2,13 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { _test, upgrade } from "../../cli/src/upgrade.ts";
 
 const PROGRAM = "/opt/modmux/modmux";
+const ASSET = "modmux-linux-arm64";
 const NEW_PROGRAM = new Uint8Array([1, 2, 3]);
+const NEW_PROGRAM_SHA256 =
+  "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81";
 
 const mocks = vi.hoisted(() => ({
+  version: "",
   sourceArgs: [] as string[],
   runProcess: vi.fn(),
   replaceExecutable: vi.fn(),
@@ -25,6 +29,11 @@ vi.mock("@modmux/platform", async (importOriginal) => ({
     throw new Error(`exit ${code}`);
   },
 }));
+vi.mock("../../cli/src/version.ts", () => ({
+  get VERSION() {
+    return mocks.version;
+  },
+}));
 vi.mock("../../cli/src/replace-executable.ts", () => ({
   replaceExecutable: mocks.replaceExecutable,
 }));
@@ -33,18 +42,40 @@ vi.mock("../../gateway/src/managers/mod.ts", () => ({
   getServiceManager: () => ({ isRunning: mocks.serviceIsRunning }),
 }));
 
-function publishRelease(tag: string, download: Response): void {
-  const release = {
-    tag_name: tag,
-    assets: [
-      { name: "modmux-linux-arm64", browser_download_url: "https://dl.test/" },
-    ],
-  };
-  vi.stubGlobal("fetch", (url: string) =>
-    Promise.resolve(
-      url === "https://dl.test/" ? download : Response.json(release),
+interface Release {
+  tag?: string;
+  program?: Response;
+  manifest?: Response;
+  assetNames?: string[];
+}
+
+function manifestWith(...binaries: unknown[]): Response {
+  return Response.json({ version: "999.0.0", binaries });
+}
+
+function publishRelease({
+  tag = "v999.0.0",
+  program = new Response(NEW_PROGRAM),
+  manifest = manifestWith(
+    { filename: "modmux-linux-x64", sha256: "0".repeat(64) },
+    { filename: ASSET, sha256: NEW_PROGRAM_SHA256 },
+  ),
+  assetNames = [ASSET, "release-manifest.json"],
+}: Release = {}): void {
+  const responses: Record<string, Response> = {
+    "https://api.github.com/repos/modmux/modmux/releases/latest": Response.json(
+      {
+        tag_name: tag,
+        assets: assetNames.map((name) => ({
+          name,
+          browser_download_url: `https://dl.test/${name}`,
+        })),
+      },
     ),
-  );
+    [`https://dl.test/${ASSET}`]: program,
+    "https://dl.test/release-manifest.json": manifest,
+  };
+  vi.stubGlobal("fetch", (url: string) => Promise.resolve(responses[url]));
 }
 
 const output = {
@@ -56,11 +87,12 @@ beforeEach(() => {
   vi.resetAllMocks();
   output.log.mockImplementation(() => {});
   output.error.mockImplementation(() => {});
+  mocks.version = "0.8.0";
   mocks.sourceArgs = [];
   mocks.daemonIsRunning.mockResolvedValue(false);
   mocks.serviceIsRunning.mockResolvedValue(false);
   mocks.runProcess.mockResolvedValue({ success: true, code: 0 });
-  publishRelease("v999.0.0", new Response(NEW_PROGRAM));
+  publishRelease();
 });
 
 describe("upgrade", () => {
@@ -99,12 +131,89 @@ describe("upgrade", () => {
     );
   });
 
-  test("changes nothing when the download fails", async () => {
+  test.each<[string, Release, string]>([
+    [
+      "the download fails",
+      { program: new Response(null, { status: 503 }) },
+      "HTTP 503",
+    ],
+    [
+      "the download is a web page",
+      { program: new Response("<html>Sign in</html>") },
+      "SHA-256",
+    ],
+    [
+      "the download is cut off",
+      { program: new Response(NEW_PROGRAM.slice(0, 2)) },
+      "SHA-256",
+    ],
+    [
+      "the release has no manifest",
+      { assetNames: [ASSET] },
+      "release-manifest.json",
+    ],
+    [
+      "the manifest cannot be downloaded",
+      { manifest: new Response(null, { status: 404 }) },
+      "HTTP 404",
+    ],
+    [
+      "the manifest is a web page",
+      { manifest: new Response("<html>Sign in</html>") },
+      "release-manifest.json",
+    ],
+    [
+      "the manifest lists no programs",
+      { manifest: Response.json({ version: "999.0.0" }) },
+      "release-manifest.json",
+    ],
+    [
+      "the manifest lists only other programs",
+      {
+        manifest: manifestWith({
+          filename: "modmux-linux-x64",
+          sha256: NEW_PROGRAM_SHA256,
+        }),
+      },
+      "release-manifest.json",
+    ],
+    [
+      "the manifest has no value for the program",
+      { manifest: manifestWith({ filename: ASSET }) },
+      "release-manifest.json",
+    ],
+    [
+      "the manifest has a malformed value",
+      { manifest: manifestWith({ filename: ASSET, sha256: "039058c6" }) },
+      "release-manifest.json",
+    ],
+  ])("changes nothing when %s", async (_problem, release, message) => {
     mocks.daemonIsRunning.mockResolvedValue(true);
-    publishRelease("v999.0.0", new Response(null, { status: 503 }));
+    publishRelease(release);
     await expect(upgrade()).rejects.toThrow("exit 1");
     expect(mocks.replaceExecutable).not.toHaveBeenCalled();
     expect(mocks.runProcess).not.toHaveBeenCalled();
+    const errors = output.error.mock.calls.flat().join("\n");
+    expect(errors).toContain(message);
+    expect(errors).toContain("was not changed");
+  });
+
+  test.each([
+    ["0.9.0-rc.1", "v0.8.0"],
+    ["0.9.0", "v0.9.0-rc.1"],
+    ["0.9.0", "v0.9.0"],
+  ])("does not move %s to %s", async (version, tag) => {
+    mocks.version = version;
+    publishRelease({ tag });
+    await upgrade();
+    expect(mocks.replaceExecutable).not.toHaveBeenCalled();
+  });
+
+  test("moves a pre-release to its final release", async () => {
+    mocks.version = "0.9.0-rc.1";
+    publishRelease({ tag: "v0.9.0" });
+    await upgrade();
+    expect(mocks.replaceExecutable).toHaveBeenCalledOnce();
   });
 
   test("reports a program it cannot replace", async () => {

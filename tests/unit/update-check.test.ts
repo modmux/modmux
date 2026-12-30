@@ -4,7 +4,10 @@ import { useTempHome } from "../support/temp-dir.ts";
 import { assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import { exists } from "@modmux/platform";
-import { _test, maybeNotifyUpdate } from "../../cli/src/update-check.ts";
+import {
+  isNewerVersion,
+  maybeNotifyUpdate,
+} from "../../cli/src/update-check.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -87,7 +90,7 @@ test("isNewerVersion compares semantic versions correctly", () => {
 
   for (const [candidate, current, expected] of cases) {
     assertEquals(
-      _test.isNewerVersion(candidate, current),
+      isNewerVersion(candidate, current),
       expected,
       `${candidate} and ${current}`,
     );
