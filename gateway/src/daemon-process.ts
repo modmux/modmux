@@ -16,6 +16,8 @@ const MODMUX_SOURCE = /(^|[\\/])cli[\\/]src[\\/]main\.ts$/;
 const RUNTIME_IMAGE = /^(deno|node|bun)\.exe$/i;
 const RUNTIME_WITH_ARGUMENTS = /(^|[\\/])(deno|node|bun)(\.exe)? /i;
 
+const HIGHEST_PORT = 65_535;
+
 /**
  * Whether `pid` is a running modmux daemon, and not another program that was
  * given the PID after the daemon ended. Throws if that cannot be determined.
@@ -116,8 +118,9 @@ async function isDaemonCommand(
 /** Also checks the ports that modmux uses when the configured one is taken. */
 async function isAnyModmuxPortInUse(): Promise<boolean> {
   const { port } = await loadConfig();
-  for (let offset = 0; offset < PORT_CANDIDATES; offset++) {
-    if (!(await isPortFree("127.0.0.1", port + offset))) return true;
+  const lastPort = Math.min(port + PORT_CANDIDATES - 1, HIGHEST_PORT);
+  for (let candidate = port; candidate <= lastPort; candidate++) {
+    if (!(await isPortFree("127.0.0.1", candidate))) return true;
   }
   return false;
 }

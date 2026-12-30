@@ -95,6 +95,16 @@ test("throws for a possible renamed daemon only while the port is in use", async
   await expect(isWindowsDaemon(42)).rejects.toThrow("process 42");
 });
 
+test("checks no port above the highest one", async () => {
+  vi.stubEnv("MODMUX_PORT", "65530");
+  isPortFree.mockImplementation((_, port) =>
+    port > 65535 ? Promise.reject(new RangeError()) : Promise.resolve(true),
+  );
+  outputs["tasklist.exe"] = row("other.exe");
+  outputs.powershell = encoded(String.raw`"C:\other.exe" --daemon`);
+  expect(await isWindowsDaemon(42)).toBe(false);
+});
+
 test("ignores other text that PowerShell prints", async () => {
   outputs["tasklist.exe"] = row("deno.exe");
   const command = String.raw`"C:\deno.exe" "C:\cli\src\main.ts" --daemon`;

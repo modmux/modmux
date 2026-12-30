@@ -156,21 +156,24 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
       const path = await writeDaemonScript(script);
       sourceArgs.splice(0, Infinity, path);
       onTestFinished(() => void sourceArgs.splice(0));
-      let daemon: ChildProcess | undefined;
+      const started = Promise.withResolvers<ChildProcess>();
       spawnDetached.mockImplementation(async (command, args) => {
-        daemon = await startProgram(command, args);
-        return daemon.pid;
+        const program = await startProgram(command, args);
+        started.resolve(program);
+        return program.pid;
       });
       const { port } = await startDaemon();
+      const daemon = await started.promise;
 
       // Another copy of modmux can run from elsewhere, and without a locale.
       sourceArgs.splice(0);
       vi.stubEnv("LANG", undefined);
       vi.stubEnv("LC_ALL", "C");
-      expect(await getDaemonPid()).toBe(daemon?.pid);
+      expect(await getDaemonPid()).toBe(daemon.pid);
       expect(await startDaemon()).toEqual({ already: true, port });
+      const ended = once(daemon, "exit");
       expect(await stopDaemon()).toBe(true);
-      expect(daemon && isRunning(daemon)).toBe(false);
+      expect(await ended).toEqual([null, "SIGTERM"]);
     },
   );
 
