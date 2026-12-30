@@ -1,9 +1,16 @@
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
-import { delimiter, dirname, join } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { exists } from "@modmux/platform";
 import { describe, expect, test, vi } from "vitest";
 import { LinuxServiceManager } from "../../gateway/src/managers/linux.ts";
+import { type Program, runProcessFrom } from "../support/programs.ts";
 import { makeTempDir } from "../support/temp-dir.ts";
+
+const runProcess = vi.hoisted(() => vi.fn());
+vi.mock("@modmux/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@modmux/platform")>()),
+  runProcess,
+}));
 
 const NO_BUS = "Failed to connect to bus: No medium found";
 const NOT_LOADED =
@@ -11,29 +18,22 @@ const NOT_LOADED =
 const CANCELED = "Job for modmux.service canceled.";
 
 /**
- * Puts a stand-in for systemctl on PATH whose `stop` fails with `stopError`.
- * Without a `state`, it cannot reach the user's systemd at all.
+ * Installs a stand-in for systemctl whose `stop` fails with `stopError`.
+ * Without a `state`, it cannot reach the user's systemd at all. Returns the
+ * list of commands that it runs.
  */
-async function stubFailingStop(stopError: string, state?: string) {
-  const dir = await makeTempDir();
-  const calls = join(dir, "calls");
-  const showState =
-    state === undefined
-      ? `echo "${NO_BUS}" >&2; exit 1`
-      : `echo ActiveState=${state}`;
-  await writeFile(
-    join(dir, "systemctl"),
-    `#!/bin/sh
-echo "$@" >> "${calls}"
-case "$*" in
-  *" stop "*) echo "${stopError}" >&2; exit 1 ;;
-  *" show "*) ${showState} ;;
-esac
-`,
-  );
-  await chmod(join(dir, "systemctl"), 0o755);
-  vi.stubEnv("PATH", `${dir}${delimiter}${process.env.PATH}`);
-  return { dir, calls: () => readFile(calls, "utf8") };
+function stubFailingStop(stopError: string, state?: string): string[] {
+  const calls: string[] = [];
+  const systemctl: Program = (args) => {
+    calls.push(args.join(" "));
+    if (args.includes("stop")) return { code: 1, stderr: stopError };
+    if (!args.includes("show")) return {};
+    return state === undefined
+      ? { code: 1, stderr: NO_BUS }
+      : { stdout: `ActiveState=${state}\n` };
+  };
+  runProcess.mockImplementation(runProcessFrom({ systemctl }));
+  return calls;
 }
 
 async function homeWithUnit() {
@@ -44,33 +44,34 @@ async function homeWithUnit() {
   return { home, unit };
 }
 
-// The stand-in is a shell script, which Windows cannot run.
 describe.skipIf(process.platform === "win32")("LinuxServiceManager", () => {
   test.each(["active", "activating", "deactivating"])(
     "stop throws when systemctl fails and the service is %s",
     async (state) => {
-      await stubFailingStop(CANCELED, state);
+      stubFailingStop(CANCELED, state);
       await expect(new LinuxServiceManager().stop()).rejects.toThrow(CANCELED);
     },
   );
 
   test("stop throws when systemd cannot be reached", async () => {
-    await stubFailingStop(NO_BUS);
+    stubFailingStop(NO_BUS);
     await expect(new LinuxServiceManager().stop()).rejects.toThrow(NO_BUS);
   });
 
   test.each(["inactive", "failed"])(
     "stop accepts a failure when the service is %s",
     async (state) => {
-      await stubFailingStop(NOT_LOADED, state);
+      stubFailingStop(NOT_LOADED, state);
       await new LinuxServiceManager().stop();
     },
   );
 
   test("install writes no unit file when systemd cannot be reached", async () => {
     const home = await makeTempDir();
-    const systemctl = await stubFailingStop(NO_BUS);
-    await writeFile(join(systemctl.dir, "modmux"), "", { mode: 0o755 });
+    stubFailingStop(NO_BUS);
+    const bin = await makeTempDir();
+    await writeFile(join(bin, "modmux"), "");
+    vi.stubEnv("PATH", bin);
     const manager = new LinuxServiceManager(home);
     await expect(manager.install()).rejects.toThrow(NO_BUS);
     expect(await manager.isInstalled()).toBe(false);
@@ -78,21 +79,21 @@ describe.skipIf(process.platform === "win32")("LinuxServiceManager", () => {
 
   test("uninstall keeps the unit file when the service does not stop", async () => {
     const { home, unit } = await homeWithUnit();
-    const systemctl = await stubFailingStop(NO_BUS);
+    const calls = stubFailingStop(NO_BUS);
     await expect(new LinuxServiceManager(home).uninstall()).rejects.toThrow(
       NO_BUS,
     );
     expect(await exists(unit)).toBe(true);
-    expect(await systemctl.calls()).not.toContain("disable");
+    expect(calls).not.toContainEqual(expect.stringContaining("disable"));
   });
 
   test("uninstall removes a service that is not loaded", async () => {
     const { home, unit } = await homeWithUnit();
-    const systemctl = await stubFailingStop(NOT_LOADED, "inactive");
+    const calls = stubFailingStop(NOT_LOADED, "inactive");
     expect(await new LinuxServiceManager(home).uninstall()).toEqual({
       removed: true,
     });
     expect(await exists(unit)).toBe(false);
-    expect(await systemctl.calls()).toContain("--user disable");
+    expect(calls).toContainEqual(expect.stringContaining("--user disable"));
   });
 });

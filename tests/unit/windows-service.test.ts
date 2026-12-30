@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { once } from "node:events";
 import { readFileSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
@@ -152,13 +153,17 @@ describe.skipIf(process.platform === "win32")("WindowsServiceManager", () => {
 
   test("does not end a program that reused an old daemon's PID", async () => {
     const other = spawn("sleep", ["30"]);
+    const otherEnded = once(other, "exit");
     await mkdir(join(dir, ".modmux"));
     await writeFile(pidFile, `${other.pid}\n`);
     daemonStartDelayMs = 100;
     await manager.install();
     await manager.stop();
+    expect(daemon?.pid).toBeDefined();
     expect(daemonIsRunning()).toBe(false);
-    expect(other.kill()).toBe(true);
+
+    other.kill("SIGKILL");
+    expect(await otherEnded).toEqual([null, "SIGKILL"]); // Not modmux's SIGTERM
   });
 
   test("is not installed where schtasks is blocked", async () => {
