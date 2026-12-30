@@ -135,18 +135,21 @@ On networks with TLS inspection (e.g. Zscaler, corporate VPNs with MITM
 proxies), Modmux may fail with certificate errors when contacting
 `api.github.com` or `api.githubcopilot.com`.
 
-The Modmux daemon is automatically started with `DENO_TLS_CA_STORE=system`,
-which makes it use the OS trust store and accept corporate CA certificates.
+Modmux trusts the certificates in your system's certificate store. Ask your IT
+team for your organization's root certificate and install it there, then restart
+Modmux.
 
-If the CLI itself fails before the daemon starts (e.g. during initial
-`auth login`), set the variable manually:
+### Versions up to 0.8.0 and installs from source
+
+These use Deno. The background service already uses the system's certificate
+store, but other commands need this variable:
 
 ```bash
 DENO_TLS_CA_STORE=system modmux auth login
 DENO_TLS_CA_STORE=system modmux start
 ```
 
-For permanent convenience, export it in your shell profile:
+To set it permanently, export it in your shell profile:
 
 ```bash
 export DENO_TLS_CA_STORE=system

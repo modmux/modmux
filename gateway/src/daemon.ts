@@ -83,6 +83,7 @@ async function removePid(): Promise<void> {
 export function getDaemonEnv(port: number): Record<string, string> {
   return {
     MODMUX_PORT: String(port),
+    // Trusts the system's certificates under Deno. The Bun build always does.
     DENO_TLS_CA_STORE: getEnv("DENO_TLS_CA_STORE") ?? "system",
   };
 }
@@ -123,20 +124,10 @@ export async function startDaemon(): Promise<StartResult> {
   // Agents can still point at the port an earlier start fell back to.
   await syncConfiguredAgentsToPort(port, config);
 
-  // Inject DENO_TLS_CA_STORE=system so the daemon uses the OS trust store by
-  // default. This makes modmux work transparently on corporate networks with
-  // TLS inspection (e.g. Zscaler) without any user-side env var configuration.
-  const daemonEnv = getDaemonEnv(port);
-  if (getEnv("DENO_TLS_CA_STORE") === undefined) {
-    log(
-      "info",
-      "System CA store auto-activated for daemon (DENO_TLS_CA_STORE=system)",
-    );
-  }
   const pid = await spawnDetached(
     execPath,
     [...sourceArgs, "--daemon"],
-    daemonEnv,
+    getDaemonEnv(port),
   );
 
   await writeDaemonRecord(pid, port);
