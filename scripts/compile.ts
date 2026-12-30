@@ -51,9 +51,7 @@ export async function runCompile(options: CompileOptions): Promise<void> {
   });
 
   const { success, code } = await command.output();
-  if (!success) {
-    Deno.exit(code);
-  }
+  if (!success) throw new Error(`deno compile failed (exit ${code})`);
 }
 
 if (import.meta.main) {

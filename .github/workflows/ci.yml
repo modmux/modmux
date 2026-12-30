@@ -20,8 +20,12 @@ jobs:
         with:
           deno-version: v2.x
       # Must run before pnpm: people who install from source may have only Deno.
-      - name: Compile with only Deno
-        run: deno run -A scripts/compile.ts
+      - name: Install from source with only Deno
+        env:
+          MODMUX_INSTALL_DIR: ${{ runner.temp }}/modmux
+        run: |
+          deno task install
+          "$MODMUX_INSTALL_DIR/modmux" --version
       - uses: ./.github/actions/setup
       # Type-checks with both Deno and tsc: installing from source still uses Deno.
       - name: Run quality checks

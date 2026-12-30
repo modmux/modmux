@@ -1,4 +1,5 @@
 import {
+  isFile,
   pid,
   readDirectory,
   remove,
@@ -35,7 +36,8 @@ async function moveOverRunningProgram(from: string, to: string): Promise<void> {
   try {
     await rename(from, to);
     return;
-  } catch {
+  } catch (error) {
+    if (!(await isFile(to))) throw error;
     // Windows does not replace a running program, but does let it be renamed.
   }
 
