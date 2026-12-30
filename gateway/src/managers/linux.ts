@@ -22,6 +22,8 @@ import type { ServiceManager } from "./interfaces.ts";
 
 const SERVICE_NAME = "modmux.service";
 const LEGACY_SERVICE_NAME = "modmux.service";
+/** Values of systemd's ActiveState in which no process is left. */
+const STOPPED_STATES = ["inactive", "failed"];
 
 // ---------------------------------------------------------------------------
 // Private helpers
@@ -82,6 +84,23 @@ async function runCommand(
   if (code !== 0 && !opts.ignoreFailure) {
     throw new Error(`Command failed (exit ${code}): ${args.join(" ")}`);
   }
+}
+
+/** Throws if the user's systemd cannot be reached. */
+async function readServiceState(): Promise<string> {
+  const { success, stdout, stderr } = await runProcess("systemctl", [
+    "--user",
+    "show",
+    "--property=ActiveState",
+    SERVICE_NAME,
+  ]);
+  if (!success) {
+    throw new Error(
+      `Could not reach systemd for this user: ${stderr.trim()}\n` +
+        "Sign in as this user directly, not with su or sudo, then try again.",
+    );
+  }
+  return stdout.trim().replace("ActiveState=", "");
 }
 
 // ---------------------------------------------------------------------------
@@ -153,6 +172,8 @@ export class LinuxServiceManager implements ServiceManager {
       };
     }
 
+    // Once the unit file exists, every command relies on systemd.
+    await readServiceState();
     await createDirectory(join(home, ".config", "systemd", "user"));
     await writeFile(up, configContent);
 
@@ -218,18 +239,7 @@ export class LinuxServiceManager implements ServiceManager {
       SERVICE_NAME,
     ]);
     // It also fails when systemd has not loaded the service.
-    if (success || (await this.#isKnownToBeStopped())) return;
+    if (success || STOPPED_STATES.includes(await readServiceState())) return;
     throw new Error(`Could not stop the Modmux service: ${stderr.trim()}`);
-  }
-
-  /** False if systemd cannot be reached, because the service may be running. */
-  async #isKnownToBeStopped(): Promise<boolean> {
-    const { stdout } = await runProcess("systemctl", [
-      "--user",
-      "show",
-      "--property=ActiveState",
-      SERVICE_NAME,
-    ]);
-    return /^ActiveState=(inactive|failed)$/m.test(stdout);
   }
 }

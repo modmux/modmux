@@ -159,10 +159,7 @@ describe.runIf(process.platform === "linux")("modmux start", () => {
     for (const command of ["stop", "restart"]) {
       const { stdout, stderr, code } = await runModmux(command);
       assertEquals({ stdout, code }, { stdout: "", code: 1 });
-      assertEquals(
-        stderr.trim(),
-        "Error: Could not stop the Modmux service: No bus",
-      );
+      assertMatch(stderr, /^Error: Could not reach systemd .*: No bus/);
     }
     const ran = await readFile(calls, "utf8");
     assertEquals(ran.includes("--user start"), false);

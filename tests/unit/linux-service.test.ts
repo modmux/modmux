@@ -33,7 +33,7 @@ esac
   );
   await chmod(join(dir, "systemctl"), 0o755);
   vi.stubEnv("PATH", `${dir}${delimiter}${process.env.PATH}`);
-  return { calls: () => readFile(calls, "utf8") };
+  return { dir, calls: () => readFile(calls, "utf8") };
 }
 
 async function homeWithUnit() {
@@ -66,6 +66,15 @@ describe.skipIf(process.platform === "win32")("LinuxServiceManager", () => {
       await new LinuxServiceManager().stop();
     },
   );
+
+  test("install writes no unit file when systemd cannot be reached", async () => {
+    const home = await makeTempDir();
+    const systemctl = await stubFailingStop(NO_BUS);
+    await writeFile(join(systemctl.dir, "modmux"), "", { mode: 0o755 });
+    const manager = new LinuxServiceManager(home);
+    await expect(manager.install()).rejects.toThrow(NO_BUS);
+    expect(await manager.isInstalled()).toBe(false);
+  });
 
   test("uninstall keeps the unit file when the service does not stop", async () => {
     const { home, unit } = await homeWithUnit();
