@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { exists } from "@modmux/platform";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -183,6 +183,22 @@ describe.skipIf(process.platform === "win32")("MacOSServiceManager", () => {
     await expect(manager.install()).rejects.toThrow(message);
     expect(await readFile(plist, "utf8")).toBe("old");
     expect(await calls()).not.toContain("bootstrap");
+  });
+
+  test("install reports why a stopped service cannot be replaced", async () => {
+    await writePlist();
+    await stubLaunchctl("stopped", { bootout: "exit 5" });
+    await expect(manager.install()).rejects.toThrow("launchctl bootout failed");
+    expect(await readFile(plist, "utf8")).toBe("old");
+    expect(await readdir(dirname(plist))).toHaveLength(1);
+  });
+
+  test("install keeps the service running when it cannot write", async () => {
+    await writePlist();
+    await mkdir(`${plist}.new`); // In the way of the file that install writes.
+    await stubLaunchctl("running", { bootout: "become notLoaded" });
+    await expect(manager.install()).rejects.toThrow("EISDIR");
+    expect(await manager.isRunning()).toBe(true);
   });
 
   test("start explains that it needs a desktop session", async () => {

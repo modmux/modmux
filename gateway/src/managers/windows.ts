@@ -1,6 +1,8 @@
 import {
   createDirectory,
   getEnv,
+  pid as ownPid,
+  processExists,
   type ProcessResult,
   readTextFile,
   remove,
@@ -173,35 +175,51 @@ export class WindowsServiceManager implements ServiceManager {
     if (!result.success) throw schtasksError(action, result);
   }
 
-  /** Throws if Windows does not tell, as some managed computers block schtasks. */
-  async #readTaskState(): Promise<TaskState> {
+  /**
+   * Returns null if the task does not exist. Throws if Windows does not tell, as
+   * some managed computers block schtasks.
+   */
+  async #queryTask(): Promise<string | null> {
     try {
       const query = ["/v", "/fo", "csv", "/nh", "/hresult"];
       const result = await this.#schtasks("query", ...query);
-      if ((result.code & WINDOWS_ERROR_BITS) === NOT_FOUND) {
-        return "not installed";
-      }
+      if ((result.code & WINDOWS_ERROR_BITS) === NOT_FOUND) return null;
       if (!result.success) throw schtasksError("query", result);
-      if (result.stdout.includes(`"${TASK_RUNNING}"`)) return "running";
+      return result.stdout;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(`Could not check the Modmux service: ${message}`);
     }
+  }
+
+  /** Throws if Windows does not tell. */
+  async #readTaskState(): Promise<TaskState> {
+    const task = await this.#queryTask();
+    if (task === null) return "not installed";
+    if (task.includes(`"${TASK_RUNNING}"`)) return "running";
     // The code can change while the task runs, for example at a second start.
     return (await this.#isDaemonRunning()) ? "running" : "stopped";
   }
 
-  /** Whether the daemon that the task started runs, as far as can be told. */
+  /** Whether the daemon that the task started runs. Throws if unknown. */
   async #isDaemonRunning(): Promise<boolean> {
     const pid = await this.#readDaemonPid();
-    return pid !== null && (await isWindowsDaemon(pid).catch(() => false));
+    if (pid === null) return false;
+    try {
+      return await isWindowsDaemon(pid);
+    } catch {
+      if (!processExists(pid)) return false;
+      throw new Error(
+        `Could not check whether process ${pid} is the Modmux service. If it is, end it in Task Manager. Then delete ${this.#pidFile()} and try again.`,
+      );
+    }
   }
 
   async isInstalled(): Promise<boolean> {
     try {
-      return (await this.#readTaskState()) !== "not installed";
+      return (await this.#queryTask()) !== null;
     } catch {
-      return this.#isDaemonRunning();
+      return this.#isDaemonRunning().catch(() => false);
     }
   }
 
@@ -209,7 +227,7 @@ export class WindowsServiceManager implements ServiceManager {
     try {
       return (await this.#readTaskState()) === "running";
     } catch {
-      return this.#isDaemonRunning();
+      return this.#isDaemonRunning().catch(() => false);
     }
   }
 
@@ -263,7 +281,7 @@ export class WindowsServiceManager implements ServiceManager {
     }
     const hadOlderService = await removeOlderService();
     // Throws if Windows did not tell whether the task exists.
-    if (!installed && !hadOlderService) await this.#readTaskState();
+    if (!installed && !hadOlderService) await this.#queryTask();
     return { removed: installed || hadOlderService };
   }
 
@@ -271,7 +289,7 @@ export class WindowsServiceManager implements ServiceManager {
     try {
       await this.#runSchtasks("run");
     } catch (error) {
-      if (!(await this.#isDaemonRunning())) throw error;
+      if (!(await this.isRunning())) throw error;
     }
   }
 
@@ -284,6 +302,8 @@ export class WindowsServiceManager implements ServiceManager {
     await waitUntilStopped(
       async () => (await this.#readTaskState()) !== "running",
     );
+    // Windows can give the PID to another program.
+    await remove(this.#pidFile()).catch(() => {});
   }
 
   async #endDaemon(): Promise<void> {
@@ -306,7 +326,9 @@ export class WindowsServiceManager implements ServiceManager {
 
   async #readDaemonPid(): Promise<number | null> {
     try {
-      return parseInt(await readTextFile(this.#pidFile()), 10) || null;
+      const pid = parseInt(await readTextFile(this.#pidFile()), 10);
+      // A daemon that crashed leaves its PID, which this process can then get.
+      return pid === ownPid ? null : pid || null;
     } catch {
       return null;
     }

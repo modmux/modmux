@@ -4,6 +4,7 @@ import {
   getEnv,
   type ProcessResult,
   remove,
+  rename,
   runProcess,
   writeFile,
 } from "@modmux/platform";
@@ -119,16 +120,18 @@ async function readServiceState(): Promise<ServiceState> {
   return HAS_PROCESS.test(result.stdout) ? "running" : "stopped";
 }
 
-/** Ends the service and makes launchd forget it. Throws if it still runs. */
+async function isServiceLoaded(): Promise<boolean> {
+  const state = await readServiceState();
+  return state === "running" || state === "stopped";
+}
+
+/** Ends the service and makes launchd forget it. Throws if that fails. */
 async function unloadService(): Promise<void> {
   const result = await launchctl("bootout", await serviceTarget());
   if (result.success || result.code === IN_PROGRESS) {
     // launchctl returns before the service has ended.
-    await waitUntilStopped(async () => {
-      const state = await readServiceState();
-      return state === "not loaded" || state === "no desktop session";
-    });
-  } else if ((await readServiceState()) === "running") {
+    await waitUntilStopped(async () => !(await isServiceLoaded()));
+  } else if (await isServiceLoaded()) {
     throw launchctlError(
       "Could not stop the Modmux service: launchctl bootout",
       result,
@@ -199,10 +202,17 @@ export class MacOSServiceManager implements ServiceManager {
     if ((await readServiceState()) === "no desktop session") {
       throw noDesktopSessionError();
     }
-    // First, so that a failure leaves the installed service as it was.
-    await unloadService();
+    // Until the old service has ended, a failure must leave it as it was.
+    const newPlist = `${pp}.new`;
     await createDirectory(join(home, "Library", "LaunchAgents"));
-    await writeFile(pp, configContent);
+    await writeFile(newPlist, configContent);
+    try {
+      await unloadService();
+      await rename(newPlist, pp);
+    } catch (error) {
+      await remove(newPlist).catch(() => {});
+      throw error;
+    }
 
     const bootstrap = await launchctl("bootstrap", await desktopDomain(), pp);
     if (!bootstrap.success) {
@@ -233,7 +243,12 @@ export class MacOSServiceManager implements ServiceManager {
 
     if (opts.dryRun) return { removed: true };
 
-    await unloadService();
+    try {
+      await unloadService();
+    } catch (error) {
+      // Without its plist, a stopped service is gone after the next sign-in.
+      if ((await readServiceState()) !== "stopped") throw error;
+    }
 
     try {
       await remove(targetPath);
