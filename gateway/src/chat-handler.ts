@@ -112,10 +112,6 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
               { signal: req.signal },
             );
             await pendingWrites;
-
-            if (!isClosed) {
-              await queueChunk("data: [DONE]\n\n");
-            }
           } catch (err) {
             if (!isClosed) {
               const errorBody = openAIErrorBody(
