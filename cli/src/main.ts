@@ -236,6 +236,8 @@ async function cmdStop(): Promise<void> {
 }
 
 async function cmdRestart(): Promise<void> {
+  // A sign-in that cannot be read must not leave a working gateway stopped.
+  if (!(await ensureAuthenticated())) exit(1);
   const svc = getServiceManager();
   const daemonStopped = await getDaemonManager().stop();
   const serviceInstalled = await svc.isInstalled();

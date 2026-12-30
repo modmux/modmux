@@ -31,6 +31,14 @@ beforeEach(async () => {
   store = new SecretServiceStore(file, { answerMs: 300, unlockMs: 300 });
 });
 
+/** Puts a `busctl` on PATH that says which program provides the keyring. */
+async function installBusctl(provider: string): Promise<void> {
+  const program = join(home, "busctl");
+  await writeFile(program, `#!/bin/sh\necho PID=1\necho Comm=${provider}\n`);
+  await chmod(program, 0o755);
+  vi.stubEnv("PATH", `${home}${delimiter}${process.env.PATH}`);
+}
+
 /**
  * Puts a `secret-tool` on PATH that answers like version 0.21.7 with GNOME
  * Keyring, and records what it was asked to do.
@@ -39,6 +47,7 @@ async function installKeyring(
   state: KeyringState,
   saved?: AuthToken,
 ): Promise<void> {
+  await installBusctl("gnome-keyring-d");
   const entry = join(home, "entry");
   if (saved) await writeFile(entry, JSON.stringify(saved));
   const stateScripts: Record<KeyringState, string> = {
@@ -103,6 +112,15 @@ describe.skipIf(process.platform === "win32")("Secret Service", () => {
       expect(await store.load()).toEqual(newer);
     });
 
+    test("saves to the file when the keyring does not return the token", async () => {
+      await installKeyring("unlocked", older);
+      const program = join(home, "secret-tool");
+      const script = await readFile(program, "utf8");
+      await writeFile(program, script.replace("store) cat >", "store) : <"));
+      await store.save(newer);
+      expect(await store.load()).toEqual(newer);
+    });
+
     test("never passes the token as an argument", async () => {
       await installKeyring("unlocked");
       await store.save(newer);
@@ -136,7 +154,9 @@ describe.skipIf(process.platform === "win32")("Secret Service", () => {
       await installKeyring("unlocked");
       await file.save(older);
       expect(await store.load()).toEqual(older);
-      expect(await calls()).toBe("search service modmux account copilot\n");
+      expect(await calls()).toBe(
+        "search --all service modmux account copilot\n",
+      );
     });
 
     test("reports a locked keyring instead of no sign-in", async () => {
@@ -153,6 +173,30 @@ describe.skipIf(process.platform === "win32")("Secret Service", () => {
       await installKeyring("unreachable");
       expect(await store.load()).toBeNull();
     });
+  });
+
+  test("leaves a keyring alone that is not GNOME Keyring", async () => {
+    // KeePassXC opens an unlock window for every search.
+    await installKeyring("unlocked");
+    await installBusctl("keepassxc");
+    await store.save(newer);
+    expect(await store.load()).toEqual(newer);
+    await store.clear();
+    expect(await store.load()).toBeNull();
+    await expect(calls()).rejects.toThrow("ENOENT");
+  });
+
+  test("uses the newest of several entries, including locked ones", async () => {
+    await installKeyring("unlocked");
+    const entry = (secret: string) => `[/1]\nlabel = T\n${secret}created = \n`;
+    const saved = (token: AuthToken) => `secret = ${JSON.stringify(token)}\n`;
+    const listing = [entry(saved(older)), entry(""), entry(saved(newer))];
+    await writeFile(join(home, "listing"), listing.join(""));
+    await writeFile(
+      join(home, "secret-tool"),
+      `#!/bin/sh\ncat "${home}/listing"\n`,
+    );
+    expect(await store.load()).toEqual(newer);
   });
 
   describe("signing out", () => {

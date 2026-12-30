@@ -39,7 +39,7 @@ export interface TokenStore {
  * - macOS  : macOS Keychain via `security` CLI
  * - Windows: Windows Credential Manager, falling back to a file when it cannot
  *            store the token
- * - Linux  : Secret Service via `secret-tool`, falling back to a
+ * - Linux  : GNOME Keyring via `secret-tool`, falling back to a
  *            permission-locked (0600) file when it cannot store the token
  */
 export function createTokenStore(): TokenStore {
@@ -270,6 +270,25 @@ export class WindowsCredentialManagerStore implements TokenStore {
 // Linux Secret Service  (secret-tool -- part of libsecret)
 // ---------------------------------------------------------------------------
 
+const SECRET_SERVICE_NAME = "org.freedesktop.secrets";
+
+/** Asks the message bus to start the system's keyring if it is not running. */
+const START_KEYRING_ARGS = [
+  "--user",
+  "call",
+  "org.freedesktop.DBus",
+  "/org/freedesktop/DBus",
+  "org.freedesktop.DBus",
+  "StartServiceByName",
+  "su",
+  SECRET_SERVICE_NAME,
+  "0",
+] as const;
+
+function failureReason({ stderr, code }: ProcessResult): string {
+  return stderr.trim() || `exited with code ${code}`;
+}
+
 type KeyringEntry =
   | { state: "readable"; token: AuthToken }
   | { state: "absent" }
@@ -288,18 +307,34 @@ const DEFAULT_SECRET_TOOL_LIMITS: SecretToolLimits = {
   unlockMs: 60_000,
 };
 
-/** Parses `secret-tool search`, which lists a locked entry without its secret. */
+/**
+ * The only keyring known to answer a search without opening a window. KeePassXC
+ * opens one for every search while locked, and later hides what modmux saved.
+ * Linux shortens process names to 15 characters.
+ */
+const GNOME_KEYRING_PROCESS = "gnome-keyring-d";
+
+/**
+ * Parses `secret-tool search --all`, which lists a locked entry without its
+ * secret. Returns the newest token it can read.
+ */
 function parseSearchOutput(output: string): KeyringEntry {
-  if (!/^\[/m.test(output)) return { state: "absent" };
-  const secret = /^secret = (.*)$/m.exec(output)?.[1];
-  if (secret === undefined) return { state: "locked" };
-  const token = parseToken(secret);
-  return token ? { state: "readable", token } : { state: "absent" };
+  const tokens = Array.from(
+    output.matchAll(/^secret = (.*)$/gm),
+    ([, secret]) => parseToken(secret),
+  ).filter((token) => token !== null);
+  if (tokens.length > 0) {
+    const token = tokens.reduce((a, b) => (isNewer(b, a) ? b : a));
+    return { state: "readable", token };
+  }
+  const entries = output.match(/^\[/gm) ?? [];
+  const secrets = output.match(/^secret = /gm) ?? [];
+  return { state: entries.length > secrets.length ? "locked" : "absent" };
 }
 
 /**
- * Keeps the token in the system keyring, or in a file when the keyring cannot
- * save it. Only `save` can open a window that asks to unlock the keyring.
+ * Keeps the token in GNOME Keyring, or in a file when the keyring cannot save
+ * it or the system uses another one. Only `save` can open a window that asks to unlock the keyring.
  */
 export class SecretServiceStore implements TokenStore {
   private readonly fallback: FileTokenStore;
@@ -361,6 +396,7 @@ export class SecretServiceStore implements TokenStore {
 
   private async saveToKeyring(token: AuthToken): Promise<boolean> {
     try {
+      if (!(await this.findGnomeKeyring()).found) return false;
       const { success } = await runProcess(
         "secret-tool",
         ["store", "--label=Modmux Copilot Token", ...KEYRING_ATTRIBUTES],
@@ -370,15 +406,25 @@ export class SecretServiceStore implements TokenStore {
           timeoutMs: this.limits.unlockMs,
         },
       );
-      return success;
+      if (!success) return false;
+      const entry = await this.findEntry();
+      return (
+        entry.state === "readable" &&
+        entry.token.accessToken === token.accessToken
+      );
     } catch {
       return false;
     }
   }
 
   private async clearKeyring(): Promise<void> {
-    // Its exit code is the same for a locked entry and for no entry.
-    await this.runSecretTool("clear");
+    if ((await this.findGnomeKeyring()).found) {
+      // Its exit code is the same for a locked entry and for no entry.
+      await this.runIfInstalled("secret-tool", [
+        "clear",
+        ...KEYRING_ATTRIBUTES,
+      ]);
+    }
     const entry = await this.findEntry();
     if (entry.state === "readable") {
       throw new Error(
@@ -400,21 +446,50 @@ export class SecretServiceStore implements TokenStore {
 
   /** Throws if Secret Service does not answer in time. */
   private async findEntry(): Promise<KeyringEntry> {
+    const keyring = await this.findGnomeKeyring();
+    if (!keyring.found) {
+      return keyring.unreachableReason
+        ? { state: "unreachable", reason: keyring.unreachableReason }
+        : { state: "absent" };
+    }
     // `secret-tool lookup` would open a window if the keyring is locked.
-    const result = await this.runSecretTool("search");
+    const result = await this.runIfInstalled("secret-tool", [
+      "search",
+      "--all",
+      ...KEYRING_ATTRIBUTES,
+    ]);
     if (!result) return { state: "absent" };
     if (result.success) return parseSearchOutput(result.stdout);
-    const reason =
-      result.stderr.trim() || `secret-tool exited with code ${result.code}`;
-    return { state: "unreachable", reason };
+    return { state: "unreachable", reason: failureReason(result) };
   }
 
-  /** Returns null if `secret-tool` is not installed. */
-  private async runSecretTool(
-    command: "search" | "clear",
+  /** Asks the message bus, which never opens a window. */
+  private async findGnomeKeyring(): Promise<{
+    found: boolean;
+    unreachableReason?: string;
+  }> {
+    // Fails if another program already runs as the keyring, which is fine.
+    await this.runIfInstalled("busctl", START_KEYRING_ARGS);
+    const status = await this.runIfInstalled("busctl", [
+      "--user",
+      "status",
+      SECRET_SERVICE_NAME,
+    ]);
+    if (!status) return { found: false };
+    if (!status.success) {
+      return { found: false, unreachableReason: failureReason(status) };
+    }
+    const processName = /^Comm=(.*)$/m.exec(status.stdout)?.[1];
+    return { found: processName === GNOME_KEYRING_PROCESS };
+  }
+
+  /** Returns null if the program is not installed. */
+  private async runIfInstalled(
+    program: "busctl" | "secret-tool",
+    args: readonly string[],
   ): Promise<ProcessResult | null> {
     try {
-      return await runProcess("secret-tool", [command, ...KEYRING_ATTRIBUTES], {
+      return await runProcess(program, args, {
         timeoutMs: this.limits.answerMs,
       });
     } catch (error) {

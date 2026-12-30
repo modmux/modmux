@@ -46,6 +46,12 @@ async function installProgram(name: string, script: string): Promise<void> {
   vi.stubEnv("PATH", `${home}${delimiter}${process.env.PATH}`);
 }
 
+/** Puts a `secret-tool` on PATH that runs `script`, behind GNOME Keyring. */
+async function installSecretTool(script: string): Promise<void> {
+  await installProgram("busctl", "echo Comm=gnome-keyring-d");
+  await installProgram("secret-tool", script);
+}
+
 async function messageOf(promise: Promise<unknown>): Promise<string> {
   const error = await promise.then(
     () => null,
@@ -110,8 +116,7 @@ describe.skipIf(process.platform === "win32")("clearing a system store", () => {
   });
 
   test("reports a token that Secret Service still returns, and clears the file", async () => {
-    await installProgram(
-      "secret-tool",
+    await installSecretTool(
       `[ "$1" = clear ] && exit 1; printf '[/1]\\nsecret = %s\\n' '${JSON.stringify(newer)}'`,
     );
     await file.save(older);
@@ -123,7 +128,7 @@ describe.skipIf(process.platform === "win32")("clearing a system store", () => {
 
   test("accepts a Secret Service without the token", async () => {
     // It ends with this code when there is nothing to delete.
-    await installProgram("secret-tool", '[ "$1" = search ] || exit 1');
+    await installSecretTool('[ "$1" = search ] || exit 1');
     const warn = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => warn.mockRestore());
     await new SecretServiceStore(file).clear();
@@ -131,7 +136,7 @@ describe.skipIf(process.platform === "win32")("clearing a system store", () => {
   });
 
   test("warns when it cannot reach Secret Service, and clears the file", async () => {
-    await installProgram("secret-tool", 'echo "no D-Bus" >&2; exit 1');
+    await installSecretTool('echo "no D-Bus" >&2; exit 1');
     const warn = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => warn.mockRestore());
     await file.save(older);
@@ -167,8 +172,7 @@ describe.skipIf(process.platform === "win32")(
     });
 
     test("is saved in Secret Service and used", async () => {
-      await installProgram(
-        "secret-tool",
+      await installSecretTool(
         `case "$1" in store) cat > "${home}/saved";; search) echo "[/1]"; echo "secret = $(cat "${home}/saved")";; esac`,
       );
       const store = new SecretServiceStore(file);
