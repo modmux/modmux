@@ -210,6 +210,12 @@ export function renderFull(state: TUIState): void {
   }
 }
 
+const AUTH_LABELS: Record<ServiceState["authStatus"], string> = {
+  authenticated: "Authenticated ✓",
+  unauthenticated: "Not authenticated",
+  unknown: "Unknown (run 'modmux auth' to see why)",
+};
+
 function renderAgents(state: TUIState): void {
   const { serviceState } = state;
 
@@ -217,10 +223,7 @@ function renderAgents(state: TUIState): void {
     ? `Status:  Running on http://localhost:${serviceState.port}`
     : "Status:  Not running";
   const versionLine = `Version: v${state.installedVersion}`;
-  const authLine =
-    serviceState.authStatus === "authenticated"
-      ? "Copilot: Authenticated ✓"
-      : "Copilot: Not authenticated";
+  const authLine = `Copilot: ${AUTH_LABELS[serviceState.authStatus]}`;
 
   tty.cursorHide.eraseScreen.cursorTo(0, 0)();
 
@@ -259,10 +262,7 @@ function renderSettings(state: TUIState): void {
     ? `Status:  Running on http://localhost:${serviceState.port}`
     : "Status:  Not running";
   const versionLine = `Version: v${state.installedVersion}`;
-  const authLine =
-    serviceState.authStatus === "authenticated"
-      ? "Copilot: Authenticated ✓"
-      : "Copilot: Not authenticated";
+  const authLine = `Copilot: ${AUTH_LABELS[serviceState.authStatus]}`;
 
   tty.cursorHide.eraseScreen.cursorTo(0, 0)();
 

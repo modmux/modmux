@@ -46,6 +46,12 @@ async function installProgram(name: string, script: string): Promise<void> {
   vi.stubEnv("PATH", `${home}${delimiter}${process.env.PATH}`);
 }
 
+/** Puts a `secret-tool` on PATH that runs `script`, behind GNOME Keyring. */
+async function installSecretTool(script: string): Promise<void> {
+  await installProgram("busctl", "echo Comm=gnome-keyring-d");
+  await installProgram("secret-tool", script);
+}
+
 async function messageOf(promise: Promise<unknown>): Promise<string> {
   const error = await promise.then(
     () => null,
@@ -110,9 +116,8 @@ describe.skipIf(process.platform === "win32")("clearing a system store", () => {
   });
 
   test("reports a token that Secret Service still returns, and clears the file", async () => {
-    await installProgram(
-      "secret-tool",
-      `[ "$1" = clear ] && exit 1; echo '${JSON.stringify(newer)}'`,
+    await installSecretTool(
+      `[ "$1" = clear ] && exit 1; printf '[/1]\\nsecret = %s\\n' '${JSON.stringify(newer)}'`,
     );
     await file.save(older);
     await expect(new SecretServiceStore(file).clear()).rejects.toThrow(
@@ -122,26 +127,18 @@ describe.skipIf(process.platform === "win32")("clearing a system store", () => {
   });
 
   test("accepts a Secret Service without the token", async () => {
-    // It ends with this code when there is nothing to delete or to find.
-    await installProgram("secret-tool", '[ "$1" = --version ] || exit 1');
+    // It ends with this code when there is nothing to delete.
+    await installSecretTool('[ "$1" = search ] || exit 1');
     const warn = vi.spyOn(console, "error").mockImplementation(() => {});
     onTestFinished(() => warn.mockRestore());
     await new SecretServiceStore(file).clear();
     expect(warn).not.toHaveBeenCalled();
   });
 
-  test("warns when it cannot reach Secret Service, and clears the file", async () => {
-    await installProgram(
-      "secret-tool",
-      '[ "$1" = --version ] || { echo "no D-Bus" >&2; exit 1; }',
-    );
-    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
-    onTestFinished(() => warn.mockRestore());
+  test("needs no Secret Service that was never used, and clears the file", async () => {
+    await installSecretTool('echo "no D-Bus" >&2; exit 1');
     await file.save(older);
     await new SecretServiceStore(file).clear();
-    expect(warn).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining("no D-Bus"),
-    );
     expect(await file.load()).toBeNull();
   });
 
@@ -170,9 +167,8 @@ describe.skipIf(process.platform === "win32")(
     });
 
     test("is saved in Secret Service and used", async () => {
-      await installProgram(
-        "secret-tool",
-        `case "$1" in store) cat > "${home}/saved";; lookup) cat "${home}/saved";; esac`,
+      await installSecretTool(
+        `case "$1" in store) cat > "${home}/saved";; search) echo "[/1]"; echo "secret = $(cat "${home}/saved")";; esac`,
       );
       const store = new SecretServiceStore(file);
       await store.save(newer);

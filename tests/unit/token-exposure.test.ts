@@ -6,7 +6,6 @@ import {
   type AuthToken,
   FileTokenStore,
   MacOSKeychainStore,
-  SecretServiceStore,
   WindowsCredentialManagerStore,
 } from "../../gateway/src/token.ts";
 import {
@@ -75,23 +74,13 @@ describe.skipIf(process.platform === "win32")("saving a token", () => {
     expect(password.toString("utf16le")).toBe(`${token.accessToken}\0`);
   });
 
-  test.each([
-    [
-      "Secret Service",
-      "secret-tool",
-      (file: FileTokenStore) => new SecretServiceStore(file),
-    ],
-    ["Credential Manager", "pwsh", () => new WindowsCredentialManagerStore()],
-  ] as const)(
-    "removes an older token file once %s has the token",
-    async (_name, program, createStore) => {
-      await installRecorder(program, "STORED");
-      const file = new FileTokenStore(join(dir, ".modmux"));
-      await file.save({ ...token, accessToken: "older" });
-      await createStore(file).save(token);
-      expect(await file.load()).toBeNull();
-    },
-  );
+  test("removes an older token file once Credential Manager has the token", async () => {
+    await installRecorder("pwsh", "STORED");
+    const file = new FileTokenStore(join(dir, ".modmux"));
+    await file.save({ ...token, accessToken: "older" });
+    await new WindowsCredentialManagerStore().save(token);
+    expect(await file.load()).toBeNull();
+  });
 });
 
 describe.skipIf(process.platform === "win32")("Credential Manager", () => {

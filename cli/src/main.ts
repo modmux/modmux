@@ -161,6 +161,7 @@ async function readStoredToken(): Promise<
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`Error: Could not read your saved sign-in: ${message}`);
+    await log("error", `Could not read your saved sign-in: ${message}`);
     console.error(`Run '${CANONICAL_CLI_NAME} auth login' to sign in again.`);
     return "unreadable";
   }
@@ -235,6 +236,8 @@ async function cmdStop(): Promise<void> {
 }
 
 async function cmdRestart(): Promise<void> {
+  // A sign-in that cannot be read must not leave a working gateway stopped.
+  if (!(await ensureAuthenticated())) exit(1);
   const svc = getServiceManager();
   const daemonStopped = await getDaemonManager().stop();
   const serviceInstalled = await svc.isInstalled();
@@ -720,7 +723,7 @@ export async function main(): Promise<void> {
     if (!authenticated) {
       await log(
         "error",
-        `Not signed in, so the daemon did not start. Run '${CANONICAL_CLI_NAME} auth login'.`,
+        `No sign-in that modmux can read, so the daemon did not start. Run '${CANONICAL_CLI_NAME} auth login'.`,
       );
       exit(1);
     }

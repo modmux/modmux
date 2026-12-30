@@ -68,6 +68,7 @@ describe("hideSavedSignIn", () => {
     "gh",
     "security",
     "secret-tool",
+    "busctl",
     "pwsh",
     "powershell.exe",
     "cmdkey",

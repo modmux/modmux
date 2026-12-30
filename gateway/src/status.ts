@@ -93,7 +93,7 @@ export async function getServiceState(): Promise<ServiceState> {
     daemonManager.getPid(),
     daemonManager.getPort(),
     statusRuntimeDeps.loadConfig().catch(() => null),
-    statusRuntimeDeps.getStoredToken().catch(() => null),
+    statusRuntimeDeps.getStoredToken().catch(() => "unreadable" as const),
   ]);
 
   const configuredPort = config?.port ?? null;
@@ -103,9 +103,11 @@ export async function getServiceState(): Promise<ServiceState> {
 
   let authStatus: ServiceState["authStatus"] = "unknown";
   try {
-    authStatus = statusRuntimeDeps.isTokenValid(token)
-      ? "authenticated"
-      : "unauthenticated";
+    if (token !== "unreadable") {
+      authStatus = statusRuntimeDeps.isTokenValid(token)
+        ? "authenticated"
+        : "unauthenticated";
+    }
   } catch {
     authStatus = "unknown";
   }
@@ -210,7 +212,7 @@ export function formatStatus(
       ? "Copilot:  Authenticated \u2713"
       : state.authStatus === "unauthenticated"
         ? "Copilot:  Not authenticated"
-        : "Copilot:  Unknown";
+        : "Copilot:  Unknown (run 'modmux auth' to see why)";
 
   const versionLine = `Version:  v${version}`;
 

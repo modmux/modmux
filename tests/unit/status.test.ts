@@ -324,3 +324,14 @@ test("getServiceState — reports the port the daemon runs on, not the configure
 
   assertEquals((await getServiceState()).port, 4322);
 });
+
+test("getServiceState — does not call an unreadable sign-in signed out", async () => {
+  __setStatusTestDeps({
+    loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
+    getServiceManager: () => makeServiceManager(false, false),
+    getDaemonManager: () => makeDaemonManager(null),
+    getStoredToken: () => Promise.reject(new Error("Your keyring is locked")),
+  });
+
+  assertEquals((await getServiceState()).authStatus, "unknown");
+});

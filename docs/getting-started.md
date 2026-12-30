@@ -57,6 +57,15 @@ If you already use GitHub CLI authentication (`gh auth login`), Modmux can also
 use that GitHub token via `GH_TOKEN`, `GITHUB_TOKEN`, or `gh auth token` when
 present.
 
+Modmux keeps your sign-in in the macOS Keychain, Windows Credential Manager, or
+GNOME Keyring on Linux. If Windows or Linux cannot save it there, or your Linux
+system uses another keyring, Modmux uses `~/.modmux/tokens.json`. On Linux, only
+you can read that file, and a sign-in already in it stays there until you sign
+in again.
+
+To use GNOME Keyring, Modmux needs systemd and `secret-tool` (`libsecret-tools`
+on Debian and Ubuntu, `libsecret` on Fedora).
+
 Use this to confirm the service is running:
 
 ```bash
