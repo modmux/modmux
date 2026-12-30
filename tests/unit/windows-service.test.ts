@@ -5,6 +5,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -32,6 +33,7 @@ beforeEach(async () => {
   await installProgram("modmux", "");
   await installProgram("sc.exe", "exit 36");
   // A task exists while the file "task" does. Its content is the last result.
+  // Only the last byte of an exit code survives here, so 2 is 0x80070002.
   await installProgram(
     "schtasks.exe",
     `cd "${dir}"
@@ -41,7 +43,7 @@ beforeEach(async () => {
         (sleep \${START_DELAY:-0}; sleep 30 & echo $! | tee daemon > .modmux/service.pid) > /dev/null 2>&1 & ;;
       /end) echo 267014 > task ;;
       /delete) rm task ;;
-      /query) test -f task && echo "\\"pc\\",\\"$(cat task)\\"" ;;
+      /query) test -f task || exit 2; echo "\\"pc\\",\\"$(cat task)\\"" ;;
     esac`,
   );
   // Only the process that the task started is modmux.
@@ -66,7 +68,7 @@ function daemonIsRunning(): Promise<boolean> {
 }
 
 afterEach(async () => {
-  await manager.stop();
+  await manager.stop().catch(() => {}); // Some tests block schtasks.
   vi.unstubAllEnvs();
   await rm(dir, { recursive: true });
 });
@@ -144,6 +146,85 @@ describe.skipIf(process.platform === "win32")("WindowsServiceManager", () => {
     await rm(join(dir, "schtasks.exe"));
     expect(await manager.isInstalled()).toBe(false);
     expect(await manager.isRunning()).toBe(false);
+  });
+
+  test("stops a daemon whose task no longer reports that it runs", async () => {
+    await manager.install();
+    await vi.waitFor(async () => expect(await daemonIsRunning()).toBe(true));
+    await writeFile(join(dir, "task"), "-2147020576");
+    expect(await manager.isRunning()).toBe(true);
+    await manager.stop();
+    expect(await daemonIsRunning()).toBe(false);
+  });
+
+  test("does not guess when it cannot identify the daemon", async () => {
+    await manager.install();
+    await vi.waitFor(async () => expect(await daemonIsRunning()).toBe(true));
+    await writeFile(join(dir, "task"), "-2147020576");
+    const tasklist = join(dir, "tasklist.exe");
+    await rename(tasklist, `${tasklist}.working`);
+    await installProgram("tasklist.exe", "exit 1");
+    await installProgram("powershell", "exit 1");
+    expect(await manager.isInstalled()).toBe(true);
+    await expect(manager.stop()).rejects.toThrow("Could not check whether");
+    await expect(manager.uninstall()).rejects.toThrow("Could not check");
+    expect(await manager.isInstalled()).toBe(true);
+    await rename(`${tasklist}.working`, tasklist);
+  });
+
+  test("ignores the PID of a daemon that has ended", async () => {
+    const pidFile = join(dir, ".modmux", "service.pid");
+    await manager.install();
+    await manager.stop();
+    await expect(readFile(pidFile)).rejects.toThrow("ENOENT");
+
+    // Windows can give the PID of a daemon that crashed to this very command.
+    await writeFile(pidFile, `${process.pid}\n`);
+    await installProgram("tasklist.exe", `echo '"modmux.exe","1"'`);
+    expect(await manager.isRunning()).toBe(false);
+  });
+
+  describe("when schtasks fails", () => {
+    const block = () =>
+      installProgram("schtasks.exe", "echo 'Access denied' >&2; exit 5");
+
+    test("does not report a running service as stopped or removed", async () => {
+      await manager.install();
+      await vi.waitFor(async () => expect(await daemonIsRunning()).toBe(true));
+      const schtasks = join(dir, "schtasks.exe");
+      await rename(schtasks, `${schtasks}.working`);
+      await block();
+      expect(await manager.isInstalled()).toBe(true);
+      expect(await manager.isRunning()).toBe(true);
+      await manager.start(); // It already runs, so there is nothing to do.
+      await expect(manager.stop()).rejects.toThrow("Access denied");
+      await expect(manager.uninstall()).rejects.toThrow("Access denied");
+      expect(await daemonIsRunning()).toBe(true);
+      await rename(`${schtasks}.working`, schtasks);
+    });
+
+    test("does not claim that the service is not installed", async () => {
+      await block();
+      expect(await manager.isInstalled()).toBe(false);
+      expect(await manager.isRunning()).toBe(false);
+      await expect(manager.start()).rejects.toThrow("Access denied");
+      await expect(manager.uninstall()).rejects.toThrow("Access denied");
+      await rm(join(dir, "schtasks.exe"));
+      await expect(manager.uninstall()).rejects.toThrow("Could not check");
+    });
+
+    test("still removes the service of an older version", async () => {
+      await block();
+      await installProgram(
+        "sc.exe",
+        `cd "${dir}"
+        case "$1" in
+          query) test -f removed && exit 36; echo STOPPED ;;
+          delete) echo > removed ;;
+        esac`,
+      );
+      expect(await manager.uninstall()).toEqual({ removed: true });
+    });
   });
 
   test("reports why a task could not be created", async () => {
