@@ -15,7 +15,7 @@ import type {
   ServiceInstallResult,
   ServiceUninstallResult,
 } from "../autostart.ts";
-import type { ServiceManager } from "./interfaces.ts";
+import type { ServiceManager, ServiceProcess } from "./interfaces.ts";
 import { waitUntilStopped } from "./wait-until-stopped.ts";
 
 // ---------------------------------------------------------------------------
@@ -28,7 +28,8 @@ const IN_PROGRESS = 36;
 const NO_SUCH_DOMAIN = 112;
 const NO_SUCH_SERVICE = 113;
 /** `launchctl print` indents the service's own properties with one tab. */
-const HAS_PROCESS = /^\t(pid = \d+|state = spawn scheduled)$/m;
+const PROCESS_ID = /^\tpid = (\d+)$/m;
+const IS_STARTING = /^\tstate = spawn scheduled$/m;
 
 // ---------------------------------------------------------------------------
 // Private helpers
@@ -76,7 +77,9 @@ function generatePlist(binaryPath: string, log: string): string {
 `;
 }
 
-type ServiceState = "running" | "stopped" | "not loaded" | "no desktop session";
+type Service =
+  | { state: "running"; pid: number | null }
+  | { state: "stopped" | "not loaded" | "no desktop session" };
 
 function launchctl(...args: string[]): Promise<ProcessResult> {
   return runProcess("launchctl", args);
@@ -106,10 +109,10 @@ async function serviceTarget(): Promise<string> {
 }
 
 /** Throws if launchctl cannot tell. */
-async function readServiceState(): Promise<ServiceState> {
+async function readService(): Promise<Service> {
   const result = await launchctl("print", await serviceTarget());
-  if (result.code === NO_SUCH_SERVICE) return "not loaded";
-  if (result.code === NO_SUCH_DOMAIN) return "no desktop session";
+  if (result.code === NO_SUCH_SERVICE) return { state: "not loaded" };
+  if (result.code === NO_SUCH_DOMAIN) return { state: "no desktop session" };
   if (!result.success) {
     const { message } = launchctlError("launchctl print", result);
     throw new Error(
@@ -117,7 +120,16 @@ async function readServiceState(): Promise<ServiceState> {
         "Sign in as this user directly, not with su or sudo.",
     );
   }
-  return HAS_PROCESS.test(result.stdout) ? "running" : "stopped";
+  const pid = PROCESS_ID.exec(result.stdout)?.[1];
+  if (pid) return { state: "running", pid: Number(pid) };
+  return IS_STARTING.test(result.stdout)
+    ? { state: "running", pid: null }
+    : { state: "stopped" };
+}
+
+/** Throws if launchctl cannot tell. */
+async function readServiceState(): Promise<Service["state"]> {
+  return (await readService()).state;
 }
 
 async function isServiceLoaded(): Promise<boolean> {
@@ -168,6 +180,11 @@ export class MacOSServiceManager implements ServiceManager {
       if (!(await this.isInstalled())) return false;
       throw error;
     }
+  }
+
+  async readProcess(): Promise<ServiceProcess> {
+    const service = await readService();
+    return service.state === "running" ? service : { state: "stopped" };
   }
 
   async install(

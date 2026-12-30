@@ -3,7 +3,7 @@
 import type { AuthToken } from "@modmux/gateway";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { main } from "../../cli/src/main.ts";
 import { useTempHome } from "../support/temp-dir.ts";
 
@@ -17,7 +17,16 @@ const stub = vi.hoisted(() => ({
   logout: vi.fn<() => Promise<void>>(),
   forgetSignIn: vi.fn(),
   startServer: vi.fn(() => Promise.resolve({ finished: Promise.resolve() })),
-  service: { install: vi.fn(), isInstalled: vi.fn(), isRunning: vi.fn() },
+  service: {
+    install: vi.fn(),
+    isInstalled: vi.fn(),
+    isRunning: vi.fn(),
+    readProcess: vi.fn(),
+    start: vi.fn(),
+    stop: vi.fn(),
+  },
+  findRunningService: vi.fn(),
+  waitForService: vi.fn(),
   daemon: { isRunning: vi.fn(), start: vi.fn(), stop: vi.fn() },
 }));
 
@@ -44,6 +53,10 @@ vi.mock("../../cli/src/auth.ts", () => ({
 vi.mock("../../gateway/src/managers/mod.ts", () => ({
   getServiceManager: () => stub.service,
   getDaemonManager: () => stub.daemon,
+}));
+vi.mock("../../gateway/src/wait-for-service.ts", () => ({
+  findRunningService: stub.findRunningService,
+  waitForService: stub.waitForService,
 }));
 vi.mock("../../cli/src/mise-hook.ts");
 
@@ -175,8 +188,84 @@ test("install-service does not say that modmux runs when the sign-in cannot be r
 test("install-service says where modmux runs when someone is signed in", async () => {
   stub.service.install.mockResolvedValue(INSTALLED);
   stub.loadSignIn.mockResolvedValue(signIn({ expiresIn: HOUR_MS }));
-  const { output } = await run("install-service");
-  expect(output).toContain("Modmux is running on http://localhost:");
+  stub.waitForService.mockResolvedValue({ state: "running", port: 4321 });
+  const { code, output } = await run("install-service");
+  expect(code).toBe(0);
+  expect(output).toContain("Modmux is running on http://localhost:4321");
+});
+
+const REASON = "The daemon stopped: the port is in use.";
+const FAILED_STARTS = [
+  [{ state: "stopped", error: REASON }, /did not start.*the port is in use/],
+  [{ state: "stopped", error: null }, /did not start[^]*install-service/],
+  [
+    { state: "retrying", error: REASON },
+    /not running yet.*the port is in use[^]*keeps trying/,
+  ],
+  [{ state: "silent", port: 4321 }, /port 4321.*yet[^]*modmux status/],
+] as const;
+
+test.each(FAILED_STARTS)(
+  "install-service fails when the service is %o",
+  async (start, message) => {
+    stub.service.install.mockResolvedValue(INSTALLED);
+    stub.loadSignIn.mockResolvedValue(signIn({ expiresIn: HOUR_MS }));
+    stub.waitForService.mockResolvedValue(start);
+    const { code, output } = await run("install-service");
+    expect(code).toBe(1);
+    expect(output).toMatch(message);
+    expect(output).not.toContain("is running");
+  },
+);
+
+describe("with the login service", () => {
+  beforeEach(() => {
+    stub.service.isInstalled.mockResolvedValue(true);
+    stub.findRunningService.mockResolvedValue(null);
+    stub.loadSignIn.mockResolvedValue(signIn({ expiresIn: HOUR_MS }));
+  });
+
+  test.each(["start", "restart"])("%s says where it runs", async (command) => {
+    stub.waitForService.mockResolvedValue({ state: "running", port: 4321 });
+    expect(await run(command)).toEqual({
+      code: 0,
+      output: "Modmux is running on http://localhost:4321",
+    });
+    expect(stub.service.start).toHaveBeenCalledBefore(stub.waitForService);
+  });
+
+  test.each(FAILED_STARTS)("start fails when it is %o", async (start, text) => {
+    stub.waitForService.mockResolvedValue(start);
+    const { code, output } = await run("start");
+    expect(code).toBe(1);
+    expect(output).toMatch(text);
+    expect(output).not.toContain("is running");
+  });
+
+  test("start leaves a service that already runs alone", async () => {
+    stub.findRunningService.mockResolvedValue(4321);
+    expect(await run("start")).toEqual({
+      code: 0,
+      output: "Modmux is already running on http://localhost:4321",
+    });
+    expect(stub.service.start).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["retrying", true],
+    ["stopped", false],
+  ])(
+    "start with a locked keyring, while the service is %s",
+    async (state, keepsTrying) => {
+      stub.loadSignIn.mockRejectedValue(new Error("Your keyring is locked."));
+      stub.service.readProcess.mockResolvedValue({ state });
+      const { code, output } = await run("start");
+      expect(code).toBe(1);
+      expect(output).toContain("Your keyring is locked.");
+      expect(output.includes("not running yet")).toBe(keepsTrying);
+      expect(stub.service.start).not.toHaveBeenCalled();
+    },
+  );
 });
 
 test.each([

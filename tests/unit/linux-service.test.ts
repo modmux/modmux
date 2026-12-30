@@ -78,6 +78,27 @@ describe.skipIf(process.platform === "win32")("LinuxServiceManager", () => {
     expect(await new LinuxServiceManager().checkRunning()).toBe(running);
   });
 
+  test.each([
+    ["ActiveState=active\nSubState=running\nMainPID=42", "running", 42],
+    ["ActiveState=activating\nSubState=start\nMainPID=0", "running", null],
+    ["ActiveState=activating\nSubState=auto-restart\nMainPID=0", "retrying"],
+    ["ActiveState=inactive\nSubState=dead\nMainPID=0", "stopped"],
+    ["ActiveState=failed\nSubState=failed\nMainPID=0", "stopped"],
+  ])("readProcess understands %j", async (stdout, state, pid?) => {
+    const systemctl = () => ({ stdout: `${stdout}\n` });
+    runProcess.mockImplementation(runProcessFrom({ systemctl }));
+    expect(await new LinuxServiceManager().readProcess()).toEqual(
+      pid === undefined ? { state } : { state, pid },
+    );
+  });
+
+  test("readProcess throws when systemd cannot be reached", async () => {
+    stubFailingStop(NO_BUS);
+    await expect(new LinuxServiceManager().readProcess()).rejects.toThrow(
+      NO_BUS,
+    );
+  });
+
   test("checkRunning throws when an installed service cannot be checked", async () => {
     const { home } = await homeWithUnit();
     stubFailingStop(NO_BUS);

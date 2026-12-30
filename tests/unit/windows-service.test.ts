@@ -166,6 +166,16 @@ describe.skipIf(process.platform === "win32")("WindowsServiceManager", () => {
     expect(await otherEnded).toEqual([null, "SIGKILL"]); // Not modmux's SIGTERM
   });
 
+  test("readProcess tells which process the task started", async () => {
+    await manager.install();
+    expect(await manager.readProcess()).toEqual({
+      state: "running",
+      pid: daemon?.pid,
+    });
+    await manager.stop();
+    expect(await manager.readProcess()).toEqual({ state: "stopped" });
+  });
+
   test("is not installed where schtasks is blocked", async () => {
     delete programs["schtasks.exe"];
     expect(await manager.isInstalled()).toBe(false);

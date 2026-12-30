@@ -20,7 +20,8 @@ const LEVELS: Record<LogLevel, number> = {
 let currentLevel: LogLevel = "info";
 const MAX_LOG_TEXT_CHARS = 500;
 
-function legacyLogPath(): string {
+/** Where the login service logs. It does not get `MODMUX_CONFIG_DIR`. */
+export function getServiceLogPath(): string {
   const home = getEnv("HOME") ?? getEnv("USERPROFILE") ?? ".";
   return join(home, ".modmux", "modmux.log");
 }
@@ -31,7 +32,7 @@ export function getLogPath(): string {
 
 async function resolveReadableLogPath(): Promise<string> {
   const canonical = getLogPath();
-  return (await exists(canonical)) ? canonical : legacyLogPath();
+  return (await exists(canonical)) ? canonical : getServiceLogPath();
 }
 
 export function setLogLevel(level: LogLevel): void {
@@ -93,4 +94,21 @@ export async function readLastLogLines(
   } catch {
     return [];
   }
+}
+
+/** The last error that the login service logged at or after `since`, or null. */
+export async function readLastErrorSince(
+  since: number,
+): Promise<string | null> {
+  const text = await readTextFile(getServiceLogPath()).catch(() => "");
+  for (const line of text.split("\n").reverse()) {
+    try {
+      const { ts, level, msg } = JSON.parse(line) as Record<string, string>;
+      if (Date.parse(ts) < since) return null;
+      if (level === "error") return msg;
+    } catch {
+      // A crash can write lines that are not JSON.
+    }
+  }
+  return null;
 }

@@ -31,6 +31,10 @@ function makeServiceManager(
     isInstalled: () => Promise.resolve(installed),
     isRunning: () => Promise.resolve(running),
     checkRunning: () => Promise.resolve(running),
+    readProcess: () =>
+      Promise.resolve(
+        running ? { state: "running", pid: null } : { state: "stopped" },
+      ),
     install: () => Promise.reject(new Error("not used")),
     uninstall: () => Promise.reject(new Error("not used")),
     start: () => Promise.resolve(),

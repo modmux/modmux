@@ -15,7 +15,7 @@ import type {
   ServiceInstallResult,
   ServiceUninstallResult,
 } from "../autostart.ts";
-import type { ServiceManager } from "./interfaces.ts";
+import type { ServiceManager, ServiceProcess } from "./interfaces.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -100,10 +100,12 @@ async function userSystemctl(...args: string[]): Promise<ProcessResult> {
 }
 
 /** Throws if the user's systemd cannot be reached. */
-async function readServiceState(): Promise<string> {
+async function readServiceProperties(
+  ...names: string[]
+): Promise<Map<string, string>> {
   const { success, stdout, stderr } = await userSystemctl(
     "show",
-    "--property=ActiveState",
+    `--property=${names.join(",")}`,
     SERVICE_NAME,
   );
   if (!success) {
@@ -112,7 +114,20 @@ async function readServiceState(): Promise<string> {
         "Sign in as this user directly, not with su or sudo.",
     );
   }
-  return stdout.trim().replace("ActiveState=", "");
+  return new Map(
+    stdout
+      .trim()
+      .split("\n")
+      .map((line) => {
+        const [name, ...value] = line.split("=");
+        return [name, value.join("=")];
+      }),
+  );
+}
+
+/** Throws if the user's systemd cannot be reached. */
+async function readServiceState(): Promise<string> {
+  return (await readServiceProperties("ActiveState")).get("ActiveState") ?? "";
 }
 
 // ---------------------------------------------------------------------------
@@ -153,6 +168,21 @@ export class LinuxServiceManager implements ServiceManager {
       if (!(await this.isInstalled())) return false;
       throw error;
     }
+  }
+
+  async readProcess(): Promise<ServiceProcess> {
+    const properties = await readServiceProperties(
+      "ActiveState",
+      "SubState",
+      "MainPID",
+    );
+    if (STOPPED_STATES.includes(properties.get("ActiveState") ?? "")) {
+      return { state: "stopped" };
+    }
+    if (properties.get("SubState")?.startsWith("auto-restart")) {
+      return { state: "retrying" };
+    }
+    return { state: "running", pid: Number(properties.get("MainPID")) || null };
   }
 
   async install(
