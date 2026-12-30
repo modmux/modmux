@@ -13,10 +13,13 @@ import {
 import { ensureMiseRestartHook } from "./mise-hook.ts";
 import { isRunningFromMiseInstall } from "./mise-install.ts";
 import { replaceExecutable } from "./replace-executable.ts";
+import { isNewerVersion } from "./update-check.ts";
 import { VERSION } from "./version.ts";
 
 const REPO = "modmux/modmux";
 const GITHUB_API = `https://api.github.com/repos/${REPO}/releases/latest`;
+/** Lists the SHA-256 value of each program in a release. */
+const MANIFEST_NAME = "release-manifest.json";
 
 interface ReleaseAsset {
   name: string;
@@ -26,11 +29,6 @@ interface ReleaseAsset {
 interface GithubRelease {
   tag_name: string;
   assets: ReleaseAsset[];
-}
-
-interface BinaryUpgradePlan {
-  latestTag: string;
-  downloadUrl: string;
 }
 
 function detectAssetNameFor(os: string, arch: string): string | null {
@@ -63,7 +61,89 @@ async function upgradeMise(): Promise<void> {
   }
 }
 
-async function fetchLatestBinaryUpgradePlan(): Promise<BinaryUpgradePlan | null> {
+async function fetchLatestRelease(): Promise<GithubRelease> {
+  try {
+    const res = await fetch(GITHUB_API, {
+      headers: { Accept: "application/vnd.github+json" },
+    });
+    if (!res.ok) throw new Error(`GitHub API returned ${res.status}`);
+    return (await res.json()) as GithubRelease;
+  } catch (err) {
+    throw new Error(`Failed to fetch release info: ${messageOf(err)}`);
+  }
+}
+
+async function downloadAsset(
+  { tag_name, assets }: GithubRelease,
+  name: string,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const asset = assets.find((a) => a.name === name);
+  if (!asset) {
+    throw new Error(`No asset named "${name}" found in release ${tag_name}.`);
+  }
+  try {
+    const res = await fetch(asset.browser_download_url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return new Uint8Array(await res.arrayBuffer());
+  } catch (err) {
+    throw new Error(`Failed to download ${name}: ${messageOf(err)}`);
+  }
+}
+
+async function fetchPublishedSha256(
+  release: GithubRelease,
+  assetName: string,
+): Promise<string> {
+  const contents = await downloadAsset(release, MANIFEST_NAME);
+  let sha256: unknown;
+  try {
+    const manifest = JSON.parse(new TextDecoder().decode(contents)) as {
+      binaries: { filename: string; sha256: unknown }[];
+    };
+    sha256 = manifest.binaries.find((b) => b.filename === assetName)?.sha256;
+  } catch {
+    throw new Error(`Could not read ${MANIFEST_NAME}.`);
+  }
+  if (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/i.test(sha256)) {
+    throw new Error(`${MANIFEST_NAME} has no SHA-256 value for ${assetName}.`);
+  }
+  return sha256.toLowerCase();
+}
+
+async function sha256Of(contents: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", contents);
+  return new Uint8Array(digest).toHex();
+}
+
+/** Throws unless the download is the program that the release published. */
+async function downloadVerifiedProgram(
+  release: GithubRelease,
+  assetName: string,
+): Promise<Uint8Array> {
+  const publishedSha256 = await fetchPublishedSha256(release, assetName);
+  const program = await downloadAsset(release, assetName);
+  if ((await sha256Of(program)) !== publishedSha256) {
+    throw new Error(
+      `The download of ${assetName} is damaged or is not the published file: its SHA-256 value does not match ${MANIFEST_NAME}.`,
+    );
+  }
+  return program;
+}
+
+function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** Ends the command after a failure that happened before the program was replaced. */
+function stopUnchanged(err: unknown): never {
+  console.error(`Error: ${messageOf(err)}`);
+  console.error(
+    "Your installed version was not changed. Try 'modmux upgrade' again. If it keeps failing, a proxy or firewall may be blocking or changing downloads from GitHub.",
+  );
+  exit(1);
+}
+
+async function upgradeBinary(): Promise<void> {
   const assetName = detectAssetName();
   if (!assetName) {
     console.error(`Error: Unsupported platform: ${os}/${arch}`);
@@ -71,59 +151,20 @@ async function fetchLatestBinaryUpgradePlan(): Promise<BinaryUpgradePlan | null>
   }
 
   console.log("Checking for updates...");
-  let release: GithubRelease;
-  try {
-    const res = await fetch(GITHUB_API, {
-      headers: { Accept: "application/vnd.github+json" },
-    });
-    if (!res.ok) {
-      console.error(`Error: GitHub API returned ${res.status}`);
-      exit(1);
-    }
-    release = (await res.json()) as GithubRelease;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error(`Error: Failed to fetch release info: ${msg}`);
-    exit(1);
-  }
-
+  const release = await fetchLatestRelease().catch(stopUnchanged);
   const latestTag = release.tag_name;
   const latestVersion = latestTag.replace(/^v/, "");
-
   if (latestVersion === VERSION) {
     console.log(`Already at latest version (${VERSION}).`);
-    return null;
+    return;
   }
-
-  const asset = release.assets.find((a) => a.name === assetName);
-  if (!asset) {
-    console.error(
-      `Error: No asset named "${assetName}" found in release ${latestTag}.`,
+  // GitHub does not count pre-releases as the latest release.
+  if (!isNewerVersion(latestVersion, VERSION)) {
+    console.log(
+      `Your version (${VERSION}) is newer than the latest release (${latestVersion}).`,
     );
-    exit(1);
+    return;
   }
-
-  return { latestTag, downloadUrl: asset.browser_download_url };
-}
-
-async function downloadReleaseAsset(downloadUrl: string): Promise<Uint8Array> {
-  try {
-    const res = await fetch(downloadUrl);
-    if (!res.ok) {
-      console.error(`Error: Failed to download asset: HTTP ${res.status}`);
-      exit(1);
-    }
-    return new Uint8Array(await res.arrayBuffer());
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error(`Error: Download failed: ${msg}`);
-    exit(1);
-  }
-}
-
-async function upgradeBinary(): Promise<void> {
-  const plan = await fetchLatestBinaryUpgradePlan();
-  if (plan === null) return;
   if (sourceArgs.length > 0) {
     console.error(
       "Error: Self-upgrade is only supported from a compiled modmux binary.",
@@ -131,17 +172,18 @@ async function upgradeBinary(): Promise<void> {
     exit(1);
   }
 
-  console.log(`Upgrading from v${VERSION} to ${plan.latestTag}...`);
-  const downloadedBytes = await downloadReleaseAsset(plan.downloadUrl);
+  console.log(`Upgrading from v${VERSION} to ${latestTag}...`);
+  const program = await downloadVerifiedProgram(release, assetName).catch(
+    stopUnchanged,
+  );
   const wasRunning = await isModmuxRunning();
   try {
-    await replaceExecutable(execPath, downloadedBytes);
+    await replaceExecutable(execPath, program);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error(`Error: Could not replace ${execPath}: ${msg}`);
+    console.error(`Error: Could not replace ${execPath}: ${messageOf(err)}`);
     exit(1);
   }
-  console.log(`Modmux upgraded to ${plan.latestTag}.`);
+  console.log(`Modmux upgraded to ${latestTag}.`);
 
   if (wasRunning) await restartWithNewProgram();
 }
