@@ -179,7 +179,7 @@ export async function stopDaemon(timeoutMs = 10_000): Promise<boolean> {
     !(await stopsWithin(timeoutMs, async () => !(await isProbablyDaemon(pid))))
   ) {
     throw new Error(
-      `Modmux is still running (process ${pid}). It did not stop within ${timeoutMs / 1000} seconds. Try again, or end the process yourself.`,
+      `Modmux is still running (process ${pid}). It was asked to stop, but did not within ${timeoutMs / 1000} seconds. Wait a moment and try again, or end the process yourself.`,
     );
   }
 

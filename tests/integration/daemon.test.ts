@@ -1,7 +1,7 @@
 /** Integration tests for the daemon's lifecycle, run through the modmux CLI. */
 
-import { mkdir, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { chmod, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { assert, assertEquals, assertMatch } from "@std/assert";
 import { isPortFree, serveHttp } from "@modmux/platform";
 import { beforeEach, describe, onTestFinished, test, vi } from "vitest";
@@ -136,6 +136,26 @@ describe.runIf(process.platform === "linux")("modmux start", () => {
       assertEquals(await getDaemonPid(), pid);
     },
   );
+
+  test("does not start the login service when the config is not valid", async () => {
+    const home = dirname(configDir);
+    const unitDir = join(home, ".config", "systemd", "user");
+    await mkdir(unitDir, { recursive: true });
+    await writeFile(join(unitDir, "modmux.service"), "");
+    const calls = join(home, "systemctl-calls");
+    const systemctl = join(await makeTempDir(), "systemctl");
+    await writeFile(systemctl, `#!/bin/sh\necho "$@" >> "${calls}"\n`);
+    await chmod(systemctl, 0o755);
+    vi.stubEnv("PATH", `${dirname(systemctl)}:${process.env.PATH}`);
+    vi.stubEnv("MODMUX_PORT", "not-a-port");
+
+    const { stderr, code } = await runModmux("restart");
+    assertEquals(code, 1);
+    assertMatch(stderr, /Invalid MODMUX_PORT/);
+    const ran = await readFile(calls, "utf8");
+    assertMatch(ran, /--user stop/);
+    assertEquals(ran.includes("--user start"), false);
+  });
 
   test(
     "uses the next free port when the configured one is taken",

@@ -190,8 +190,9 @@ async function cmdStart(): Promise<void> {
   const dm = getDaemonManager();
   const serviceInstalled = await svc.isInstalled();
   if (serviceInstalled) {
-    await svc.start();
+    // First, so that a mistake in it cannot fail the command after the start.
     const config = await loadConfig();
+    await svc.start();
     console.log(`${APP_NAME} is running on http://localhost:${config.port}`);
   } else {
     const result = await dm.start();
