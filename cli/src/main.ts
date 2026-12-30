@@ -30,6 +30,7 @@ import {
   getServiceManager,
 } from "../../gateway/src/managers/mod.ts";
 import { detectAll } from "../../gateway/src/detector.ts";
+import { AGENT_REGISTRY, getAgent } from "../../gateway/src/registry.ts";
 import { loadConfig, saveConfig } from "../../gateway/src/store.ts";
 import type { ModmuxConfig } from "../../gateway/src/store.ts";
 import {
@@ -269,6 +270,20 @@ async function cmdConfigure(agentName: string | undefined): Promise<void> {
     exit(1);
   }
 
+  if (agentName === "cline") {
+    console.error(
+      `Error: ${APP_NAME} no longer configures Cline. To connect it yourself, or to undo an earlier setup, see https://github.com/modmux/modmux/blob/main/docs/troubleshooting.md#cline`,
+    );
+    exit(1);
+  }
+  if (!getAgent(agentName)) {
+    console.error(`Error: Unknown agent "${agentName}".`);
+    console.error(
+      `Valid agents: ${AGENT_REGISTRY.map(({ name }) => name).join(", ")}`,
+    );
+    exit(1);
+  }
+
   let config = await loadConfig();
 
   const existingEntry = config.agents.find((a) => a.agentName === agentName);
@@ -288,12 +303,7 @@ async function cmdConfigure(agentName: string | undefined): Promise<void> {
     entry = await configureAgent(agentName, await activePort(config), config);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (message.includes("Unknown agent")) {
-      console.error(`Error: Unknown agent "${agentName}".`);
-      console.error("Valid agents: claude-code, cline, codex");
-    } else {
-      console.error(`Error: ${message}`);
-    }
+    console.error(`Error: ${message}`);
     exit(1);
   }
 
@@ -363,6 +373,12 @@ async function cmdDoctor(): Promise<void> {
       configStatus = "not configured";
     }
     console.log(`${agent.name.padEnd(16)}${stateLabel} ${configStatus}`);
+  }
+  for (const { agentName } of config.agents) {
+    if (getAgent(agentName)) continue;
+    console.log(
+      `${agentName.padEnd(16)}no longer supported; undo its setup with: ${CANONICAL_CLI_NAME} unconfigure ${agentName}`,
+    );
   }
 
   console.log(divider);

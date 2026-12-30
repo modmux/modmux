@@ -92,7 +92,6 @@ modmux configure claude-code
 You can also configure:
 
 ```bash
-modmux configure cline
 modmux configure codex
 ```
 

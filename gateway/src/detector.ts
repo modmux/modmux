@@ -115,7 +115,7 @@ async function findExtensionInDirs(
       for (const entry of await readDirectory(rootDir)) {
         if (!entry.isDirectory) continue;
         for (const extId of extensionIds) {
-          // Extension dirs are like "saoudrizwan.claude-dev-1.2.3" — match by prefix
+          // Extension dirs are like "anthropic.claude-code-1.2.3" — match by prefix
           if (entry.name.startsWith(extId)) return true;
         }
       }

@@ -64,14 +64,6 @@ function claudeCodeConfigPath(homeDir: string): string {
   return join(homeDir, ".claude", "settings.json");
 }
 
-function clineConfigPath(homeDir: string): string {
-  return join(homeDir, ".cline", "data", "globalState.json");
-}
-
-function clineSecretsPath(homeDir: string): string {
-  return join(homeDir, ".cline", "data", "secrets.json");
-}
-
 function codexConfigPath(homeDir: string): string {
   return join(homeDir, ".codex", "config.toml");
 }
@@ -114,53 +106,6 @@ async function writeClaudeCode(
 
   await ensureDir(configPath);
   await writeFile(configPath, JSON.stringify(updated, null, 2) + "\n");
-  return { configPath, backupPath };
-}
-
-async function writeCline(
-  port: number,
-  options?: ConfigureOptions,
-): Promise<WriteResult> {
-  const homeDir = resolveHome(options);
-  const configPath = clineConfigPath(homeDir);
-  const secretsPath = clineSecretsPath(homeDir);
-  let backupPath: string | null = null;
-  const backupExisting = options?.backupExisting ?? true;
-
-  let existing: Record<string, unknown> = {};
-  if (await exists(configPath)) {
-    if (backupExisting) {
-      backupPath = await backupFile(configPath);
-    }
-    const raw = await readTextFile(configPath);
-    existing = JSON.parse(raw) as Record<string, unknown>;
-  }
-
-  // Merge modmux proxy settings into the flat globalState format used by the
-  // official Cline CLI. Setting welcomeViewCompleted prevents the setup wizard.
-  const updated = {
-    ...existing,
-    welcomeViewCompleted: true,
-    actModeApiProvider: "openai",
-    planModeApiProvider: "openai",
-    actModeOpenAiModelId: "gpt-4o",
-    planModeOpenAiModelId: "gpt-4o",
-    openAiBaseUrl: `http://127.0.0.1:${port}`,
-  };
-
-  await ensureDir(configPath);
-  await writeFile(configPath, JSON.stringify(updated, null, 2) + "\n");
-
-  // API key is stored in a separate secrets file (plain JSON in CLI version).
-  const existingSecrets: Record<string, unknown> = (await exists(secretsPath))
-    ? (JSON.parse(await readTextFile(secretsPath)) as Record<string, unknown>)
-    : {};
-  await writeFile(
-    secretsPath,
-    JSON.stringify({ ...existingSecrets, openAiApiKey: "modmux" }, null, 2) +
-      "\n",
-  );
-
   return { configPath, backupPath };
 }
 
@@ -216,7 +161,6 @@ type AgentWriter = (
 
 const AGENT_WRITERS: Record<string, AgentWriter> = {
   "claude-code": writeClaudeCode,
-  cline: writeCline,
   codex: writeCodex,
 };
 
