@@ -6,7 +6,7 @@ import {
   writeFile,
 } from "@modmux/platform";
 import { join } from "@std/path";
-import { configDir } from "./store.ts";
+import { configDir, serviceDir } from "./store.ts";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -27,6 +27,11 @@ function legacyLogPath(): string {
 
 export function getLogPath(): string {
   return join(configDir(), "modmux.log");
+}
+
+/** Where the login service logs. It does not get `MODMUX_CONFIG_DIR`. */
+export async function getServiceLogPath(): Promise<string> {
+  return join(await serviceDir(), "modmux.log");
 }
 
 async function resolveReadableLogPath(): Promise<string> {
@@ -93,4 +98,21 @@ export async function readLastLogLines(
   } catch {
     return [];
   }
+}
+
+/** The last error that the login service logged at or after `since`, or null. */
+export async function readLastErrorSince(
+  since: number,
+): Promise<string | null> {
+  const text = await readTextFile(await getServiceLogPath()).catch(() => "");
+  for (const line of text.split("\n").reverse()) {
+    try {
+      const { ts, level, msg } = JSON.parse(line) as Record<string, string>;
+      if (Date.parse(ts) < since) return null;
+      if (level === "error") return msg;
+    } catch {
+      // A crash can write lines that are not JSON.
+    }
+  }
+  return null;
 }

@@ -5,7 +5,11 @@ import type {
   ServiceInstallResult,
   ServiceUninstallResult,
 } from "../autostart.ts";
-import type { DaemonManager, ServiceManager } from "./interfaces.ts";
+import type {
+  DaemonManager,
+  ServiceManager,
+  ServiceProcess,
+} from "./interfaces.ts";
 import { ModmuxDaemonManager } from "./daemon.ts";
 import { MacOSServiceManager } from "./macos.ts";
 import { LinuxServiceManager } from "./linux.ts";
@@ -24,6 +28,9 @@ class UnsupportedServiceManager implements ServiceManager {
   }
   checkRunning(): Promise<boolean> {
     return Promise.resolve(false);
+  }
+  readProcess(): Promise<ServiceProcess> {
+    return Promise.resolve({ state: "stopped" });
   }
   install(_opts?: ServiceInstallOptions): Promise<ServiceInstallResult> {
     return Promise.reject(new UnsupportedPlatformError(os));

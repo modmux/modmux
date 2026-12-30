@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { exists, type ProcessResult } from "@modmux/platform";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { ServiceProcess } from "../../gateway/src/managers/interfaces.ts";
 import { MacOSServiceManager } from "../../gateway/src/managers/macos.ts";
 import { type Program, runProcessFrom } from "../support/programs.ts";
 import { makeTempDir } from "../support/temp-dir.ts";
@@ -92,6 +93,21 @@ describe.skipIf(process.platform === "win32")("MacOSServiceManager", () => {
   ])("isRunning when the service is %s: %s", async (state, running) => {
     stubLaunchctl(state);
     expect(await manager.isRunning()).toBe(running);
+  });
+
+  test.each<[State, ServiceProcess]>([
+    ["running", { state: "running", pid: 42 }],
+    ["starting", { state: "running", pid: null }],
+    ["stopped", { state: "stopped" }],
+    ["notLoaded", { state: "stopped" }],
+  ])("readProcess when the service is %s", async (state, process) => {
+    stubLaunchctl(state);
+    expect(await manager.readProcess()).toEqual(process);
+  });
+
+  test("readProcess throws when launchctl cannot tell", async () => {
+    stubLaunchctl("unreachable");
+    await expect(manager.readProcess()).rejects.toThrow("Not permitted");
   });
 
   test("checkRunning throws only if a service is installed", async () => {

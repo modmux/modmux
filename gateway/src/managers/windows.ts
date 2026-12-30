@@ -18,7 +18,7 @@ import type {
   ServiceInstallResult,
   ServiceUninstallResult,
 } from "../autostart.ts";
-import type { ServiceManager } from "./interfaces.ts";
+import type { ServiceManager, ServiceProcess } from "./interfaces.ts";
 import { waitUntilStopped } from "./wait-until-stopped.ts";
 
 // ---------------------------------------------------------------------------
@@ -234,6 +234,14 @@ export class WindowsServiceManager implements ServiceManager {
       // Without a PID file, there is no service or it has stopped.
       return this.#isDaemonRunning();
     }
+  }
+
+  async readProcess(): Promise<ServiceProcess> {
+    if (!(await this.checkRunning())) return { state: "stopped" };
+    // The daemon may not have been able to write its PID.
+    const pid = await this.#readDaemonPid();
+    const isCurrent = pid !== null && processExists(pid);
+    return { state: "running", pid: isCurrent ? pid : null };
   }
 
   async install(

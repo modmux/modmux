@@ -3,6 +3,7 @@ import {
   exists,
   getEnv,
   isNotFoundError,
+  os,
   readTextFile,
   writeFile,
 } from "@modmux/platform";
@@ -451,12 +452,26 @@ export async function loadConfig(): Promise<ModmuxConfig> {
 }
 
 /**
+ * The folder with the login service's config and log. On Windows, a shell such
+ * as Git Bash can set a `HOME` that the service does not get.
+ */
+export async function serviceDir(): Promise<string> {
+  const profile = getEnv("USERPROFILE");
+  if (os !== "windows" || !profile) return defaultConfigDir();
+  const profileDir = join(profile, ".modmux");
+  // The service saves its config at every start, unless it also gets `HOME`.
+  const isProfileUsed = await exists(join(profileDir, "config.json"));
+  const isHomeUsed = await exists(join(defaultConfigDir(), "config.json"));
+  return isProfileUsed || !isHomeUsed ? profileDir : defaultConfigDir();
+}
+
+/**
  * The port that the login service uses. It does not get the shell's variables,
  * so this ignores `MODMUX_PORT` and `MODMUX_CONFIG_DIR`.
  */
 export async function loadServicePort(): Promise<number> {
   try {
-    const raw = await readTextFile(join(defaultConfigDir(), "config.json"));
+    const raw = await readTextFile(join(await serviceDir(), "config.json"));
     const { port } = JSON.parse(raw) as Partial<ModmuxConfig>;
     return port ?? DEFAULT_CONFIG.port;
   } catch {

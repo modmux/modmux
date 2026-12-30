@@ -38,12 +38,12 @@ export async function restartWith(path: string): Promise<boolean> {
 
 /** What to tell the user after `restartWith` returned false. */
 export async function describeFailedRestart(): Promise<string> {
-  const outcome = {
-    running: " The old version is still running.",
-    unknown: " The old version may still be running.",
-    stopped: "",
-  }[(await checkModmux()).state];
-  return `Could not restart modmux.${outcome} Run 'modmux restart' to use the new version.`;
+  // What runs can also be the new version, if it has not answered yet.
+  const problem =
+    (await checkModmux()).state === "stopped"
+      ? "Could not restart modmux."
+      : "Could not confirm that modmux restarted, so the old version may still be running.";
+  return `${problem} Run 'modmux restart' to use the new version.`;
 }
 
 /** What to tell the user when `checkModmux` could not tell whether to restart. */

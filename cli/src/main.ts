@@ -19,6 +19,11 @@ import {
 } from "./auth.ts";
 import { dirname } from "@std/path";
 import { VERSION } from "./version.ts";
+import {
+  confirmServiceStarted,
+  reportRetryingService,
+  startService,
+} from "./start-service.ts";
 import { upgrade } from "./upgrade.ts";
 import { checkForNewerVersion, maybeNotifyUpdate } from "./update-check.ts";
 import { ensureMiseRestartHook, removeMiseRestartHook } from "./mise-hook.ts";
@@ -250,6 +255,12 @@ async function ensureDaemonCanStart(): Promise<boolean> {
   );
 }
 
+async function exitUnlessDaemonCanStart(): Promise<void> {
+  if (await ensureDaemonCanStart()) return;
+  if (await getServiceManager().isInstalled()) await reportRetryingService();
+  exit(1);
+}
+
 /** Starts a sign-in if no valid one is saved. */
 async function ensureSignedIn(): Promise<boolean> {
   const stored = await readStoredToken();
@@ -268,17 +279,13 @@ async function ensureSignedIn(): Promise<boolean> {
 }
 
 async function cmdStart(): Promise<void> {
-  if (!(await ensureDaemonCanStart())) exit(1);
-  const svc = getServiceManager();
-  const dm = getDaemonManager();
-  const serviceInstalled = await svc.isInstalled();
-  if (serviceInstalled) {
-    // First, so that a mistake in it cannot fail the command after the start.
-    const config = await loadConfig();
-    await svc.start();
-    console.log(`${APP_NAME} is running on http://localhost:${config.port}`);
+  await exitUnlessDaemonCanStart();
+  if (await getServiceManager().isInstalled()) {
+    // A mistake in it would keep the service from starting.
+    await loadConfig();
+    await startService();
   } else {
-    const result = await dm.start();
+    const result = await getDaemonManager().start();
     if (result.already) {
       console.log(
         `${APP_NAME} is already running on http://localhost:${result.port}`,
@@ -319,7 +326,7 @@ async function cmdStop(): Promise<void> {
 
 async function cmdRestart(): Promise<void> {
   // A sign-in that cannot be read must not leave a working gateway stopped.
-  if (!(await ensureDaemonCanStart())) exit(1);
+  await exitUnlessDaemonCanStart();
   const svc = getServiceManager();
   const daemonStopped = await getDaemonManager().stop();
   const serviceInstalled = await svc.isInstalled();
@@ -492,7 +499,10 @@ async function cmdDoctor(): Promise<void> {
 type StoredToken = Awaited<ReturnType<typeof readStoredToken>>;
 
 /** The service ends by itself when it has no sign-in to use. */
-async function reportInstalledServiceState(token: StoredToken): Promise<void> {
+async function reportInstalledServiceState(
+  token: StoredToken,
+  startedAt: number,
+): Promise<void> {
   if (token === "unreadable") return;
   if (!isTokenValid(token)) {
     console.log(
@@ -500,8 +510,7 @@ async function reportInstalledServiceState(token: StoredToken): Promise<void> {
     );
     return;
   }
-  const config = await loadConfig();
-  console.log(`${APP_NAME} is running on http://localhost:${config.port}`);
+  await confirmServiceStarted(startedAt);
 }
 
 async function cmdInstallService(): Promise<void> {
@@ -521,12 +530,13 @@ async function cmdInstallService(): Promise<void> {
     // Stop any running daemon before installing system service
     await getDaemonManager().stop();
 
+    const startedAt = Date.now();
     const result = await getServiceManager().install();
     if (result.installed) {
       console.log(`${APP_NAME} service installed.`);
       console.log(`  Config: ${result.configPath}`);
       console.log(`  Binary: ${result.binaryPath}`);
-      await reportInstalledServiceState(token);
+      await reportInstalledServiceState(token, startedAt);
     } else {
       console.log(`${APP_NAME} service is already installed.`);
     }

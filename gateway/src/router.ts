@@ -1,4 +1,4 @@
-import { serveHttp } from "@modmux/platform";
+import { pid, serveHttp } from "@modmux/platform";
 import { handleChatCompletions } from "./chat-handler.ts";
 import { FORGET_SIGN_IN_PATH, handleForgetSignIn } from "./forget-sign-in.ts";
 import { handleCountTokens, handleMessages } from "./messages-handler.ts";
@@ -20,6 +20,7 @@ import {
   initializeUsageMetrics,
   recordUsage,
 } from "./usage-metrics.ts";
+import type { HealthAnswer } from "./wait-for-service.ts";
 import { log } from "./log.ts";
 
 function detectAgentFromUserAgent(
@@ -103,7 +104,7 @@ export async function handleRequest(req: Request): Promise<Response> {
     let response: Response;
 
     if (url.pathname === "/health") {
-      response = jsonResponse({ status: "ok" });
+      response = jsonResponse({ status: "ok", pid } satisfies HealthAnswer);
     } else if (req.method === "POST" && url.pathname === "/v1/messages") {
       response = await handleMessages(req);
     } else if (

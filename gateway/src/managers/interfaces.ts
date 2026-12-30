@@ -5,6 +5,13 @@ import type {
 } from "../autostart.ts";
 import type { StartResult } from "../daemon.ts";
 
+export type ServiceProcess =
+  /** `pid` is null while the system does not know it, such as during a start. */
+  | { state: "running"; pid: number | null }
+  /** It failed, and the system will start it again. */
+  | { state: "retrying" }
+  | { state: "stopped" };
+
 export interface ServiceManager {
   isInstalled(): Promise<boolean>;
   /** Also returns false if the system cannot tell whether it runs. */
@@ -14,6 +21,8 @@ export interface ServiceManager {
    * the system cannot tell whether it runs.
    */
   checkRunning(): Promise<boolean>;
+  /** The process of an installed service. Throws if the system cannot tell. */
+  readProcess(): Promise<ServiceProcess>;
   install(opts?: ServiceInstallOptions): Promise<ServiceInstallResult>;
   uninstall(opts?: ServiceInstallOptions): Promise<ServiceUninstallResult>;
   start(): Promise<void>;
