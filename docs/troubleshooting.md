@@ -129,6 +129,20 @@ tail -50 ~/.modmux/modmux.log
 If the backend remains unavailable, inspect `~/.modmux/modmux.log` for quota
 lookup failures.
 
+## "Your keyring is locked" on Linux
+
+Modmux cannot read your sign-in while your keyring is locked, for example after
+a restart, before you log in to the desktop. If your computer logs you in
+automatically, the keyring can stay locked until you unlock it.
+
+- **On a desktop:** log in, or unlock the keyring in your keyring app. The
+  service from `modmux install-service` then starts within a few seconds. If you
+  don't use it, run `modmux start`.
+- **Over SSH:** run `modmux auth login`. If the keyring cannot save the sign-in
+  within a minute, Modmux saves it in `~/.modmux/tokens.json`.
+
+`modmux auth logout` also needs the keyring unlocked to delete the sign-in.
+
 ## Corporate network / TLS certificate errors
 
 On networks with TLS inspection (e.g. Zscaler, corporate VPNs with MITM
