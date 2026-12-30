@@ -15,6 +15,14 @@ export class TokenExpiredError extends AuthError {
   }
 }
 
+/** There may be a sign-in, but the system's credential store cannot be read. */
+export class SignInUnreadableError extends AuthError {
+  constructor(reason: string) {
+    super(`Could not read your saved sign-in: ${reason}`, "SIGN_IN_UNREADABLE");
+    this.name = "SignInUnreadableError";
+  }
+}
+
 export class TokenInvalidError extends AuthError {
   constructor(message = "Authentication token is invalid") {
     super(message, "TOKEN_INVALID");

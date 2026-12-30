@@ -3,6 +3,7 @@ import {
   isTlsCertError,
   NetworkError,
   RateLimitError,
+  SignInUnreadableError,
   SubscriptionRequiredError,
   TlsCertificateError,
   TokenInvalidError,
@@ -154,7 +155,12 @@ async function exchangeTokenInUse(): Promise<CopilotToken> {
     });
   }
 
-  const signIn = await createTokenStore().load();
+  const signIn = await createTokenStore()
+    .load()
+    .catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new SignInUnreadableError(reason);
+    });
   if (!signIn?.accessToken) {
     throw new TokenInvalidError(
       "Nobody is signed in to modmux. Run 'modmux auth login'.",

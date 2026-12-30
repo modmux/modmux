@@ -183,6 +183,15 @@ still finish. To end Modmux too, run `modmux stop`.
 If Modmux was started with `MODMUX_GITHUB_TOKEN`, it keeps using that token, and
 `modmux auth logout` says so.
 
+## Modmux cannot read the Keychain on macOS
+
+If Modmux says that the Keychain did not give it your sign-in, you are still
+signed in, but the Keychain is locked or refused access.
+
+- **On the Mac itself:** unlock the login Keychain in Keychain Access, and allow
+  access if macOS asks. Then run `modmux start`.
+- **Over SSH:** run `security unlock-keychain`, then `modmux start`.
+
 ## "Your keyring is locked" on Linux
 
 Modmux cannot read your sign-in while your keyring is locked, for example after

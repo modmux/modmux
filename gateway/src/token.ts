@@ -103,6 +103,10 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function failureReason({ stderr, code }: ProcessResult): string {
+  return stderr.trim() || `exited with code ${code}`;
+}
+
 /** Token files written by early versions have no creation time. */
 function isNewer(token: AuthToken, other: AuthToken): boolean {
   return (token.createdAt ?? 0) > (other.createdAt ?? 0);
@@ -143,6 +147,9 @@ const MAX_SECURITY_COMMAND_LENGTH = 4000;
 /** How `security` exits when the Keychain has no such entry. */
 const SECURITY_NOT_FOUND = 44;
 
+const HOW_TO_UNLOCK_KEYCHAIN =
+  "Unlock the Keychain, then try again. Over SSH, run 'security unlock-keychain' first.";
+
 export class MacOSKeychainStore implements TokenStore {
   async save(token: AuthToken): Promise<void> {
     const hexValue = toHex(JSON.stringify(token));
@@ -153,16 +160,16 @@ export class MacOSKeychainStore implements TokenStore {
     }
 
     // Other programs can read a command's arguments, so send the token as input.
-    const { success, stderr } = await runProcess("security", ["-i"], {
-      input: command,
-    });
+    const result = await runProcess("security", ["-i"], { input: command });
 
-    if (!success) {
-      const msg = stderr.trim();
-      throw new Error(`Keychain save failed: ${msg}`);
+    if (!result.success) {
+      throw new Error(
+        `Keychain save failed (${failureReason(result)}). ${HOW_TO_UNLOCK_KEYCHAIN}`,
+      );
     }
   }
 
+  /** Throws if the Keychain cannot be read, for example while it is locked. */
   async load(): Promise<AuthToken | null> {
     const canonical = await this.loadForService(KEYCHAIN_SERVICE);
     if (canonical) return canonical;
@@ -191,7 +198,7 @@ export class MacOSKeychainStore implements TokenStore {
   }
 
   private async loadForService(service: string): Promise<AuthToken | null> {
-    const { success, stdout } = await runProcess("security", [
+    const result = await runProcess("security", [
       "find-generic-password",
       "-s",
       service,
@@ -200,8 +207,13 @@ export class MacOSKeychainStore implements TokenStore {
       "-w",
     ]);
 
-    if (!success) return null;
-    return parseToken(stdout);
+    if (result.code === SECURITY_NOT_FOUND) return null;
+    if (!result.success) {
+      throw new Error(
+        `The Keychain did not give it to modmux (${failureReason(result)}). ${HOW_TO_UNLOCK_KEYCHAIN}`,
+      );
+    }
+    return parseToken(result.stdout);
   }
 }
 
@@ -294,10 +306,6 @@ const START_KEYRING_ARGS = [
   SECRET_SERVICE_NAME,
   "0",
 ] as const;
-
-function failureReason({ stderr, code }: ProcessResult): string {
-  return stderr.trim() || `exited with code ${code}`;
-}
 
 type KeyringEntry =
   | { state: "readable"; token: AuthToken }

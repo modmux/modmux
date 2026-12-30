@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { SubscriptionRequiredError, TokenInvalidError } from "@modmux/gateway";
 import { ensureAuthenticated } from "@modmux/cli";
+import { resolveModelForEndpoint } from "@modmux/gateway";
 import { getToken } from "@modmux/providers";
 import type { AuthToken } from "../../gateway/src/token.ts";
 import { hideSavedSignIn, tokenResponse } from "../support/copilot.ts";
@@ -139,4 +140,23 @@ describe("with MODMUX_GITHUB_TOKEN", () => {
     await getToken();
     expectOnlySent(SAVED);
   });
+});
+
+test("models work at once after the credential store is unlocked", async () => {
+  const strategy = async () =>
+    (await resolveModelForEndpoint("gpt-4o", "chat_completions", {}, "strict"))
+      .strategy;
+  fakes.load.mockRejectedValue(new Error("The Keychain is locked."));
+  await expect(getToken()).rejects.toThrow("The Keychain is locked.");
+  expect(await strategy()).toBe("strict-reject");
+
+  fakes.load.mockResolvedValue(savedSignIn());
+  vi.stubGlobal("fetch", (url: string) =>
+    Promise.resolve(
+      url.endsWith("/models")
+        ? Response.json({ data: [{ id: "gpt-4o" }] })
+        : tokenResponse(),
+    ),
+  );
+  expect(await strategy()).toBe("exact");
 });
