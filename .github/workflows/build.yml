@@ -70,6 +70,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo loginctl enable-linger "$USER"
+          sudo systemctl start "user@$(id -u)" # Waits until it is ready
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
       - name: Test login service
         run: node scripts/smoke-test-login-service.ts "$PROGRAM"

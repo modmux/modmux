@@ -36,6 +36,7 @@ jobs:
       # build.yml does this on every system, but only before a release.
       - name: Test the compiled program
         run: |
+          deno run -A scripts/sync-version.ts
           pnpm compile:bun linux-x64
           node scripts/smoke-test.ts bin/modmux-linux-x64
 
