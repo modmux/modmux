@@ -226,7 +226,7 @@ describe.skipIf(process.platform === "win32")("Credential Manager", () => {
     });
 
     test("reports a token it could not delete, and clears the file", async () => {
-      await installCmdkey("modmux-other", "modmux");
+      await installCmdkey("modmux-other", "modmux-test");
       await file().save(older);
       await expect(new WindowsCredentialManagerStore().clear()).rejects.toThrow(
         "could not delete",

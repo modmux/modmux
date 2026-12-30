@@ -33,8 +33,8 @@ export interface TokenStore {
 /**
  * Returns the most secure TokenStore available on the current platform:
  * - macOS  : macOS Keychain via `security` CLI
- * - Windows: Windows Credential Manager via PowerShell, with a file-based
- *            fallback when PowerShell is unavailable.
+ * - Windows: Windows Credential Manager, falling back to a file when it cannot
+ *            store the token
  * - Linux  : Secret Service via `secret-tool`, falling back to a
  *            permission-locked (0600) file when the daemon is unavailable
  */
@@ -150,10 +150,13 @@ export class MacOSKeychainStore implements TokenStore {
 }
 
 // ---------------------------------------------------------------------------
-// Windows  (Credential Manager via PowerShell, file fallback)
+// Windows  (Credential Manager, file fallback)
 // ---------------------------------------------------------------------------
 
-const WIN_CRED_TARGET = "modmux";
+/** Tests set another name to keep away from the user's saved sign-in. */
+function credentialTarget(): string {
+  return getEnv("MODMUX_CREDENTIAL_TARGET") || "modmux";
+}
 
 /** Token files written by early versions have no creation time. */
 function isNewer(token: AuthToken, other: AuthToken): boolean {
@@ -169,7 +172,7 @@ export class WindowsCredentialManagerStore implements TokenStore {
   async save(token: AuthToken): Promise<void> {
     try {
       await winCredWrite(
-        WIN_CRED_TARGET,
+        credentialTarget(),
         KEYCHAIN_ACCOUNT,
         JSON.stringify(token),
       );
@@ -183,7 +186,7 @@ export class WindowsCredentialManagerStore implements TokenStore {
   async load(): Promise<AuthToken | null> {
     let stored: AuthToken | null = null;
     try {
-      stored = parseToken((await winCredRead(WIN_CRED_TARGET)) ?? "");
+      stored = parseToken((await winCredRead(credentialTarget())) ?? "");
     } catch (error) {
       const fileToken = await this.fallback.load();
       if (fileToken) return fileToken;
@@ -195,7 +198,7 @@ export class WindowsCredentialManagerStore implements TokenStore {
     if (!fileToken || (stored && !isNewer(fileToken, stored))) return stored;
     try {
       await winCredWrite(
-        WIN_CRED_TARGET,
+        credentialTarget(),
         KEYCHAIN_ACCOUNT,
         JSON.stringify(fileToken),
       );
@@ -209,7 +212,7 @@ export class WindowsCredentialManagerStore implements TokenStore {
   /** Throws if the token could not be deleted from Credential Manager. */
   async clear(): Promise<void> {
     try {
-      await winCredDelete(WIN_CRED_TARGET);
+      await winCredDelete(credentialTarget());
     } finally {
       await this.fallback.clear();
     }
