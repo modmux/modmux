@@ -1,6 +1,7 @@
 import {
   createDirectory,
   getEnv,
+  isNotFoundError,
   os,
   readTextFile,
   runProcess,
@@ -11,6 +12,7 @@ import {
   winCredRead,
   winCredWrite,
 } from "./windows-credential.ts";
+import { log } from "./log.ts";
 
 export interface AuthToken {
   accessToken: string;
@@ -22,6 +24,7 @@ export interface AuthToken {
 export interface TokenStore {
   save(token: AuthToken): Promise<void>;
   load(): Promise<AuthToken | null>;
+  /** Deletes the token, if there is one. Throws if it is known to remain. */
   clear(): Promise<void>;
   isValid(token: AuthToken | null): boolean;
 }
@@ -79,6 +82,29 @@ function parseToken(raw: string): AuthToken | null {
   }
 }
 
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Waits for every deletion, then throws one error for all that failed. */
+async function finishAll(deletions: Promise<void>[]): Promise<void> {
+  const failures = (await Promise.allSettled(deletions)).filter(
+    (result) => result.status === "rejected",
+  );
+  if (failures.length > 0) {
+    throw new Error(failures.map(({ reason }) => messageOf(reason)).join(" "));
+  }
+}
+
+/** For after a sign-in, which has worked even if an older token stays in the file. */
+async function clearOlderToken(file: FileTokenStore): Promise<void> {
+  try {
+    await file.clear();
+  } catch (error) {
+    await log("warn", `An older sign-in is still saved. ${messageOf(error)}`);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // macOS Keychain  (security CLI -- ships with every macOS install)
 // ---------------------------------------------------------------------------
@@ -91,6 +117,9 @@ function toHex(text: string): string {
 
 /** `security -i` splits longer lines, which would run part of the token as a command. */
 const MAX_SECURITY_COMMAND_LENGTH = 4000;
+
+/** How `security` exits when the Keychain has no such entry. */
+const SECURITY_NOT_FOUND = 44;
 
 export class MacOSKeychainStore implements TokenStore {
   async save(token: AuthToken): Promise<void> {
@@ -120,13 +149,18 @@ export class MacOSKeychainStore implements TokenStore {
 
   async clear(): Promise<void> {
     for (const service of [KEYCHAIN_SERVICE, LEGACY_KEYCHAIN_SERVICE]) {
-      await runProcess("security", [
+      const { success, code, stderr } = await runProcess("security", [
         "delete-generic-password",
         "-s",
         service,
         "-a",
         KEYCHAIN_ACCOUNT,
-      ]).catch(() => {});
+      ]);
+      if (!success && code !== SECURITY_NOT_FOUND) {
+        throw new Error(
+          `The Keychain kept it (${stderr.trim() || `security exited with code ${code}`}). Unlock the Keychain, or delete "${service}" in Keychain Access, then try again.`,
+        );
+      }
     }
   }
 
@@ -179,7 +213,7 @@ export class WindowsCredentialManagerStore implements TokenStore {
     } catch {
       return this.fallback.save(token);
     }
-    await this.fallback.clear();
+    await clearOlderToken(this.fallback);
   }
 
   /** Throws if Credential Manager cannot be read and there is no token file. */
@@ -202,20 +236,22 @@ export class WindowsCredentialManagerStore implements TokenStore {
         KEYCHAIN_ACCOUNT,
         JSON.stringify(fileToken),
       );
-      await this.fallback.clear();
+      await clearOlderToken(this.fallback);
     } catch {
       // Migration failed; return file token as-is
     }
     return fileToken;
   }
 
-  /** Throws if the token could not be deleted from Credential Manager. */
   async clear(): Promise<void> {
-    try {
-      await winCredDelete(credentialTarget());
-    } finally {
-      await this.fallback.clear();
-    }
+    await finishAll([
+      winCredDelete(credentialTarget()).catch((error) => {
+        throw new Error(
+          `Credential Manager kept it (${messageOf(error)}). Delete "${credentialTarget()}" in Credential Manager, then try again.`,
+        );
+      }),
+      this.fallback.clear(),
+    ]);
   }
 
   isValid(token: AuthToken | null): boolean {
@@ -260,7 +296,7 @@ export class SecretServiceStore implements TokenStore {
     if (!success) {
       return this.fallback.save(token);
     }
-    await this.fallback.clear();
+    await clearOlderToken(this.fallback);
   }
 
   async load(): Promise<AuthToken | null> {
@@ -278,22 +314,37 @@ export class SecretServiceStore implements TokenStore {
   }
 
   async clear(): Promise<void> {
-    if (await this.isAvailable()) {
-      for (const service of [KEYCHAIN_SERVICE, LEGACY_KEYCHAIN_SERVICE]) {
-        await runProcess("secret-tool", [
-          "clear",
-          "service",
-          service,
-          "account",
-          KEYCHAIN_ACCOUNT,
-        ]).catch(() => {});
-      }
-    }
-    await this.fallback.clear();
+    await finishAll([this.clearSecretService(), this.fallback.clear()]);
   }
 
   isValid(token: AuthToken | null): boolean {
     return !!token && token.expiresAt > Date.now();
+  }
+
+  private async clearSecretService(): Promise<void> {
+    if (!(await this.isAvailable())) return;
+    for (const service of [KEYCHAIN_SERVICE, LEGACY_KEYCHAIN_SERVICE]) {
+      const { success, stderr } = await runProcess("secret-tool", [
+        "clear",
+        "service",
+        service,
+        "account",
+        KEYCHAIN_ACCOUNT,
+      ]);
+      // `secret-tool clear` also fails when there was nothing to delete.
+      if (await this.loadForService(service)) {
+        throw new Error(
+          `Secret Service kept it. Delete "Modmux Copilot Token" in your keyring app, then try again.`,
+        );
+      }
+      if (!success && stderr.trim()) {
+        // Not an error: without a desktop session, only the file is ever used.
+        console.error(
+          `Warning: Could not reach Secret Service (${stderr.trim()}). If you signed in from a desktop session, log out there too.`,
+        );
+        return;
+      }
+    }
   }
 
   private async isAvailable(): Promise<boolean> {
@@ -356,20 +407,18 @@ export class FileTokenStore implements TokenStore {
     }
   }
 
+  /** Also empties a file that cannot be parsed, which can still hold the token. */
   async clear(): Promise<void> {
-    for (const path of [this.path, this.legacyPath]) {
-      if (!path) continue;
-      try {
-        const raw = await readTextFile(path);
-        const parsed = JSON.parse(raw) as Record<string, AuthToken>;
-        delete parsed[KEYCHAIN_ACCOUNT];
-        await writeFile(path, JSON.stringify(parsed, null, 2), {
-          mode: 0o600,
-        });
-      } catch {
-        // Ignore errors on clear
-      }
-    }
+    const paths = new Set([this.path, this.legacyPath ?? this.path]);
+    await finishAll(
+      [...paths].map((path) =>
+        removeTokenFrom(path).catch((error) => {
+          throw new Error(
+            `${path} could not be changed (${messageOf(error)}). Close any program that uses this file, or delete the file yourself, then try again.`,
+          );
+        }),
+      ),
+    );
   }
 
   isValid(token: AuthToken | null): boolean {
@@ -387,5 +436,31 @@ export class FileTokenStore implements TokenStore {
         return {};
       }
     }
+  }
+}
+
+async function removeTokenFrom(path: string): Promise<void> {
+  let contents: string;
+  try {
+    contents = await readTextFile(path);
+  } catch (error) {
+    if (isNotFoundError(error)) return;
+    throw error;
+  }
+  const entries = parseEntries(contents);
+  if (entries && !(KEYCHAIN_ACCOUNT in entries)) return;
+  const { [KEYCHAIN_ACCOUNT]: _token, ...others } = entries ?? {};
+  await writeFile(path, JSON.stringify(others, null, 2), { mode: 0o600 });
+}
+
+/** Returns null if `contents` is not a JSON object. */
+function parseEntries(contents: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(contents);
+    const isObject =
+      typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+    return isObject ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
   }
 }

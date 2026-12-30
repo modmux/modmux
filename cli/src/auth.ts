@@ -123,10 +123,10 @@ export async function authenticate(): Promise<AuthToken> {
   }
 }
 
+/** Throws if the saved token could not be deleted. */
 export async function logout(): Promise<void> {
-  const store = getTokenStore();
-  await store.clear();
   clearTokenCache();
+  await getTokenStore().clear();
 }
 
 export async function getGitHubUsername(
