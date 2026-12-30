@@ -1,3 +1,4 @@
+import { TokenInvalidError } from "./errors.ts";
 import { DEFAULT_MODEL_MAP } from "./models.ts";
 import {
   type CopilotModel,
@@ -65,11 +66,18 @@ function categoryRank(category?: string): number {
 async function getModelEndpointSets(): Promise<ModelEndpointSets> {
   if (cachedSets && Date.now() < cacheExpiresAt) return cachedSets;
 
-  cachedSets = await fetchModelEndpointSets().catch(() => ({
+  const emptySets: ModelEndpointSets = {
     chat: new Set<string>(),
     responses: new Set<string>(),
     all: [] as CopilotModel[],
-  }));
+  };
+  try {
+    cachedSets = await fetchModelEndpointSets();
+  } catch (error) {
+    // A new sign-in must work at once.
+    if (error instanceof TokenInvalidError) return emptySets;
+    cachedSets = emptySets;
+  }
   cacheExpiresAt = Date.now() + CACHE_TTL_MS;
   return cachedSets;
 }

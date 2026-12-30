@@ -23,6 +23,8 @@ import type { CopilotToken } from "./types.ts";
 // ---------------------------------------------------------------------------
 
 let cachedToken: CopilotToken | null = null;
+/** Changes whenever the cache is cleared. */
+let cacheGeneration = 0;
 
 /** Returns true if the token is still fresh (more than 60s until expiry). */
 function isTokenFresh(t: CopilotToken): boolean {
@@ -200,17 +202,25 @@ export async function getToken(opts?: {
     return cachedToken;
   }
 
+  const generation = cacheGeneration;
+  let token: CopilotToken;
   if (opts?.getGitHubToken) {
     const githubToken = await opts.getGitHubToken();
     if (!githubToken) throw new TokenInvalidError();
-    cachedToken = await exchangeToken(githubToken);
+    token = await exchangeToken(githubToken);
   } else {
-    cachedToken = await exchangeTokenInUse();
+    token = await exchangeTokenInUse();
   }
-  return cachedToken;
+  // It can belong to a sign-in that was deleted while GitHub answered.
+  if (generation === cacheGeneration) cachedToken = token;
+  return token;
 }
 
-/** Resets the in-memory cache. */
+/**
+ * Resets the in-memory cache. A token that is being requested meanwhile is not
+ * kept either.
+ */
 export function clearTokenCache(): void {
   cachedToken = null;
+  cacheGeneration++;
 }

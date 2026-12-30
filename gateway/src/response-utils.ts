@@ -35,6 +35,11 @@ export function errorResponse(
   return jsonResponse(body, status);
 }
 
+/** Older versions send this too, which tells them apart from other programs. */
+export function unknownPathResponse(): Response {
+  return errorResponse(404, "invalid_request_error", "Not found", null);
+}
+
 export function openAIErrorBody(
   message: string,
   type: string,

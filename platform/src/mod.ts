@@ -31,6 +31,7 @@ export {
   type HttpServer,
   isPortFree,
   isPortListening,
+  postToLocalPort,
   serveHttp,
   type ServeOptions,
 } from "./server.ts";

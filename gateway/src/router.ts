@@ -1,8 +1,13 @@
 import { serveHttp } from "@modmux/platform";
 import { handleChatCompletions } from "./chat-handler.ts";
+import { FORGET_SIGN_IN_PATH, handleForgetSignIn } from "./forget-sign-in.ts";
 import { handleCountTokens, handleMessages } from "./messages-handler.ts";
 import { handleModels } from "./models-handler.ts";
-import { errorResponse, jsonResponse } from "./response-utils.ts";
+import {
+  errorResponse,
+  jsonResponse,
+  unknownPathResponse,
+} from "./response-utils.ts";
 import { handleResponses } from "./responses-handler.ts";
 import {
   addShutdownHandler,
@@ -117,8 +122,10 @@ export async function handleRequest(req: Request): Promise<Response> {
       response = await handleModels();
     } else if (req.method === "GET" && url.pathname === "/v1/usage") {
       response = jsonResponse(await getUsageMetricsSnapshotWithGitHub());
+    } else if (req.method === "POST" && url.pathname === FORGET_SIGN_IN_PATH) {
+      response = handleForgetSignIn(req);
     } else {
-      response = errorResponse(404, "invalid_request_error", "Not found", null);
+      response = unknownPathResponse();
     }
 
     if (endpoint !== null) {

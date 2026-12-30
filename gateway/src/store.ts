@@ -138,7 +138,10 @@ function envValue(name: string): string | undefined {
 export function configDir(): string {
   const fromEnv = envValue("MODMUX_CONFIG_DIR");
   if (fromEnv && fromEnv.trim()) return fromEnv;
+  return defaultConfigDir();
+}
 
+function defaultConfigDir(): string {
   const home = getEnv("HOME") ?? getEnv("USERPROFILE") ?? ".";
   return join(home, ".modmux");
 }
@@ -444,6 +447,20 @@ export async function loadConfig(): Promise<ModmuxConfig> {
       throw new Error(`Failed to parse ${path}: ${err.message}`);
     }
     throw err;
+  }
+}
+
+/**
+ * The port that the login service uses. It does not get the shell's variables,
+ * so this ignores `MODMUX_PORT` and `MODMUX_CONFIG_DIR`.
+ */
+export async function loadServicePort(): Promise<number> {
+  try {
+    const raw = await readTextFile(join(defaultConfigDir(), "config.json"));
+    const { port } = JSON.parse(raw) as Partial<ModmuxConfig>;
+    return port ?? DEFAULT_CONFIG.port;
+  } catch {
+    return DEFAULT_CONFIG.port;
   }
 }
 
