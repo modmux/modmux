@@ -30,6 +30,14 @@ export interface TokenStore {
   isValid(token: AuthToken | null): boolean;
 }
 
+/**
+ * Returns the GitHub token that is set for modmux in `MODMUX_GITHUB_TOKEN`, or
+ * undefined. It comes before the saved sign-in.
+ */
+export function tokenFromVariable(): string | undefined {
+  return getEnv("MODMUX_GITHUB_TOKEN") || undefined;
+}
+
 // ---------------------------------------------------------------------------
 // Factory -- selects the most secure store available for the current platform
 // ---------------------------------------------------------------------------

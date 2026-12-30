@@ -1,5 +1,5 @@
 import { log } from "./log.ts";
-import { createTokenStore } from "./token.ts";
+import { createTokenStore, tokenFromVariable } from "./token.ts";
 import type { AuthToken, TokenStore } from "./token.ts";
 
 export interface GitHubCopilotQuota {
@@ -200,7 +200,11 @@ function isAuthenticationError(error: unknown): boolean {
   );
 }
 
-async function loadStoredToken(): Promise<AuthToken | null | "unreadable"> {
+async function loadTokenInUse(): Promise<AuthToken | null | "unreadable"> {
+  const variableToken = tokenFromVariable();
+  if (variableToken) {
+    return { accessToken: variableToken, expiresAt: Infinity, createdAt: 0 };
+  }
   try {
     return await getTokenStore().load();
   } catch (error) {
@@ -318,7 +322,7 @@ async function fetchInternalUsage(
 export async function initializeCopilotSdkTracking(): Promise<
   GitHubCopilotUsageData["status"]
 > {
-  const token = await loadStoredToken();
+  const token = await loadTokenInUse();
   if (token === "unreadable") return "error";
   if (!token || token.expiresAt <= Date.now()) return "unauthenticated";
   return "authenticated";
@@ -329,7 +333,7 @@ export function shutdownCopilotSdkTracking(): void {
 }
 
 export async function fetchGitHubCopilotQuota(): Promise<GitHubCopilotUsageData | null> {
-  const token = await loadStoredToken();
+  const token = await loadTokenInUse();
   if (token === "unreadable") return buildUsageData("error");
   if (!token || token.expiresAt <= Date.now()) {
     return buildUsageData("unauthenticated");

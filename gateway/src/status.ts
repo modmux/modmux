@@ -1,6 +1,7 @@
 import { os } from "@modmux/platform";
 import { loadConfig } from "./store.ts";
 import { getStoredToken, isTokenValid } from "../../cli/src/auth.ts";
+import { tokenFromVariable } from "./token.ts";
 import { getDaemonManager, getServiceManager } from "./managers/mod.ts";
 import type { GitHubCopilotUsageData } from "./copilot-sdk.ts";
 
@@ -67,7 +68,8 @@ export interface ServiceState {
   serviceInstalled: boolean;
   pid: number | null;
   port: number | null;
-  authStatus: "authenticated" | "unauthenticated" | "unknown";
+  /** "variable" means that MODMUX_GITHUB_TOKEN replaces the saved sign-in. */
+  authStatus: "authenticated" | "variable" | "unauthenticated" | "unknown";
   copilotUsage?: {
     used: number;
     total: number;
@@ -76,13 +78,20 @@ export interface ServiceState {
   };
 }
 
+export const AUTH_LABELS: Record<ServiceState["authStatus"], string> = {
+  authenticated: "Authenticated \u2713",
+  variable: "Using MODMUX_GITHUB_TOKEN",
+  unauthenticated: "Not authenticated",
+  unknown: "Unknown (run 'modmux auth' to see why)",
+};
+
 /**
  * Compute the current service state by:
  * 1. Checking whether the OS service is installed
  * 2. If installed — checking service running state via OS manager
  * 3. If not installed — reading the PID file and checking liveness + /health
  * 4. Taking the port from the running daemon, or else from the config
- * 5. Checking stored token validity
+ * 5. Checking MODMUX_GITHUB_TOKEN, or else stored token validity
  */
 export async function getServiceState(): Promise<ServiceState> {
   const serviceManager = statusRuntimeDeps.getServiceManager();
@@ -103,7 +112,9 @@ export async function getServiceState(): Promise<ServiceState> {
 
   let authStatus: ServiceState["authStatus"] = "unknown";
   try {
-    if (token !== "unreadable") {
+    if (tokenFromVariable()) {
+      authStatus = "variable";
+    } else if (token !== "unreadable") {
       authStatus = statusRuntimeDeps.isTokenValid(token)
         ? "authenticated"
         : "unauthenticated";
@@ -207,12 +218,7 @@ export function formatStatus(
   const agentsLine =
     agents.length > 0 ? `Agents:   ${agents.join(", ")}` : "Agents:   none";
 
-  const authLine =
-    state.authStatus === "authenticated"
-      ? "Copilot:  Authenticated \u2713"
-      : state.authStatus === "unauthenticated"
-        ? "Copilot:  Not authenticated"
-        : "Copilot:  Unknown (run 'modmux auth' to see why)";
+  const authLine = `Copilot:  ${AUTH_LABELS[state.authStatus]}`;
 
   const versionLine = `Version:  v${version}`;
 

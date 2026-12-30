@@ -53,9 +53,15 @@ modmux start
 On first run, Modmux starts the GitHub device flow. Complete the login in your
 browser, then return to the terminal.
 
-If you already use GitHub CLI authentication (`gh auth login`), Modmux can also
-use that GitHub token via `GH_TOKEN`, `GITHUB_TOKEN`, or `gh auth token` when
-present.
+Modmux uses only the GitHub account that you sign in with here. It never uses
+the GitHub CLI's account, `GH_TOKEN` or `GITHUB_TOKEN`. To change the account,
+run `modmux auth login`. To see which one is in use, run `modmux auth status`.
+
+Where nobody can sign in, such as on a server or in a container, set
+`MODMUX_GITHUB_TOKEN` to a GitHub token that can use Copilot. Modmux then uses
+that token instead of a saved sign-in. The login service from
+`modmux install-service` does not see variables that are set only in your
+terminal, so sign in to use it.
 
 Modmux keeps your sign-in in the macOS Keychain, Windows Credential Manager, or
 GNOME Keyring on Linux. If Windows or Linux cannot save it there, or your Linux

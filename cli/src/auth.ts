@@ -11,10 +11,8 @@ import {
   startDeviceFlow,
   SubscriptionRequiredError,
   TlsCertificateError,
-  TokenExpiredError,
-  TokenInvalidError,
 } from "@modmux/gateway";
-import { clearTokenCache, getToken } from "@modmux/providers";
+import { clearTokenCache } from "@modmux/providers";
 import type { TokenStore } from "@modmux/gateway";
 import { VERSION } from "./version.ts";
 
@@ -130,12 +128,12 @@ export async function logout(): Promise<void> {
 }
 
 export async function getGitHubUsername(
-  token: AuthToken,
+  accessToken: string,
 ): Promise<string | null> {
   try {
     const res = await fetch("https://api.github.com/user", {
       headers: {
-        Authorization: `token ${token.accessToken}`,
+        Authorization: `token ${accessToken}`,
         "User-Agent": `modmux/${VERSION}`,
         Accept: "application/vnd.github+json",
       },
@@ -145,26 +143,5 @@ export async function getGitHubUsername(
     return typeof data.login === "string" ? data.login : null;
   } catch {
     return null;
-  }
-}
-
-export async function validateToken(token: AuthToken): Promise<boolean> {
-  if (!token || !isTokenValid(token)) {
-    return false;
-  }
-
-  try {
-    clearTokenCache(); // Force a fresh exchange to avoid using a stale cache
-    await getToken();
-    return true;
-  } catch (error) {
-    if (
-      error instanceof TokenExpiredError ||
-      error instanceof TokenInvalidError ||
-      error instanceof SubscriptionRequiredError
-    ) {
-      return false;
-    }
-    throw error;
   }
 }

@@ -3,7 +3,7 @@ export { pollForToken, startDeviceFlow, stopClient } from "./copilot.ts";
 export { copyToClipboard } from "./clipboard.ts";
 export { openBrowser } from "./open-browser.ts";
 export type { AuthToken, TokenStore } from "./token.ts";
-export { createTokenStore } from "./token.ts";
+export { createTokenStore, tokenFromVariable } from "./token.ts";
 export * from "./errors.ts";
 export { DEFAULT_CONFIG, loadConfig, saveConfig } from "./store.ts";
 export type { ModmuxConfig } from "./store.ts";

@@ -1,4 +1,4 @@
-import { afterEach, test } from "vitest";
+import { afterEach, test, vi } from "vitest";
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { DEFAULT_CONFIG, formatStatus, ServiceState } from "@modmux/gateway";
 import type {
@@ -335,4 +335,18 @@ test("getServiceState — does not call an unreadable sign-in signed out", async
   });
 
   assertEquals((await getServiceState()).authStatus, "unknown");
+});
+
+test("getServiceState — says when MODMUX_GITHUB_TOKEN replaces the sign-in", async () => {
+  vi.stubEnv("MODMUX_GITHUB_TOKEN", "made-up-variable");
+  __setStatusTestDeps({
+    loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
+    getServiceManager: () => makeServiceManager(false, false),
+    getDaemonManager: () => makeDaemonManager(null),
+    getStoredToken: () => Promise.resolve(null),
+    fetchGitHubCopilotQuota: () => Promise.resolve(null),
+  });
+
+  const output = formatStatus(await getServiceState(), [], "1.0.0");
+  assertStringIncludes(output, "Copilot:  Using MODMUX_GITHUB_TOKEN");
 });

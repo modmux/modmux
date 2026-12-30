@@ -16,8 +16,8 @@ export class TokenExpiredError extends AuthError {
 }
 
 export class TokenInvalidError extends AuthError {
-  constructor() {
-    super("Authentication token is invalid", "TOKEN_INVALID");
+  constructor(message = "Authentication token is invalid") {
+    super(message, "TOKEN_INVALID");
     this.name = "TokenInvalidError";
   }
 }
@@ -46,8 +46,8 @@ export class RateLimitError extends AuthError {
 }
 
 export class SubscriptionRequiredError extends AuthError {
-  constructor() {
-    super("GitHub Copilot subscription required", "SUBSCRIPTION_REQUIRED");
+  constructor(message = "GitHub Copilot subscription required") {
+    super(message, "SUBSCRIPTION_REQUIRED");
     this.name = "SubscriptionRequiredError";
   }
 }
