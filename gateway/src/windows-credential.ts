@@ -1,9 +1,28 @@
-// Windows Credential Manager access. Reads and writes use PowerShell, which calls
-// advapi32.dll from inline C#: `cmdkey` cannot return a stored password, and
-// takes a new one only as an argument, which other programs can read. The
-// PowerShell cmdlets for credentials do not work without an interactive session.
+// Windows Credential Manager access. The Bun build calls advapi32.dll directly.
+// Otherwise reads and writes use PowerShell, which calls it from inline C#:
+// `cmdkey` cannot return a stored password, and takes a new one only as an
+// argument, which other programs can read. The PowerShell cmdlets for credentials
+// do not work without an interactive session.
 
 import { runProcess } from "@modmux/platform";
+
+/** Credential Manager calls that do not start a program. Each throws if it fails. */
+export interface DirectCredentialCalls {
+  /** Returns the stored bytes, or null if there is no such credential. */
+  read(target: string): Uint8Array | null;
+  write(target: string, username: string, password: Uint8Array): void;
+  /** Does nothing if there is no such credential. */
+  delete(target: string): void;
+}
+
+let directCalls: DirectCredentialCalls | null = null;
+
+/** Uses `calls` from now on, or PowerShell and `cmdkey` if it is null. */
+export function useDirectCredentialCalls(
+  calls: DirectCredentialCalls | null,
+): void {
+  directCalls = calls;
+}
 
 /** Each read starts PowerShell, which can take seconds. */
 const READ_CACHE_MS = 30_000;
@@ -27,6 +46,10 @@ function toWide(s: string): Uint8Array<ArrayBuffer> {
   for (let i = 0; i < s.length; i++) view[i] = s.charCodeAt(i);
   view[s.length] = 0;
   return new Uint8Array(ab);
+}
+
+function fromWide(bytes: Uint8Array): string | null {
+  return new TextDecoder("utf-16le").decode(bytes).replace(/\0$/, "") || null;
 }
 
 function q(s: string): string {
@@ -161,8 +184,7 @@ async function readPassword(target: string): Promise<string | null> {
       atob(line.slice("TOKEN=".length).trim()),
       (char) => char.charCodeAt(0),
     );
-    const password = new TextDecoder("utf-16le").decode(bytes);
-    return password.replace(/\0$/, "") || null;
+    return fromWide(bytes);
   }
   throw new Error("PowerShell did not return a credential");
 }
@@ -182,6 +204,13 @@ export async function winCredWrite(
   username: string,
   password: string,
 ): Promise<void> {
+  if (directCalls) {
+    directCalls.write(target, username, toWide(password));
+    if ((await winCredRead(target)) !== password) {
+      throw new Error("The credential was not stored");
+    }
+    return;
+  }
   try {
     // Other programs can read a command's arguments, so send the password as input.
     const out = await psInvoke(
@@ -198,10 +227,18 @@ export async function winCredWrite(
 
 /**
  * Returns the stored password, or null if there is none. Throws if Credential
- * Manager cannot be read. Another process's change can take up to 30 seconds to
- * show.
+ * Manager cannot be read. Without direct calls, another process's change can take
+ * up to 30 seconds to show.
  */
-export function winCredRead(target: string): Promise<string | null> {
+export async function winCredRead(target: string): Promise<string | null> {
+  if (directCalls) {
+    const password = directCalls.read(target);
+    return password && fromWide(password);
+  }
+  return await readWithPowerShell(target);
+}
+
+function readWithPowerShell(target: string): Promise<string | null> {
   if (lastRead?.target === target && Date.now() < lastRead.expiresAt) {
     return lastRead.password;
   }
@@ -213,6 +250,7 @@ export function winCredRead(target: string): Promise<string | null> {
 
 /** Deletes a password if it exists. Throws if it could not be deleted. */
 export async function winCredDelete(target: string): Promise<void> {
+  if (directCalls) return directCalls.delete(target);
   try {
     // Unlike PowerShell, cmdkey is quick and works where inline C# is blocked.
     await runProcess("cmdkey", [`/delete:${target}`]);

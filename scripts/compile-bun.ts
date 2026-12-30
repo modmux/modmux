@@ -76,7 +76,7 @@ function compile(platform: Platform): void {
     ...COMPILE_OPTIONS,
     `--target=bun-${platform}`,
     `--outfile=${output}`,
-    "cli/src/main.ts",
+    "cli/src/bun/main.ts",
   ]);
   if (needsSigning(platform)) {
     run("codesign", ["--force", "--sign", "-", output]);

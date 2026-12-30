@@ -6,7 +6,12 @@ import { promisify } from "node:util";
 import { arch, os, runProcess } from "@modmux/platform";
 import { assertEquals } from "@std/assert";
 import { beforeAll, describe, test, vi } from "vitest";
+import {
+  winCredRead,
+  winCredWrite,
+} from "../../gateway/src/windows-credential.ts";
 import { VERSION } from "../../cli/src/version.ts";
+import { hideSavedSignIn } from "../support/copilot.ts";
 import { makeTempDir, useTempHome } from "../support/temp-dir.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -58,4 +63,21 @@ describe.skipIf(!process.versions.bun)("modmux compiled with Bun", () => {
       "Model mapping policy: compatible",
     );
   });
+
+  test.runIf(os === "windows")(
+    "deletes a Windows credential without starting another program",
+    async () => {
+      const target = `modmux-test-${crypto.randomUUID()}`;
+      await winCredWrite(target, "copilot", "made-up");
+      await useTempHome();
+      vi.stubEnv("MODMUX_UPDATE_CHECK_ENABLED", "false");
+      vi.stubEnv("MODMUX_CREDENTIAL_TARGET", target);
+      const path = process.env.PATH;
+      hideSavedSignIn();
+      await runCompiled(await makeTempDir(), "auth", "logout");
+      vi.stubEnv("PATH", path);
+      assertEquals(await winCredRead(target), null);
+    },
+    60_000,
+  );
 });

@@ -90,9 +90,13 @@ Two structural rules back this up:
   PowerShell runs under x64 emulation; the FFI calls took under 0.2 seconds.
   Starting PowerShell is most of that, so the script cannot be made fast. Reads
   are therefore cached in memory for 30 seconds.
-  That is still too slow to ship, so M4 adds direct `advapi32` calls through
-  `bun:ffi` in the Bun adapter and keeps PowerShell as the fallback. The direct
-  calls also cover machines whose policy blocks inline C# in PowerShell.
+  That is still too slow to ship, so the Bun build calls `advapi32` directly
+  through `bun:ffi` and keeps PowerShell as the fallback. A read takes a few
+  milliseconds. `cli/src/bun/main.ts`, where the Bun build starts, passes the
+  calls to the gateway, which never imports them. The direct calls also cover
+  machines whose policy blocks inline C# in PowerShell, and those where Microsoft
+  Defender ends the PowerShell script (#103). Defender can do so with a successful
+  exit code, so each script must print a result to count as finished.
 - **Windows service registration.** `@cross/service` launched the service
   through a `deno run` wrapper, so #31 replaced it with a Task Scheduler task
   that starts modmux when the user signs in. Unlike a Windows service, a task

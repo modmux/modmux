@@ -678,7 +678,8 @@ function applySettingChange(
   }
 }
 
-async function main() {
+/** Runs the command in `args`. */
+export async function main(): Promise<void> {
   requireTrustedCertificates();
 
   if (args.includes("--help") || args.includes("-h")) {

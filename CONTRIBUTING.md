@@ -14,6 +14,7 @@ modmux/
 │   └── src/
 │       ├── main.ts        # Entry point + all sub-command handlers
 │       ├── auth.ts        # Authentication handling
+│       ├── bun/           # Bun-only code, and where the Bun build starts
 │       └── version.ts     # VERSION constant
 ├── gateway/               # HTTP proxy server
 │   └── src/
@@ -93,6 +94,10 @@ modmux/
 - `stubCopilot()` in `tests/support/copilot.ts` answers requests to Copilot.
   Call it, or `hideSavedSignIn()`, in any test that could need a GitHub token.
   Otherwise the test can use your real sign-in.
+- Tests never use the Windows credential that holds your real sign-in:
+  `vitest.config.ts` sets `MODMUX_CREDENTIAL_TARGET` to another name. A test
+  that writes to the real Credential Manager needs its own made-up name, and
+  must delete it.
 - `runModmux("--help")` in `tests/support/run-modmux.ts` runs the CLI from
   source. Set `MODMUX_UPDATE_CHECK_ENABLED` to `false` to keep it off the
   network.
