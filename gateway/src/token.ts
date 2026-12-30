@@ -74,6 +74,8 @@ function getLegacyDataDir(): string {
 const KEYCHAIN_SERVICE = "modmux";
 const LEGACY_KEYCHAIN_SERVICE = "modmux";
 const KEYCHAIN_ACCOUNT = "copilot";
+/** Entry in the token file that says that the keyring has the token. */
+const KEYRING_MARKER = "savedInKeyring";
 const KEYRING_ATTRIBUTES = [
   "service",
   KEYCHAIN_SERVICE,
@@ -351,11 +353,13 @@ export class SecretServiceStore implements TokenStore {
   async save(token: AuthToken): Promise<void> {
     if (!(await this.saveToKeyring(token))) return this.fallback.save(token);
     await clearOlderToken(this.fallback);
+    await this.fallback.recordKeyringUse(true);
   }
 
   /**
-   * Throws if there is no token file and the keyring is locked or does not
-   * answer. Never moves a token from the file, because saving can open a window.
+   * Throws if there is no token file, and the keyring does not answer or has a
+   * token that cannot be read. Never moves a token from the file, because saving
+   * can open a window.
    */
   async load(): Promise<AuthToken | null> {
     // First, so that a sign-in that moves the token meanwhile is not missed.
@@ -380,14 +384,19 @@ export class SecretServiceStore implements TokenStore {
         "Your keyring is locked. Unlock it, for example by logging in to your desktop, then try again.",
       );
     }
-    if (entry.state === "unreachable") {
-      await log("warn", `Could not reach Secret Service. ${entry.reason}`);
+    if (entry.state === "unreachable" && (await this.fallback.usesKeyring())) {
+      throw new Error(
+        `It is in GNOME Keyring, which modmux cannot read here (${entry.reason}).`,
+      );
     }
     return null;
   }
 
   async clear(): Promise<void> {
-    await finishAll([this.clearKeyring(), this.fallback.clear()]);
+    // Both change the token file, so one waits for the other.
+    const file = this.fallback.clear();
+    const keyring = file.catch(() => {}).then(() => this.clearKeyring());
+    await finishAll([keyring, file]);
   }
 
   isValid(token: AuthToken | null): boolean {
@@ -437,37 +446,35 @@ export class SecretServiceStore implements TokenStore {
       );
     }
     if (entry.state === "unreachable") {
-      // Not an error: without a desktop session, only the file is ever used.
-      console.error(
-        `Warning: Could not reach Secret Service (${entry.reason}). If you signed in from a desktop session, log out there too.`,
+      if (!(await this.fallback.usesKeyring())) return;
+      throw new Error(
+        `It is in GNOME Keyring, which modmux cannot reach here (${entry.reason}). Log out from your desktop session, with secret-tool installed.`,
       );
     }
+    await this.fallback.recordKeyringUse(false);
   }
 
   /** Throws if Secret Service does not answer in time. */
   private async findEntry(): Promise<KeyringEntry> {
     const keyring = await this.findGnomeKeyring();
-    if (!keyring.found) {
-      return keyring.unreachableReason
-        ? { state: "unreachable", reason: keyring.unreachableReason }
-        : { state: "absent" };
-    }
+    if (!keyring.found) return { state: "unreachable", reason: keyring.reason };
     // `secret-tool lookup` would open a window if the keyring is locked.
     const result = await this.runIfInstalled("secret-tool", [
       "search",
       "--all",
       ...KEYRING_ATTRIBUTES,
     ]);
-    if (!result) return { state: "absent" };
+    if (!result) {
+      return { state: "unreachable", reason: "secret-tool is not installed" };
+    }
     if (result.success) return parseSearchOutput(result.stdout);
     return { state: "unreachable", reason: failureReason(result) };
   }
 
   /** Asks the message bus, which never opens a window. */
-  private async findGnomeKeyring(): Promise<{
-    found: boolean;
-    unreachableReason?: string;
-  }> {
+  private async findGnomeKeyring(): Promise<
+    { found: true } | { found: false; reason: string }
+  > {
     // Fails if another program already runs as the keyring, which is fine.
     await this.runIfInstalled("busctl", START_KEYRING_ARGS);
     const status = await this.runIfInstalled("busctl", [
@@ -475,12 +482,12 @@ export class SecretServiceStore implements TokenStore {
       "status",
       SECRET_SERVICE_NAME,
     ]);
-    if (!status) return { found: false };
-    if (!status.success) {
-      return { found: false, unreachableReason: failureReason(status) };
-    }
+    if (!status) return { found: false, reason: "busctl is not installed" };
+    if (!status.success) return { found: false, reason: failureReason(status) };
     const processName = /^Comm=(.*)$/m.exec(status.stdout)?.[1];
-    return { found: processName === GNOME_KEYRING_PROCESS };
+    return processName === GNOME_KEYRING_PROCESS
+      ? { found: true }
+      : { found: false, reason: `the system uses ${processName}` };
   }
 
   /** Returns null if the program is not installed. */
@@ -529,6 +536,32 @@ export class FileTokenStore implements TokenStore {
       return data[KEYCHAIN_ACCOUNT] ?? null;
     } catch {
       return null;
+    }
+  }
+
+  /** Whether the last known place of a token is the keyring. */
+  async usesKeyring(): Promise<boolean> {
+    const entries = await readTextFile(this.path).then(
+      parseEntries,
+      () => null,
+    );
+    return entries?.[KEYRING_MARKER] === true;
+  }
+
+  /** Never throws, because the sign-in or sign-out itself has worked. */
+  async recordKeyringUse(used: boolean): Promise<void> {
+    if (used === (await this.usesKeyring())) return;
+    try {
+      const contents = await readTextFile(this.path).catch(() => "{}");
+      const { [KEYRING_MARKER]: _marker, ...others } =
+        parseEntries(contents) ?? {};
+      const entries = used ? { ...others, [KEYRING_MARKER]: true } : others;
+      await createDirectory(this.dir);
+      await writeFile(this.path, JSON.stringify(entries, null, 2), {
+        mode: 0o600,
+      });
+    } catch (error) {
+      await log("warn", `Could not update ${this.path}. ${messageOf(error)}`);
     }
   }
 

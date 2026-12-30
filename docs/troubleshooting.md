@@ -143,6 +143,10 @@ automatically, the keyring can stay locked until you unlock it.
 
 `modmux auth logout` also needs the keyring unlocked to delete the sign-in.
 
+If Modmux says that your sign-in is in GNOME Keyring but it cannot read it, run
+the command from your desktop session, and check that `secret-tool` is
+installed.
+
 ## Corporate network / TLS certificate errors
 
 On networks with TLS inspection (e.g. Zscaler, corporate VPNs with MITM

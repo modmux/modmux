@@ -1,6 +1,6 @@
-import { chmod, readFile, writeFile } from "node:fs/promises";
+import { chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
-import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   type AuthToken,
   FileTokenStore,
@@ -28,7 +28,7 @@ let store: SecretServiceStore;
 beforeEach(async () => {
   home = await useTempHome();
   file = new FileTokenStore(join(home, ".modmux"));
-  store = new SecretServiceStore(file, { answerMs: 300, unlockMs: 300 });
+  store = new SecretServiceStore(file);
 });
 
 /** Puts a `busctl` on PATH that says which program provides the keyring. */
@@ -48,6 +48,9 @@ async function installKeyring(
   saved?: AuthToken,
 ): Promise<void> {
   await installBusctl("gnome-keyring-d");
+  if (state === "hanging") {
+    store = new SecretServiceStore(file, { answerMs: 300, unlockMs: 300 });
+  }
   const entry = join(home, "entry");
   if (saved) await writeFile(entry, JSON.stringify(saved));
   const stateScripts: Record<KeyringState, string> = {
@@ -199,6 +202,33 @@ describe.skipIf(process.platform === "win32")("Secret Service", () => {
     expect(await store.load()).toEqual(newer);
   });
 
+  describe("a sign-in in a keyring that can no longer be checked", () => {
+    beforeEach(async () => {
+      await installKeyring("unlocked");
+      await store.save(newer);
+    });
+
+    test.each([
+      ["no session", () => installKeyring("unreachable"), "Cannot autolaunch"],
+      ["another keyring", () => installBusctl("keepassxc"), "keepassxc"],
+      [
+        "no secret-tool",
+        () => rm(join(home, "secret-tool")),
+        "secret-tool is not installed",
+      ],
+    ] as const)(
+      "is not reported as signed out with %s",
+      async (_name, change, reason) => {
+        await change();
+        vi.stubEnv("PATH", `${home}${delimiter}/bin`);
+        await expect(store.load()).rejects.toThrow(reason);
+        await expect(store.clear()).rejects.toThrow(reason);
+        await store.save(older);
+        expect(await store.load()).toEqual(older);
+      },
+    );
+  });
+
   describe("signing out", () => {
     test("deletes both copies", async () => {
       await installKeyring("unlocked", older);
@@ -222,10 +252,15 @@ describe.skipIf(process.platform === "win32")("Secret Service", () => {
 
     test("needs no secret-tool", async () => {
       vi.stubEnv("PATH", home);
-      const warn = vi.spyOn(console, "error").mockImplementation(() => {});
-      onTestFinished(() => warn.mockRestore());
       await store.clear();
-      expect(warn).not.toHaveBeenCalled();
+    });
+
+    test("forgets that the keyring was used", async () => {
+      await installKeyring("unlocked");
+      await store.save(newer);
+      await store.clear();
+      await installKeyring("unreachable");
+      expect(await store.load()).toBeNull();
     });
   });
 });

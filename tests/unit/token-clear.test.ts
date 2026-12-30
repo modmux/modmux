@@ -135,15 +135,10 @@ describe.skipIf(process.platform === "win32")("clearing a system store", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  test("warns when it cannot reach Secret Service, and clears the file", async () => {
+  test("needs no Secret Service that was never used, and clears the file", async () => {
     await installSecretTool('echo "no D-Bus" >&2; exit 1');
-    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
-    onTestFinished(() => warn.mockRestore());
     await file.save(older);
     await new SecretServiceStore(file).clear();
-    expect(warn).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining("no D-Bus"),
-    );
     expect(await file.load()).toBeNull();
   });
 
