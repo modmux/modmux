@@ -122,3 +122,31 @@ test.each([MESSAGES, CHAT_COMPLETIONS])(
     await receive("Hello big world");
   },
 );
+
+test.each([MESSAGES, CHAT_COMPLETIONS])(
+  "$path sends the text before the error when Copilot's connection breaks",
+  async (endpoint) => {
+    const events = [copilotEvent("One"), copilotEvent("Two")];
+    stubCopilot({
+      answer: () =>
+        eventStream(
+          new ReadableStream({
+            pull(controller) {
+              const event = events.shift();
+              if (event) controller.enqueue(new TextEncoder().encode(event));
+              else controller.error(new Error("The connection broke"));
+            },
+          }),
+        ),
+    });
+
+    const received = await (await requestStream(endpoint)).text();
+
+    const inOrder = ["One", "Two", "The connection broke"].map((text) =>
+      received.indexOf(text),
+    );
+    expect(inOrder).not.toContain(-1);
+    expect(inOrder).toEqual(inOrder.toSorted((a, b) => a - b));
+    expect(received).not.toContain(endpoint.lastEvent);
+  },
+);

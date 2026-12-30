@@ -22,7 +22,7 @@ export interface ConfigEntry {
 }
 
 export interface StreamingConfig {
-  /** ReadableStream high water mark. Default: 16384. */
+  /** Bytes of a streamed answer to read ahead of the client. Default: 16384. */
   highWaterMark: number;
 }
 

@@ -386,20 +386,20 @@ test("chatStream() - emits message_start, content_block_start, deltas, and stop 
   const collectedTypes: string[] = [];
   const collectedTexts: string[] = [];
 
-  await chatStream(
+  const events: AsyncIterable<StreamEvent> = chatStream(
     makeProxyRequest({ stream: true }),
-    (event: StreamEvent) => {
-      collectedTypes.push(event.type);
-      if (
-        event.type === "content_block_delta" &&
-        event.delta &&
-        "text" in event.delta
-      ) {
-        collectedTexts.push(event.delta.text);
-      }
-    },
     getTestOptions(),
   );
+  for await (const event of events) {
+    collectedTypes.push(event.type);
+    if (
+      event.type === "content_block_delta" &&
+      event.delta &&
+      "text" in event.delta
+    ) {
+      collectedTexts.push(event.delta.text);
+    }
+  }
 
   assertEquals(collectedTypes[0], "message_start");
   assertEquals(collectedTypes[1], "content_block_start");
@@ -470,19 +470,19 @@ test("chatStream() - retries with fallback Claude model on model access error", 
 
   const collectedTexts: string[] = [];
 
-  await chatStream(
+  const events: AsyncIterable<StreamEvent> = chatStream(
     makeProxyRequest({ model: "claude-sonnet-4-6", stream: true }),
-    (event: StreamEvent) => {
-      if (
-        event.type === "content_block_delta" &&
-        event.delta &&
-        "text" in event.delta
-      ) {
-        collectedTexts.push(event.delta.text);
-      }
-    },
     getTestOptions(),
   );
+  for await (const event of events) {
+    if (
+      event.type === "content_block_delta" &&
+      event.delta &&
+      "text" in event.delta
+    ) {
+      collectedTexts.push(event.delta.text);
+    }
+  }
 
   assertEquals(attemptedModels, ["claude-sonnet-4-6", "claude-sonnet-4-5"]);
   assertEquals(collectedTexts.includes("hello from fallback"), true);
