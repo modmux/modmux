@@ -33,6 +33,12 @@ jobs:
       # Also compiles modmux with Bun and runs the result.
       - name: Run tests under Bun
         run: pnpm test:bun
+      # build.yml does this on every system, but only before a release.
+      - name: Test the compiled program
+        run: |
+          deno run -A scripts/sync-version.ts
+          pnpm compile:bun linux-x64
+          node scripts/smoke-test.ts bin/modmux-linux-x64
 
   # Lint, format and type checks give the same result on every system, so only the
   # tests run here. macos-tests.yml does the same on macOS.
