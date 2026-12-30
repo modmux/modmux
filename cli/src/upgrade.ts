@@ -9,7 +9,11 @@ import {
 import { ensureMiseRestartHook } from "./mise-hook.ts";
 import { isRunningFromMiseInstall } from "./mise-install.ts";
 import { replaceExecutable } from "./replace-executable.ts";
-import { isModmuxRunning, restartWith } from "./running-modmux.ts";
+import {
+  describeFailedRestart,
+  isModmuxRunning,
+  restartWith,
+} from "./running-modmux.ts";
 import { isNewerVersion } from "./update-check.ts";
 import { VERSION } from "./version.ts";
 
@@ -183,9 +187,7 @@ async function upgradeBinary(): Promise<void> {
   console.log(`Modmux upgraded to ${latestTag}.`);
 
   if (wasRunning && !(await restartWith(execPath))) {
-    console.error(
-      "Error: Could not restart modmux. Run 'modmux restart' to use the new version.",
-    );
+    console.error(`Error: ${await describeFailedRestart()}`);
     exit(1);
   }
 }

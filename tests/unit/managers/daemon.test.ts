@@ -1,6 +1,6 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import {
@@ -53,6 +53,20 @@ async function limitPathTo(programs: Record<string, string>): Promise<void> {
     await symlink(target, join(dir, name));
   }
   vi.stubEnv("PATH", dir);
+}
+
+/** Starts a daemon that runs `onSigterm`, in shell code, instead of ending. */
+async function startStubbornDaemon(onSigterm: string) {
+  const dir = await makeTempDir();
+  const path = join(dir, "modmux");
+  const ready = join(dir, "ready");
+  await writeFile(
+    path,
+    `trap '${onSigterm}' TERM\n: > "${ready}"\nwhile :; do sleep 0.05; done\n`,
+  );
+  const daemon = await startProgram("/bin/sh", [path, "--daemon"]);
+  await vi.waitFor(() => access(ready));
+  return daemon;
 }
 
 const isRunning = (program: ChildProcess) =>
@@ -148,5 +162,55 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
     expect(already).toBe(false);
     expect(await getDaemonPid()).toBe(daemon.pid);
     expect(await getDaemonPort()).toBe(port);
+  });
+
+  test("reports a daemon that does not stop, and can stop it later", async () => {
+    const daemon = await startStubbornDaemon(":");
+    await writeFile(pidFile, `${daemon.pid}\n11436\n`);
+    await expect(stopDaemon(300)).rejects.toThrow(
+      `still running (process ${daemon.pid})`,
+    );
+    expect(await readFile(pidFile, "utf8")).toBe(`${daemon.pid}\n11436\n`);
+    expect((await startDaemon()).already).toBe(true);
+
+    daemon.kill("SIGKILL");
+    await once(daemon, "exit");
+    expect(await stopDaemon()).toBe(false);
+    await expect(readFile(pidFile)).rejects.toThrow("ENOENT");
+  });
+
+  test("has stopped once another program has the PID", async () => {
+    const daemon = await startStubbornDaemon("exec sleep 30");
+    await writeFile(pidFile, `${daemon.pid}\n11436\n`);
+    expect(await stopDaemon()).toBe(true);
+    expect(isRunning(daemon)).toBe(true);
+    await expect(readFile(pidFile)).rejects.toThrow("ENOENT");
+  });
+
+  test("reports a daemon it may not signal, and keeps the PID file", async () => {
+    const daemon = await startDaemonFrom("modmux.mjs");
+    await writeFile(pidFile, `${daemon.pid}\n11436\n`);
+    // As for a daemon that another user started.
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => {
+      throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+    });
+    onTestFinished(() => kill.mockRestore());
+    await expect(stopDaemon()).rejects.toThrow("kill EPERM");
+    expect(await getDaemonPid()).toBe(daemon.pid);
+  });
+
+  test("has stopped if the daemon ends just before the signal", async () => {
+    const daemon = await startDaemonFrom("modmux.mjs");
+    await writeFile(pidFile, `${daemon.pid}\n11436\n`);
+    const realKill = process.kill.bind(process);
+    const kill = vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+      if (signal !== "SIGTERM") return realKill(pid, signal);
+      realKill(pid, "SIGKILL");
+      execFileSync("sleep", ["0.3"]);
+      throw Object.assign(new Error("kill ESRCH"), { code: "ESRCH" });
+    });
+    onTestFinished(() => kill.mockRestore());
+    expect(await stopDaemon()).toBe(true);
+    await expect(readFile(pidFile)).rejects.toThrow("ENOENT");
   });
 });

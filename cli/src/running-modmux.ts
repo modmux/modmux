@@ -26,3 +26,11 @@ export async function restartWith(path: string): Promise<boolean> {
     return false;
   }
 }
+
+/** What to tell the user after `restartWith` returned false. */
+export async function describeFailedRestart(): Promise<string> {
+  const outcome = (await isModmuxRunning())
+    ? "Could not restart modmux. The old version is still running."
+    : "Could not restart modmux.";
+  return `${outcome} Run 'modmux restart' to use the new version.`;
+}
