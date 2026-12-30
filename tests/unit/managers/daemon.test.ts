@@ -9,19 +9,21 @@ import {
   startDaemon,
   stopDaemon,
 } from "../../../gateway/src/daemon.ts";
-import { serveHttp } from "@modmux/platform";
 import { makeTempDir, useTempHome } from "../../support/temp-dir.ts";
 
 const spawnDetached = vi.hoisted(() => vi.fn());
-vi.mock("../../../gateway/src/background-process.ts", () => ({
+vi.mock("../../../gateway/src/background-process.ts", async (original) => ({
+  ...(await original<object>()),
   findFreePort: (port: number) => Promise.resolve(port),
   spawnDetached,
 }));
 
 /** How the tests' own runtime starts modmux from source. */
 const sourceArgs = vi.hoisted((): string[] => []);
+const isPortFree = vi.hoisted(() => vi.fn());
 vi.mock("@modmux/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@modmux/platform")>()),
+  isPortFree,
   sourceArgs,
 }));
 
@@ -53,13 +55,6 @@ async function startDaemonFrom(script: string) {
     await writeDaemonScript(script),
     "--daemon",
   ]);
-}
-
-async function findUnusedPort(): Promise<number> {
-  const handler = () => new Response();
-  const server = await serveHttp({ hostname: "127.0.0.1", port: 0, handler });
-  await server.stop();
-  return server.port;
 }
 
 async function endedProgramPid(): Promise<number> {
@@ -101,6 +96,7 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
     await mkdir(dir);
     pidFile = join(dir, "modmux.pid");
     spawnDetached.mockReset();
+    isPortFree.mockReset().mockResolvedValue(true);
   });
 
   test("is not running without a PID file", async () => {
@@ -188,10 +184,7 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
   });
 
   test("keeps an older PID file whose process might be modmux", async () => {
-    const handler = () => new Response();
-    const server = await serveHttp({ hostname: "127.0.0.1", port: 0, handler });
-    onTestFinished(server.stop);
-    vi.stubEnv("MODMUX_PORT", String(server.port));
+    isPortFree.mockResolvedValue(false);
     const daemon = await startStubbornDaemon("exit", "mm");
     await writeFile(pidFile, `${daemon.pid}\n`);
     expect(await getDaemonPid()).toBe(daemon.pid);
@@ -204,7 +197,6 @@ describe.skipIf(process.platform === "win32")("daemon", () => {
   test("starts when an older PID file names a program without the port", async () => {
     const other = await startStubbornDaemon("exit", "other");
     await writeFile(pidFile, `${other.pid}\n`);
-    vi.stubEnv("MODMUX_PORT", String(await findUnusedPort()));
     const daemon = await startDaemonFrom("modmux.mjs");
     spawnDetached.mockResolvedValue(daemon.pid);
     expect((await startDaemon()).already).toBe(false);

@@ -6,6 +6,7 @@ import {
   runProcess,
 } from "@modmux/platform";
 import { basename } from "@std/path";
+import { PORT_CANDIDATES } from "./background-process.ts";
 import { loadConfig } from "./store.ts";
 
 /** Also matches a download that is still named after its platform. */
@@ -102,15 +103,23 @@ async function isDaemonCommand(
   const hasOtherArguments = rest.join("") !== "";
   const couldBeRenamed =
     !hasOtherArguments && !RUNTIME_WITH_ARGUMENTS.test(command);
-  if (startCommand === null && couldBeRenamed && (await isModmuxPortInUse())) {
+  if (
+    startCommand === null &&
+    couldBeRenamed &&
+    (await isAnyModmuxPortInUse())
+  ) {
     throw unknownProcessError(pid);
   }
   return false;
 }
 
-async function isModmuxPortInUse(): Promise<boolean> {
+/** Also checks the ports that modmux uses when the configured one is taken. */
+async function isAnyModmuxPortInUse(): Promise<boolean> {
   const { port } = await loadConfig();
-  return !(await isPortFree("127.0.0.1", port));
+  for (let offset = 0; offset < PORT_CANDIDATES; offset++) {
+    if (!(await isPortFree("127.0.0.1", port + offset))) return true;
+  }
+  return false;
 }
 
 /** Returns null if the command line cannot be read. */

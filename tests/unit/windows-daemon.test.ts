@@ -90,7 +90,8 @@ test("throws for a possible renamed daemon only while the port is in use", async
   outputs["tasklist.exe"] = row("mm.exe");
   outputs.powershell = encoded(String.raw`"C:\José\mm.exe" --daemon`);
   expect(await isWindowsDaemon(42)).toBe(false);
-  isPortFree.mockResolvedValue(false);
+  // As when another program has the configured port, 11435.
+  isPortFree.mockImplementation((_, port) => Promise.resolve(port !== 11436));
   await expect(isWindowsDaemon(42)).rejects.toThrow("process 42");
 });
 
