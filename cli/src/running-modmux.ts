@@ -4,12 +4,21 @@ import {
   getServiceManager,
 } from "../../gateway/src/managers/mod.ts";
 
+/** `reason` says why it is unknown, and can span several lines. */
+export type RunningState =
+  | { state: "running" | "stopped" }
+  | { state: "unknown"; reason: string };
+
 /** Whether modmux runs in the background, by itself or as a login service. */
-export async function isModmuxRunning(): Promise<boolean> {
-  return (
-    (await getDaemonManager().isRunning()) ||
-    (await getServiceManager().isRunning())
-  );
+export async function checkModmux(): Promise<RunningState> {
+  if (await getDaemonManager().isRunning()) return { state: "running" };
+  try {
+    const running = await getServiceManager().checkRunning();
+    return { state: running ? "running" : "stopped" };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { state: "unknown", reason };
+  }
 }
 
 /**
@@ -29,8 +38,18 @@ export async function restartWith(path: string): Promise<boolean> {
 
 /** What to tell the user after `restartWith` returned false. */
 export async function describeFailedRestart(): Promise<string> {
-  const outcome = (await isModmuxRunning())
-    ? "Could not restart modmux. The old version is still running."
-    : "Could not restart modmux.";
-  return `${outcome} Run 'modmux restart' to use the new version.`;
+  const outcome = {
+    running: " The old version is still running.",
+    unknown: " The old version may still be running.",
+    stopped: "",
+  }[(await checkModmux()).state];
+  return `Could not restart modmux.${outcome} Run 'modmux restart' to use the new version.`;
+}
+
+/** What to tell the user when `checkModmux` could not tell whether to restart. */
+export function describeSkippedRestart(reason: string): string {
+  return (
+    `Modmux was not restarted, so the old version may still be running.\n${reason}\n` +
+    "To use the new version, run 'modmux restart'."
+  );
 }

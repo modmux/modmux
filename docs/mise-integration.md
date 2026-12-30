@@ -58,6 +58,9 @@ This fetches the latest release from GitHub, checks that the download matches
 the SHA-256 value published with it, replaces the running binary, and restarts
 the service if it was running. Works regardless of how modmux was installed.
 
+If it cannot check whether the login service runs, for example after `su`, it
+does not restart it. It then says what to do and exits with code 1.
+
 When you upgrade from 0.8.0 or earlier, the old version can keep running in the
 background. Run `modmux restart` once the upgrade has finished.
 

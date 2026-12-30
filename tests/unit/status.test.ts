@@ -1,4 +1,4 @@
-import { afterEach, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { DEFAULT_CONFIG, formatStatus, ServiceState } from "@modmux/gateway";
 import type {
@@ -30,6 +30,7 @@ function makeServiceManager(
   return {
     isInstalled: () => Promise.resolve(installed),
     isRunning: () => Promise.resolve(running),
+    checkRunning: () => Promise.resolve(running),
     install: () => Promise.reject(new Error("not used")),
     uninstall: () => Promise.reject(new Error("not used")),
     start: () => Promise.resolve(),
@@ -335,4 +336,36 @@ test("getServiceState — does not call an unreadable sign-in signed out", async
   });
 
   assertEquals((await getServiceState()).authStatus, "unknown");
+});
+
+test("getServiceState — says when MODMUX_GITHUB_TOKEN replaces the sign-in", async () => {
+  vi.stubEnv("MODMUX_GITHUB_TOKEN", "made-up-variable");
+  __setStatusTestDeps({
+    loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
+    getServiceManager: () => makeServiceManager(false, false),
+    getDaemonManager: () => makeDaemonManager(null),
+    getStoredToken: () => Promise.resolve(null),
+    fetchGitHubCopilotQuota: () => Promise.resolve(null),
+  });
+
+  const output = formatStatus(await getServiceState(), [], "1.0.0");
+  assertStringIncludes(output, "Copilot:  Using MODMUX_GITHUB_TOKEN");
+});
+
+test("getServiceState — ignores this shell's MODMUX_GITHUB_TOKEN for the login service", async () => {
+  vi.stubEnv("MODMUX_GITHUB_TOKEN", "made-up-variable");
+  const fetchGitHubCopilotQuota = vi.fn(() => Promise.resolve(null));
+  __setStatusTestDeps({
+    loadConfig: () => Promise.resolve(DEFAULT_CONFIG),
+    getServiceManager: () => makeServiceManager(true, true),
+    getDaemonManager: () => makeDaemonManager(null),
+    getStoredToken: () => Promise.resolve(null),
+    isTokenValid: () => true,
+    fetchGitHubCopilotQuota,
+  });
+
+  assertEquals((await getServiceState()).authStatus, "authenticated");
+  expect(fetchGitHubCopilotQuota).toHaveBeenCalledWith({
+    savedSignInOnly: true,
+  });
 });

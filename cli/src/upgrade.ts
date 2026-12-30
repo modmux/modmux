@@ -10,8 +10,9 @@ import { ensureMiseRestartHook } from "./mise-hook.ts";
 import { isRunningFromMiseInstall } from "./mise-install.ts";
 import { replaceExecutable } from "./replace-executable.ts";
 import {
+  checkModmux,
   describeFailedRestart,
-  isModmuxRunning,
+  describeSkippedRestart,
   restartWith,
 } from "./running-modmux.ts";
 import { isNewerVersion } from "./update-check.ts";
@@ -177,7 +178,7 @@ async function upgradeBinary(): Promise<void> {
   const program = await downloadVerifiedProgram(release, assetName).catch(
     stopUnchanged,
   );
-  const wasRunning = await isModmuxRunning();
+  const before = await checkModmux();
   try {
     await replaceExecutable(execPath, program);
   } catch (err) {
@@ -186,7 +187,11 @@ async function upgradeBinary(): Promise<void> {
   }
   console.log(`Modmux upgraded to ${latestTag}.`);
 
-  if (wasRunning && !(await restartWith(execPath))) {
+  if (before.state === "unknown") {
+    console.error(`Error: ${describeSkippedRestart(before.reason)}`);
+    exit(1);
+  }
+  if (before.state === "running" && !(await restartWith(execPath))) {
     console.error(`Error: ${await describeFailedRestart()}`);
     exit(1);
   }

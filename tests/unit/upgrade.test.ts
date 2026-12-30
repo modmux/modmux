@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   runProcess: vi.fn(),
   replaceExecutable: vi.fn(),
   daemonIsRunning: vi.fn(),
-  serviceIsRunning: vi.fn(),
+  checkService: vi.fn(),
 }));
 
 vi.mock("@modmux/platform", async (importOriginal) => ({
@@ -39,7 +39,7 @@ vi.mock("../../cli/src/replace-executable.ts", () => ({
 }));
 vi.mock("../../gateway/src/managers/mod.ts", () => ({
   getDaemonManager: () => ({ isRunning: mocks.daemonIsRunning }),
-  getServiceManager: () => ({ isRunning: mocks.serviceIsRunning }),
+  getServiceManager: () => ({ checkRunning: mocks.checkService }),
 }));
 
 interface Release {
@@ -90,7 +90,7 @@ beforeEach(() => {
   mocks.version = "0.8.0";
   mocks.sourceArgs = [];
   mocks.daemonIsRunning.mockResolvedValue(false);
-  mocks.serviceIsRunning.mockResolvedValue(false);
+  mocks.checkService.mockResolvedValue(false);
   mocks.runProcess.mockResolvedValue({ success: true, code: 0 });
   publishRelease();
 });
@@ -105,10 +105,10 @@ describe("upgrade", () => {
     expect(mocks.runProcess).not.toHaveBeenCalled();
   });
 
-  test.each(["daemonIsRunning", "serviceIsRunning"] as const)(
-    "has the new program restart modmux when %s",
-    async (isRunning) => {
-      mocks[isRunning].mockResolvedValue(true);
+  test.each(["daemonIsRunning", "checkService"] as const)(
+    "has the new program restart modmux when %s returns true",
+    async (check) => {
+      mocks[check].mockResolvedValue(true);
       mocks.runProcess.mockImplementation(() => {
         expect(mocks.replaceExecutable).toHaveBeenCalled();
         return Promise.resolve({ success: true, code: 0 });
@@ -137,6 +137,26 @@ describe("upgrade", () => {
     await expect(upgrade()).rejects.toThrow("exit 1");
     expect(output.error).toHaveBeenCalledWith(
       "Error: Could not restart modmux. Run 'modmux restart' to use the new version.",
+    );
+  });
+
+  test("says that the old version may run when the service cannot be checked", async () => {
+    mocks.checkService.mockRejectedValue(new Error("No systemd"));
+    await expect(upgrade()).rejects.toThrow("exit 1");
+    expect(mocks.replaceExecutable).toHaveBeenCalledOnce();
+    expect(mocks.runProcess).not.toHaveBeenCalled();
+    expect(output.error).toHaveBeenCalledExactlyOnceWith(
+      "Error: Modmux was not restarted, so the old version may still be running.\nNo systemd\nTo use the new version, run 'modmux restart'.",
+    );
+  });
+
+  test("does not claim to know what runs after a failed restart", async () => {
+    mocks.daemonIsRunning.mockResolvedValueOnce(true);
+    mocks.checkService.mockRejectedValue(new Error("No systemd"));
+    mocks.runProcess.mockResolvedValue({ success: false, code: 1 });
+    await expect(upgrade()).rejects.toThrow("exit 1");
+    expect(output.error).toHaveBeenCalledExactlyOnceWith(
+      "Error: Could not restart modmux. The old version may still be running. Run 'modmux restart' to use the new version.",
     );
   });
 

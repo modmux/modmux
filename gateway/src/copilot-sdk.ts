@@ -1,5 +1,5 @@
 import { log } from "./log.ts";
-import { createTokenStore } from "./token.ts";
+import { createTokenStore, tokenFromVariable } from "./token.ts";
 import type { AuthToken, TokenStore } from "./token.ts";
 
 export interface GitHubCopilotQuota {
@@ -63,6 +63,8 @@ export function __resetCopilotSdkTestDeps(): void {
 
 let cachedQuotaData: GitHubCopilotUsageData | null = null;
 let lastFetchTime = 0;
+/** Changes whenever the cache is cleared. */
+let quotaCacheGeneration = 0;
 let cachedTokenFingerprint: string | null = null;
 const CACHE_DURATION_MS = 60_000;
 
@@ -200,7 +202,13 @@ function isAuthenticationError(error: unknown): boolean {
   );
 }
 
-async function loadStoredToken(): Promise<AuthToken | null | "unreadable"> {
+async function loadTokenInUse({ savedSignInOnly = false } = {}): Promise<
+  AuthToken | null | "unreadable"
+> {
+  const variableToken = savedSignInOnly ? undefined : tokenFromVariable();
+  if (variableToken) {
+    return { accessToken: variableToken, expiresAt: Infinity, createdAt: 0 };
+  }
   try {
     return await getTokenStore().load();
   } catch (error) {
@@ -288,6 +296,7 @@ async function fetchInternalUsage(
     return cachedQuotaData;
   }
 
+  const generation = quotaCacheGeneration;
   try {
     const user = await fetchCopilotUser(token.accessToken);
     if (!user) {
@@ -304,7 +313,11 @@ async function fetchInternalUsage(
       return buildUsageData("error");
     }
 
-    return cacheUsageData(fingerprint, toUsageData(user, selected));
+    const usage = toUsageData(user, selected);
+    // The sign-in can have been deleted while GitHub answered.
+    return generation === quotaCacheGeneration
+      ? cacheUsageData(fingerprint, usage)
+      : usage;
   } catch (error) {
     const status = isAuthenticationError(error) ? "unauthenticated" : "error";
     await copilotSdkRuntimeDeps.log("warn", "Failed to fetch Copilot quota", {
@@ -318,7 +331,7 @@ async function fetchInternalUsage(
 export async function initializeCopilotSdkTracking(): Promise<
   GitHubCopilotUsageData["status"]
 > {
-  const token = await loadStoredToken();
+  const token = await loadTokenInUse();
   if (token === "unreadable") return "error";
   if (!token || token.expiresAt <= Date.now()) return "unauthenticated";
   return "authenticated";
@@ -328,8 +341,14 @@ export function shutdownCopilotSdkTracking(): void {
   // Nothing persistent to stop.
 }
 
-export async function fetchGitHubCopilotQuota(): Promise<GitHubCopilotUsageData | null> {
-  const token = await loadStoredToken();
+/**
+ * Fetches the quota of the account that modmux uses. With `savedSignInOnly`, it
+ * ignores `MODMUX_GITHUB_TOKEN`.
+ */
+export async function fetchGitHubCopilotQuota(options?: {
+  savedSignInOnly?: boolean;
+}): Promise<GitHubCopilotUsageData | null> {
+  const token = await loadTokenInUse(options);
   if (token === "unreadable") return buildUsageData("error");
   if (!token || token.expiresAt <= Date.now()) {
     return buildUsageData("unauthenticated");
@@ -342,6 +361,7 @@ export function clearQuotaCache(): void {
   cachedQuotaData = null;
   lastFetchTime = 0;
   cachedTokenFingerprint = null;
+  quotaCacheGeneration++;
 }
 
 export function __resetCopilotSdkTestState(): void {

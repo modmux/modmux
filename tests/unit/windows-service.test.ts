@@ -187,6 +187,7 @@ describe.skipIf(process.platform === "win32")("WindowsServiceManager", () => {
     programs.powershell = () => ({ code: 1 });
     expect(await manager.isInstalled()).toBe(true);
     await expect(manager.stop()).rejects.toThrow("Could not check whether");
+    await expect(manager.checkRunning()).rejects.toThrow("Could not check");
     await expect(manager.uninstall()).rejects.toThrow("Could not check");
     expect(await manager.isInstalled()).toBe(true);
   });
@@ -222,6 +223,7 @@ describe.skipIf(process.platform === "win32")("WindowsServiceManager", () => {
       block();
       expect(await manager.isInstalled()).toBe(false);
       expect(await manager.isRunning()).toBe(false);
+      expect(await manager.checkRunning()).toBe(false);
       await expect(manager.start()).rejects.toThrow("Access denied");
       await expect(manager.uninstall()).rejects.toThrow("Access denied");
       delete programs["schtasks.exe"];

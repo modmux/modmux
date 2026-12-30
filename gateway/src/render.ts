@@ -24,7 +24,7 @@
 import { colors } from "@cliffy/ansi/colors";
 import { tty } from "@cliffy/ansi/tty";
 import type { DetectionResult } from "./detector.ts";
-import type { ServiceState } from "./status.ts";
+import { AUTH_LABELS, type ServiceState } from "./status.ts";
 import type { ModmuxConfig } from "./store.ts";
 
 // ---------------------------------------------------------------------------
@@ -209,12 +209,6 @@ export function renderFull(state: TUIState): void {
     renderAgents(state);
   }
 }
-
-const AUTH_LABELS: Record<ServiceState["authStatus"], string> = {
-  authenticated: "Authenticated ✓",
-  unauthenticated: "Not authenticated",
-  unknown: "Unknown (run 'modmux auth' to see why)",
-};
 
 function renderAgents(state: TUIState): void {
   const { serviceState } = state;

@@ -223,11 +223,16 @@ export class WindowsServiceManager implements ServiceManager {
     }
   }
 
-  async isRunning(): Promise<boolean> {
+  isRunning(): Promise<boolean> {
+    return this.checkRunning().catch(() => false);
+  }
+
+  async checkRunning(): Promise<boolean> {
     try {
       return (await this.#readTaskState()) === "running";
     } catch {
-      return this.#isDaemonRunning().catch(() => false);
+      // Without a PID file, there is no service or it has stopped.
+      return this.#isDaemonRunning();
     }
   }
 

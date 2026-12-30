@@ -22,9 +22,8 @@ import { join } from "@std/path";
 const CONF_D_FILE = "modmux-restart.toml";
 
 // The restart hook checks MISE_INSTALLED_TOOLS so it only restarts when
-// modmux itself was upgraded (not on every `mise install`). modmux restart
-// uses the stored auth token, which is already valid when the daemon is
-// running, so this is non-interactive in practice.
+// modmux itself was upgraded (not on every `mise install`). It starts a sign-in
+// if there is no valid one and MODMUX_GITHUB_TOKEN is not set where mise runs.
 const POSIX_HOOK_TOML = `\
 # Managed by modmux.
 

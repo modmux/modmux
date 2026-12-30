@@ -1,4 +1,4 @@
-import { getEnv, runProcess } from "@modmux/platform";
+import { getEnv } from "@modmux/platform";
 import {
   isTlsCertError,
   NetworkError,
@@ -7,7 +7,10 @@ import {
   TlsCertificateError,
   TokenInvalidError,
 } from "../../gateway/src/errors.ts";
-import { createTokenStore } from "../../gateway/src/token.ts";
+import {
+  createTokenStore,
+  tokenFromVariable,
+} from "../../gateway/src/token.ts";
 import {
   COPILOT_API_VERSION,
   COPILOT_PLUGIN_VERSION,
@@ -20,6 +23,8 @@ import type { CopilotToken } from "./types.ts";
 // ---------------------------------------------------------------------------
 
 let cachedToken: CopilotToken | null = null;
+/** Changes whenever the cache is cleared. */
+let cacheGeneration = 0;
 
 /** Returns true if the token is still fresh (more than 60s until expiry). */
 function isTokenFresh(t: CopilotToken): boolean {
@@ -135,54 +140,59 @@ export async function exchangeToken(
 // Public API
 // ---------------------------------------------------------------------------
 
-async function getGitHubTokenFromGhCli(): Promise<string | undefined> {
-  try {
-    const { success, stdout } = await runProcess("gh", ["auth", "token"]);
-    if (!success) {
-      return undefined;
-    }
-
-    const token = stdout.trim();
-    if (!token) {
-      return undefined;
-    }
-
-    return token;
-  } catch {
-    return undefined;
+/**
+ * Exchanges the one GitHub token chosen for modmux. If GitHub refuses it, the
+ * error says how to fix that.
+ */
+async function exchangeTokenInUse(): Promise<CopilotToken> {
+  const variableToken = tokenFromVariable();
+  if (variableToken) {
+    return await exchangeOrExplain(variableToken, {
+      invalid: "GitHub did not accept the token in MODMUX_GITHUB_TOKEN.",
+      noCopilot:
+        "The GitHub account of the token in MODMUX_GITHUB_TOKEN cannot use Copilot.",
+    });
   }
+
+  const signIn = await createTokenStore().load();
+  if (!signIn?.accessToken) {
+    throw new TokenInvalidError(
+      "Nobody is signed in to modmux. Run 'modmux auth login'.",
+    );
+  }
+  return await exchangeOrExplain(signIn.accessToken, {
+    invalid:
+      "GitHub did not accept your modmux sign-in. Run 'modmux auth login' to sign in again.",
+    noCopilot:
+      "The GitHub account that is signed in to modmux cannot use Copilot. Run 'modmux auth login' to sign in with another account.",
+  });
 }
 
-async function collectGitHubTokenCandidates(opts?: {
-  getGitHubToken?: () => Promise<string>;
-}): Promise<string[]> {
-  if (opts?.getGitHubToken) {
-    const explicitToken = await opts.getGitHubToken();
-    return explicitToken ? [explicitToken] : [];
-  }
-
-  const candidates = new Set<string>();
-  for (const envName of ["MODMUX_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"]) {
-    const value = getEnv(envName);
-    if (value) {
-      candidates.add(value);
+async function exchangeOrExplain(
+  githubToken: string,
+  messages: { invalid: string; noCopilot: string },
+): Promise<CopilotToken> {
+  try {
+    return await exchangeToken(githubToken);
+  } catch (error) {
+    if (error instanceof TokenInvalidError) {
+      throw new TokenInvalidError(messages.invalid);
     }
+    if (error instanceof SubscriptionRequiredError) {
+      throw new SubscriptionRequiredError(messages.noCopilot);
+    }
+    throw error;
   }
-
-  const ghCliToken = await getGitHubTokenFromGhCli();
-  if (ghCliToken) {
-    candidates.add(ghCliToken);
-  }
-
-  return Array.from(candidates);
 }
 
 /**
  * Returns a fresh Copilot API token, using the in-memory cache when possible.
- * Loads the GitHub OAuth token from the disk-based TokenStore by default.
+ * Uses the GitHub token in `MODMUX_GITHUB_TOKEN`, or else the saved modmux
+ * sign-in, even if that is past its date. Throws if GitHub refuses that token or
+ * the sign-in cannot be read; it never tries another account.
  *
  * @param opts.getGitHubToken - Optional function that returns a GitHub OAuth token.
- *                             When provided, bypasses the disk-based TokenStore.
+ *                             When provided, replaces both sources.
  *                             This allows tests to inject mock tokens without globals.
  */
 export async function getToken(opts?: {
@@ -192,63 +202,25 @@ export async function getToken(opts?: {
     return cachedToken;
   }
 
-  const githubTokenCandidates = await collectGitHubTokenCandidates(opts);
-
-  const errors: Error[] = [];
-  for (const githubToken of githubTokenCandidates) {
-    try {
-      cachedToken = await exchangeToken(githubToken);
-      return cachedToken;
-    } catch (error) {
-      if (
-        error instanceof TokenInvalidError ||
-        error instanceof SubscriptionRequiredError
-      ) {
-        errors.push(error);
-        continue;
-      }
-      throw error;
-    }
-  }
-
+  const generation = cacheGeneration;
+  let token: CopilotToken;
   if (opts?.getGitHubToken) {
-    if (errors.length > 0) {
-      throw errors[errors.length - 1];
-    }
-    throw new TokenInvalidError();
+    const githubToken = await opts.getGitHubToken();
+    if (!githubToken) throw new TokenInvalidError();
+    token = await exchangeToken(githubToken);
+  } else {
+    token = await exchangeTokenInUse();
   }
-
-  if (githubTokenCandidates.length === 0) {
-    const tokenStore = createTokenStore();
-    const authToken = await tokenStore.load();
-    const storedToken = authToken?.accessToken;
-    if (!storedToken) {
-      throw new TokenInvalidError();
-    }
-
-    cachedToken = await exchangeToken(storedToken);
-    return cachedToken;
-  }
-
-  if (errors.length > 0) {
-    const lastError = errors[errors.length - 1];
-    if (lastError instanceof TokenInvalidError) {
-      throw lastError;
-    }
-  }
-
-  const tokenStore = createTokenStore();
-  const authToken = await tokenStore.load();
-  const storedToken = authToken?.accessToken;
-  if (!storedToken) {
-    throw new TokenInvalidError();
-  }
-
-  cachedToken = await exchangeToken(storedToken);
-  return cachedToken;
+  // It can belong to a sign-in that was deleted while GitHub answered.
+  if (generation === cacheGeneration) cachedToken = token;
+  return token;
 }
 
-/** Resets the in-memory cache. */
+/**
+ * Resets the in-memory cache. A token that is being requested meanwhile is not
+ * kept either.
+ */
 export function clearTokenCache(): void {
   cachedToken = null;
+  cacheGeneration++;
 }

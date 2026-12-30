@@ -40,22 +40,6 @@ test("getToken() - with getGitHubToken option → uses provided token", async ()
   assertEquals(token.token, "tid=mock-copilot-token");
 });
 
-test("getToken() - uses GH_TOKEN env when present", async () => {
-  vi.stubEnv("GH_TOKEN", FAKE_GITHUB_TOKEN);
-
-  const seenAuthHeaders: string[] = [];
-  vi.stubGlobal("fetch", (_input: string | URL, init?: RequestInit) => {
-    const headers = new Headers(init?.headers);
-    seenAuthHeaders.push(headers.get("Authorization") ?? "");
-
-    return Promise.resolve(tokenResponse());
-  });
-
-  await getToken();
-  assertEquals(seenAuthHeaders.length, 1);
-  assertEquals(seenAuthHeaders[0], `token ${FAKE_GITHUB_TOKEN}`);
-});
-
 // ---------------------------------------------------------------------------
 // Test: getToken() with valid cache → returns cached, zero fetch calls
 // ---------------------------------------------------------------------------

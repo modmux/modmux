@@ -3,8 +3,9 @@ import { fromFileUrl, join, resolve } from "@std/path";
 import { getServiceManager } from "../gateway/src/managers/mod.ts";
 import { replaceExecutable } from "../cli/src/replace-executable.ts";
 import {
+  checkModmux,
   describeFailedRestart,
-  isModmuxRunning,
+  describeSkippedRestart,
   restartWith,
 } from "../cli/src/running-modmux.ts";
 import { runCompile } from "./compile.ts";
@@ -199,7 +200,7 @@ async function main(): Promise<void> {
   const repoRoot = resolve(fromFileUrl(new URL("..", import.meta.url)));
 
   const program = await compileProgram(repoRoot);
-  const wasRunning = await isModmuxRunning();
+  const before = await checkModmux();
   await Deno.mkdir(installDir, { recursive: true });
   await replaceExecutable(outputPath, program);
   console.log(`\nInstalled modmux to ${outputPath}`);
@@ -261,7 +262,10 @@ async function main(): Promise<void> {
   );
 
   // Last, because it can wait for the user to sign in to GitHub.
-  if (wasRunning) await restartModmux(outputPath);
+  if (before.state === "running") await restartModmux(outputPath);
+  if (before.state === "unknown") {
+    console.error(`\n${describeSkippedRestart(before.reason)}`);
+  }
 }
 
 async function restartModmux(program: string): Promise<void> {
