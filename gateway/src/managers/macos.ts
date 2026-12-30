@@ -9,7 +9,7 @@ import {
   writeFile,
 } from "@modmux/platform";
 import { join } from "@std/path";
-import { findFirstBinary } from "../process.ts";
+import { findServiceProgram } from "./service-program.ts";
 import type {
   ServiceInstallOptions,
   ServiceInstallResult,
@@ -194,7 +194,7 @@ export class MacOSServiceManager implements ServiceManager {
     const pp = plistPath(home);
     const lp = logPath(home);
 
-    const modmuxPath = await findFirstBinary(["modmux"]);
+    const modmuxPath = await findServiceProgram();
     if (!modmuxPath) {
       if (opts.dryRun) {
         const configContent = generatePlist("modmux", lp);

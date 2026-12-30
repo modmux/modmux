@@ -9,6 +9,8 @@ export interface HealthAnswer {
   status: "ok";
   /** The process that answers. Missing in versions up to 0.8.0. */
   pid?: number;
+  /** Missing in versions up to 0.8.0. */
+  version?: string;
 }
 
 export type ServiceStart =
@@ -46,6 +48,14 @@ export async function findRunningService(
   if (process?.state !== "running") return null;
   const port = await loadServicePort();
   return (await isAnswering(port, process)) ? port : null;
+}
+
+/**
+ * The version of the modmux that answers on the login service's port. Null if
+ * none answers, or if it is 0.8.0 or older, which does not tell.
+ */
+export async function readServiceVersion(): Promise<string | null> {
+  return (await readHealth(await loadServicePort()))?.version ?? null;
 }
 
 /**
@@ -101,14 +111,19 @@ async function isAnswering(
   port: number,
   process: Extract<ServiceProcess, { state: "running" }> | null,
 ): Promise<boolean> {
+  const health = await readHealth(port);
+  if (health?.status !== "ok") return false;
+  const isOlderVersion = health.pid === undefined;
+  return process === null || isOlderVersion || health.pid === process.pid;
+}
+
+/** Null if nothing answers on the port, or something other than JSON. */
+async function readHealth(port: number): Promise<Partial<HealthAnswer> | null> {
   const answer = await postToLocalPort(port, "/health");
-  if (answer === null) return false;
+  if (answer === null) return null;
   try {
-    const health = JSON.parse(answer.body) as Partial<HealthAnswer> | null;
-    if (health?.status !== "ok") return false;
-    const isOlderVersion = health.pid === undefined;
-    return process === null || isOlderVersion || health.pid === process.pid;
+    return JSON.parse(answer.body) as Partial<HealthAnswer> | null;
   } catch {
-    return false;
+    return null;
   }
 }

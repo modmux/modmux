@@ -8,7 +8,7 @@ import {
   writeFile,
 } from "@modmux/platform";
 import { join } from "@std/path";
-import { findFirstBinary } from "../process.ts";
+import { findServiceProgram } from "./service-program.ts";
 import { UnsupportedPlatformError } from "../autostart.ts";
 import type {
   ServiceInstallOptions,
@@ -196,7 +196,7 @@ export class LinuxServiceManager implements ServiceManager {
     const up = unitPath(home);
     const lp = logPath(home);
 
-    const modmuxPath = await findFirstBinary(["modmux"]);
+    const modmuxPath = await findServiceProgram();
     if (!modmuxPath) {
       if (opts.dryRun) {
         const configContent = generateUnit("modmux", lp);

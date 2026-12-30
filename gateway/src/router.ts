@@ -1,4 +1,5 @@
 import { pid, serveHttp } from "@modmux/platform";
+import { VERSION } from "../../cli/src/version.ts";
 import { handleChatCompletions } from "./chat-handler.ts";
 import { FORGET_SIGN_IN_PATH, handleForgetSignIn } from "./forget-sign-in.ts";
 import { handleCountTokens, handleMessages } from "./messages-handler.ts";
@@ -104,7 +105,11 @@ export async function handleRequest(req: Request): Promise<Response> {
     let response: Response;
 
     if (url.pathname === "/health") {
-      response = jsonResponse({ status: "ok", pid } satisfies HealthAnswer);
+      response = jsonResponse({
+        status: "ok",
+        pid,
+        version: VERSION,
+      } satisfies HealthAnswer);
     } else if (req.method === "POST" && url.pathname === "/v1/messages") {
       response = await handleMessages(req);
     } else if (

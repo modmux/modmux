@@ -93,6 +93,11 @@ export async function isFile(path: string): Promise<boolean> {
   }
 }
 
+/** Returns the path to which every link in `path` leads. Throws if it is missing. */
+export function realPath(path: string): Promise<string> {
+  return fs.realpath(path);
+}
+
 /** Whether `error` was thrown because a file or directory does not exist. */
 export function isNotFoundError(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";

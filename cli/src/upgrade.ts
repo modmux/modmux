@@ -3,18 +3,26 @@ import {
   execPath,
   exit,
   os,
+  type ProcessResult,
   runProcess,
+  type RunProcessOptions,
   sourceArgs,
 } from "@modmux/platform";
-import { ensureMiseRestartHook } from "./mise-hook.ts";
-import { isRunningFromMiseInstall } from "./mise-install.ts";
+import {
+  findMiseTool,
+  type MiseTool,
+  programInVersion,
+} from "../../gateway/src/mise-install.ts";
 import { replaceExecutable } from "./replace-executable.ts";
 import {
   checkModmux,
   describeFailedRestart,
   describeSkippedRestart,
   restartWith,
+  type RunningState,
 } from "./running-modmux.ts";
+import { getServiceManager } from "../../gateway/src/managers/mod.ts";
+import { readServiceVersion } from "../../gateway/src/wait-for-service.ts";
 import { isNewerVersion } from "./update-check.ts";
 import { VERSION } from "./version.ts";
 
@@ -51,15 +59,105 @@ function detectAssetName(): string | null {
   return detectAssetNameFor(os, arch);
 }
 
-async function upgradeMise(): Promise<void> {
-  await ensureMiseRestartHook();
+async function upgradeMise(tool: MiseTool): Promise<void> {
+  const before = await checkModmux();
   console.log("Upgrading via mise...");
-  const { success, code } = await runProcess("mise", ["upgrade", "modmux"], {
+  const { success, code } = await runMise("upgrade", tool.name, {
     output: "terminal",
   });
   if (!success) {
     console.error(`Error: mise upgrade exited with code ${code}`);
     exit(code);
+  }
+
+  const versionDir = await findSelectedVersion(tool.name);
+  if (versionDir === null) {
+    console.error(
+      "Error: mise did not say where it installed modmux. Run 'modmux restart' to use the new version.",
+    );
+    exit(1);
+  }
+  const program = programInVersion(tool, execPath, versionDir);
+  const version = await readVersion(program);
+  // mise also succeeds when a pinned version or a release's age holds it back.
+  if (!isNewerVersion(version, VERSION)) {
+    console.log(
+      `mise installed no newer version of Modmux. This is version ${VERSION}.`,
+    );
+    return;
+  }
+  console.log(`Modmux upgraded to v${version}.`);
+  await restartIfRunning(before, program, version);
+}
+
+/**
+ * The folder of the version that mise selects in the current directory. Returns
+ * null if that version is not installed.
+ */
+async function findSelectedVersion(name: string): Promise<string | null> {
+  const { success, stdout } = await runMise("where", name);
+  return success ? stdout.trim() : null;
+}
+
+/** Ends the command if mise cannot be started. */
+async function runMise(
+  command: "upgrade" | "where",
+  name: string,
+  options: RunProcessOptions = {},
+): Promise<ProcessResult> {
+  try {
+    return await runProcess("mise", [command, name], options);
+  } catch (err) {
+    console.error(`Error: Could not start mise: ${messageOf(err)}`);
+    console.error(
+      `mise installed modmux, so upgrade it with 'mise upgrade ${name}'. Then run 'modmux restart'.`,
+    );
+    exit(1);
+  }
+}
+
+/** Ends the command if the program that mise installed does not run. */
+async function readVersion(program: string): Promise<string> {
+  try {
+    const { stdout } = await runProcess(program, ["--version"]);
+    const version = /^Modmux v(\S+)/.exec(stdout)?.[1];
+    if (version) return version;
+  } catch {
+    // It could not even be started.
+  }
+  console.error(
+    `Error: Could not run the program that mise installed: ${program}\nIf 'modmux --version' shows the new version, run 'modmux restart'.`,
+  );
+  exit(1);
+}
+
+/**
+ * Restarts modmux with the new `program`, which has the given `version`, if it
+ * was running. `before` is what `checkModmux` returned before the upgrade.
+ */
+async function restartIfRunning(
+  before: RunningState,
+  program: string,
+  version: string,
+): Promise<void> {
+  if (before.state === "unknown") {
+    console.error(`Error: ${describeSkippedRestart(before.reason)}`);
+    exit(1);
+  }
+  if (before.state === "stopped") return;
+  if (!(await restartWith(program))) {
+    console.error(`Error: ${await describeFailedRestart()}`);
+    exit(1);
+  }
+  // The login service starts the program that it was installed with.
+  if (
+    (await getServiceManager().isInstalled()) &&
+    (await readServiceVersion()) !== version
+  ) {
+    console.error(
+      `Error: The login service does not start version ${version}. Run 'modmux install-service', then 'modmux restart'.`,
+    );
+    exit(1);
   }
 }
 
@@ -186,20 +284,13 @@ async function upgradeBinary(): Promise<void> {
     exit(1);
   }
   console.log(`Modmux upgraded to ${latestTag}.`);
-
-  if (before.state === "unknown") {
-    console.error(`Error: ${describeSkippedRestart(before.reason)}`);
-    exit(1);
-  }
-  if (before.state === "running" && !(await restartWith(execPath))) {
-    console.error(`Error: ${await describeFailedRestart()}`);
-    exit(1);
-  }
+  await restartIfRunning(before, execPath, latestVersion);
 }
 
 export async function upgrade(): Promise<void> {
-  if (isRunningFromMiseInstall()) {
-    await upgradeMise();
+  const miseTool = await findMiseTool(execPath);
+  if (miseTool) {
+    await upgradeMise(miseTool);
   } else {
     await upgradeBinary();
   }

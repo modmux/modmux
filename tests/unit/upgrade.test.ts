@@ -1,5 +1,12 @@
+import { basename, join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { _test, upgrade } from "../../cli/src/upgrade.ts";
+import {
+  addMiseVersion,
+  linkMiseVersion,
+  makeMiseToolDir,
+  MISE_NAME,
+} from "../support/mise.ts";
 
 const PROGRAM = "/opt/modmux/modmux";
 const ASSET = "modmux-linux-arm64";
@@ -9,18 +16,23 @@ const NEW_PROGRAM_SHA256 =
 
 const mocks = vi.hoisted(() => ({
   version: "",
+  execPath: "",
   sourceArgs: [] as string[],
   runProcess: vi.fn(),
   replaceExecutable: vi.fn(),
   daemonIsRunning: vi.fn(),
   checkService: vi.fn(),
+  serviceIsInstalled: vi.fn(),
+  readServiceVersion: vi.fn(),
 }));
 
 vi.mock("@modmux/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@modmux/platform")>()),
   arch: "aarch64",
   os: "linux",
-  execPath: "/opt/modmux/modmux",
+  get execPath() {
+    return mocks.execPath;
+  },
   get sourceArgs() {
     return mocks.sourceArgs;
   },
@@ -39,7 +51,13 @@ vi.mock("../../cli/src/replace-executable.ts", () => ({
 }));
 vi.mock("../../gateway/src/managers/mod.ts", () => ({
   getDaemonManager: () => ({ isRunning: mocks.daemonIsRunning }),
-  getServiceManager: () => ({ checkRunning: mocks.checkService }),
+  getServiceManager: () => ({
+    checkRunning: mocks.checkService,
+    isInstalled: mocks.serviceIsInstalled,
+  }),
+}));
+vi.mock("../../gateway/src/wait-for-service.ts", () => ({
+  readServiceVersion: mocks.readServiceVersion,
 }));
 
 interface Release {
@@ -88,9 +106,11 @@ beforeEach(() => {
   output.log.mockImplementation(() => {});
   output.error.mockImplementation(() => {});
   mocks.version = "0.8.0";
+  mocks.execPath = PROGRAM;
   mocks.sourceArgs = [];
   mocks.daemonIsRunning.mockResolvedValue(false);
   mocks.checkService.mockResolvedValue(false);
+  mocks.serviceIsInstalled.mockResolvedValue(false);
   mocks.runProcess.mockResolvedValue({ success: true, code: 0 });
   publishRelease();
 });
@@ -121,6 +141,27 @@ describe("upgrade", () => {
       );
     },
   );
+
+  test.each([
+    ["an older version", "0.8.0"],
+    ["a version that does not tell which one it is", null],
+  ])("fails when the login service still starts %s", async (_, version) => {
+    mocks.checkService.mockResolvedValue(true);
+    mocks.serviceIsInstalled.mockResolvedValue(true);
+    mocks.readServiceVersion.mockResolvedValue(version);
+    await expect(upgrade()).rejects.toThrow("exit 1");
+    expect(output.error).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("modmux install-service"),
+    );
+  });
+
+  test("accepts a login service that starts the new version", async () => {
+    mocks.checkService.mockResolvedValue(true);
+    mocks.serviceIsInstalled.mockResolvedValue(true);
+    mocks.readServiceVersion.mockResolvedValue("999.0.0");
+    await upgrade();
+    expect(output.error).not.toHaveBeenCalled();
+  });
 
   test("says how to finish when the restart fails", async () => {
     mocks.daemonIsRunning.mockResolvedValue(true);
@@ -259,6 +300,127 @@ describe("upgrade", () => {
     mocks.sourceArgs = ["cli/src/main.ts"];
     await expect(upgrade()).rejects.toThrow("exit 1");
     expect(mocks.replaceExecutable).not.toHaveBeenCalled();
+  });
+});
+
+describe("upgrade of a mise install", () => {
+  let toolDir: string;
+
+  beforeEach(async () => {
+    toolDir = await makeMiseToolDir();
+    mocks.execPath = await addMiseVersion(toolDir, "0.8.0");
+  });
+
+  /**
+   * Stands in for mise and for the programs that it installs. It selects
+   * `selected`, or null if that is not installed, until `mise upgrade`.
+   */
+  function stubMise({
+    selected = "0.8.0",
+    upgradesTo,
+  }: {
+    selected?: string | null;
+    upgradesTo: string;
+  }): string[] {
+    const calls: string[] = [];
+    mocks.runProcess.mockImplementation((program, args) => {
+      calls.push([program, ...args].join(" "));
+      if (args[0] === "upgrade") selected = upgradesTo;
+      if (selected === null) {
+        return Promise.resolve({ success: false, code: 1, stdout: "" });
+      }
+      const stdout =
+        args[0] === "where"
+          ? `${join(toolDir, selected)}\n`
+          : `Modmux v${selected}\n`;
+      return Promise.resolve({ success: true, code: 0, stdout });
+    });
+    return calls;
+  }
+
+  const programOf = (version: string) =>
+    join(toolDir, version, basename(mocks.execPath));
+
+  test("asks mise by the tool's own name, and replaces no program", async () => {
+    const calls = stubMise({ upgradesTo: "0.9.0" });
+    await upgrade();
+    expect(calls).toContain(`mise upgrade ${MISE_NAME}`);
+    expect(calls).not.toContain(`${programOf("0.9.0")} restart`);
+    expect(mocks.replaceExecutable).not.toHaveBeenCalled();
+    expect(output.log).toHaveBeenLastCalledWith("Modmux upgraded to v0.9.0.");
+  });
+
+  test("restarts modmux with the new version if it was running", async () => {
+    mocks.daemonIsRunning.mockResolvedValue(true);
+    const calls = stubMise({ upgradesTo: "0.9.0" });
+    await upgrade();
+    expect(calls.at(-1)).toBe(`${programOf("0.9.0")} restart`);
+  });
+
+  test("does not say that it upgraded when mise changed nothing", async () => {
+    mocks.daemonIsRunning.mockResolvedValue(true);
+    // What mise's links lead to depends on the global config, not on this one.
+    await addMiseVersion(toolDir, "0.7.0");
+    await linkMiseVersion(toolDir, "global", "0.7.0");
+    const calls = stubMise({ upgradesTo: "0.8.0" });
+    await upgrade();
+    expect(calls).not.toContainEqual(expect.stringContaining("restart"));
+    const messages = output.log.mock.calls.flat().join("\n");
+    expect(messages).toContain("mise installed no newer version of Modmux");
+    expect(messages).not.toContain("upgraded to");
+  });
+
+  test("exits with mise's code when mise fails", async () => {
+    mocks.runProcess.mockResolvedValue({ success: false, code: 3 });
+    await expect(upgrade()).rejects.toThrow("exit 3");
+  });
+
+  test("restarts modmux if an earlier mise upgrade already installed the version", async () => {
+    mocks.daemonIsRunning.mockResolvedValue(true);
+    const calls = stubMise({ selected: "0.9.0", upgradesTo: "0.9.0" });
+    await upgrade();
+    expect(calls.at(-1)).toBe(`${programOf("0.9.0")} restart`);
+  });
+
+  test("does not call it an upgrade when mise installs an older version", async () => {
+    mocks.daemonIsRunning.mockResolvedValue(true);
+    const calls = stubMise({ selected: null, upgradesTo: "0.7.1" });
+    await upgrade();
+    expect(calls).not.toContainEqual(expect.stringContaining("restart"));
+    expect(output.log).toHaveBeenLastCalledWith(
+      expect.stringContaining("no newer version"),
+    );
+  });
+
+  test("upgrades when the selected version is not installed yet", async () => {
+    const calls = stubMise({ selected: null, upgradesTo: "0.9.0" });
+    await upgrade();
+    expect(calls).toContain(`mise upgrade ${MISE_NAME}`);
+    expect(output.log).toHaveBeenLastCalledWith("Modmux upgraded to v0.9.0.");
+  });
+
+  test("fails when the installed program does not run", async () => {
+    mocks.daemonIsRunning.mockResolvedValue(true);
+    const calls = stubMise({ upgradesTo: "0.9.0" });
+    const runProgram = mocks.runProcess.getMockImplementation();
+    mocks.runProcess.mockImplementation((program, args) =>
+      program === "mise"
+        ? runProgram?.(program, args)
+        : Promise.reject(new Error("not found")),
+    );
+    await expect(upgrade()).rejects.toThrow("exit 1");
+    expect(output.error).toHaveBeenCalledWith(
+      expect.stringContaining(programOf("0.9.0")),
+    );
+    expect(calls).not.toContainEqual(expect.stringContaining("restart"));
+  });
+
+  test("says what to run when it cannot start mise", async () => {
+    mocks.runProcess.mockRejectedValue(new Error("not found"));
+    await expect(upgrade()).rejects.toThrow("exit 1");
+    expect(output.error).toHaveBeenCalledWith(
+      expect.stringContaining(`mise upgrade ${MISE_NAME}`),
+    );
   });
 });
 

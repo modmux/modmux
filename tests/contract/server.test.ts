@@ -1,3 +1,4 @@
+import { VERSION } from "../../cli/src/version.ts";
 import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, test } from "vitest";
 import { hideSavedSignIn } from "../support/copilot.ts";
@@ -50,7 +51,7 @@ test("Server - /health endpoint returns 200 with status ok", async () => {
   const res = await fetch(`http://127.0.0.1:${port}/health`);
   assertEquals(res.status, 200);
   const body = (await res.json()) as Record<string, unknown>;
-  assertEquals(body, { status: "ok", pid: process.pid });
+  assertEquals(body, { status: "ok", pid: process.pid, version: VERSION });
 });
 
 test("Server - hostname is always 127.0.0.1 (never 0.0.0.0)", async () => {
