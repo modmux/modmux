@@ -10,7 +10,7 @@ import {
 import { startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
 
-const LIMITS = { timeoutMs: 400, stoppedMs: 150 };
+const LIMITS = { timeoutMs: 400, stoppedMs: 150, unknownPidMs: 150 };
 const OTHER_PID = pid + 1;
 
 let modmuxDir: string;
@@ -76,6 +76,22 @@ test("ignores the port in MODMUX_PORT, which the service does not get", async ()
   vi.stubEnv("MODMUX_PORT", String(await closedPort()));
   const service = serviceWith({ state: "running", pid });
   expect(await wait(service)).toEqual({ state: "running", port });
+});
+
+test("accepts an answer if the service keeps running without a known process ID", async () => {
+  const { port } = await startGateway();
+  await usePort(port);
+  const service = serviceWith({ state: "running", pid: null });
+  expect(await wait(service)).toEqual({ state: "running", port });
+  expect(service.readProcess.mock.calls.length).toBeGreaterThan(1);
+});
+
+test("another modmux does not count while the service is only starting", async () => {
+  const { port } = await startGateway();
+  await usePort(port);
+  const service = serviceWith({ state: "retrying" });
+  service.readProcess.mockResolvedValueOnce({ state: "running", pid: null });
+  expect((await wait(service)).state).toBe("retrying");
 });
 
 test("another modmux on the port does not count", async () => {

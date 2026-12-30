@@ -176,6 +176,17 @@ describe.skipIf(process.platform === "win32")("WindowsServiceManager", () => {
     expect(await manager.readProcess()).toEqual({ state: "stopped" });
   });
 
+  test("readProcess ignores the PID that an ended daemon left", async () => {
+    await manager.install();
+    const ended = spawn("true");
+    await once(ended, "exit");
+    await writeFile(pidFile, `${ended.pid}\n`);
+    expect(await manager.readProcess()).toEqual({
+      state: "running",
+      pid: null,
+    });
+  });
+
   test("is not installed where schtasks is blocked", async () => {
     delete programs["schtasks.exe"];
     expect(await manager.isInstalled()).toBe(false);

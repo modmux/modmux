@@ -22,7 +22,9 @@ export async function startService(): Promise<void> {
 /** Says where the service runs once it answers. Throws if it does not. */
 export async function confirmServiceStarted(startedAt: number): Promise<void> {
   const start = await waitForService(getServiceManager(), startedAt);
-  if (start.state !== "running") throw new Error(describeFailedStart(start));
+  if (start.state !== "running") {
+    throw new Error(describeFailedStart(start, await getServiceLogPath()));
+  }
   console.log(`Modmux is running on http://localhost:${start.port}`);
 }
 
@@ -40,8 +42,8 @@ export async function reportRetryingService(): Promise<void> {
 
 function describeFailedStart(
   start: Exclude<ServiceStart, { state: "running" }>,
+  log: string,
 ): string {
-  const log = getServiceLogPath();
   if (start.state === "silent") {
     return (
       `Modmux has not answered on port ${start.port} yet. It may still be starting.\n` +

@@ -22,9 +22,18 @@ interface WaitLimits {
   timeoutMs: number;
   /** macOS and Windows can report "stopped" just before the process starts. */
   stoppedMs: number;
+  /**
+   * After this, a service whose process ID stays unknown counts as the modmux
+   * that answers. It would have ended if another one had its port.
+   */
+  unknownPidMs: number;
 }
 
-const DEFAULT_LIMITS: WaitLimits = { timeoutMs: 15_000, stoppedMs: 1_000 };
+const DEFAULT_LIMITS: WaitLimits = {
+  timeoutMs: 15_000,
+  stoppedMs: 1_000,
+  unknownPidMs: 3_000,
+};
 
 type ProcessReader = Pick<ServiceManager, "readProcess">;
 
@@ -46,11 +55,12 @@ export async function findRunningService(
 export async function waitForService(
   service: ProcessReader,
   startedAt: number,
-  { timeoutMs, stoppedMs }: WaitLimits = DEFAULT_LIMITS,
+  { timeoutMs, stoppedMs, unknownPidMs }: WaitLimits = DEFAULT_LIMITS,
 ): Promise<ServiceStart> {
   const port = await loadServicePort();
   const deadline = Date.now() + timeoutMs;
   let stoppedSince: number | null = null;
+  let unknownPidSince: number | null = null;
 
   while (Date.now() < deadline) {
     const process = await readProcessIfPossible(service);
@@ -58,13 +68,21 @@ export async function waitForService(
       return { ...process, error: await readLastErrorSince(startedAt) };
     }
     if (process?.state === "stopped") {
+      unknownPidSince = null;
       stoppedSince ??= Date.now();
       if (Date.now() - stoppedSince >= stoppedMs) {
         return { ...process, error: await readLastErrorSince(startedAt) };
       }
     } else {
       stoppedSince = null;
-      if (await isAnswering(port, process)) return { state: "running", port };
+      if (process?.pid !== null) unknownPidSince = null;
+      else unknownPidSince ??= Date.now();
+      const acceptsAnyModmux =
+        unknownPidSince !== null &&
+        Date.now() - unknownPidSince >= unknownPidMs;
+      if (await isAnswering(port, acceptsAnyModmux ? null : process)) {
+        return { state: "running", port };
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
   }

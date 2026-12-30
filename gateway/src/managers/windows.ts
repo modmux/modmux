@@ -238,7 +238,10 @@ export class WindowsServiceManager implements ServiceManager {
 
   async readProcess(): Promise<ServiceProcess> {
     if (!(await this.checkRunning())) return { state: "stopped" };
-    return { state: "running", pid: await this.#readDaemonPid() };
+    // The daemon may not have been able to write its PID.
+    const pid = await this.#readDaemonPid();
+    const isCurrent = pid !== null && processExists(pid);
+    return { state: "running", pid: isCurrent ? pid : null };
   }
 
   async install(

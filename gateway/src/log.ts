@@ -6,7 +6,7 @@ import {
   writeFile,
 } from "@modmux/platform";
 import { join } from "@std/path";
-import { configDir } from "./store.ts";
+import { configDir, serviceDir } from "./store.ts";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -20,8 +20,7 @@ const LEVELS: Record<LogLevel, number> = {
 let currentLevel: LogLevel = "info";
 const MAX_LOG_TEXT_CHARS = 500;
 
-/** Where the login service logs. It does not get `MODMUX_CONFIG_DIR`. */
-export function getServiceLogPath(): string {
+function legacyLogPath(): string {
   const home = getEnv("HOME") ?? getEnv("USERPROFILE") ?? ".";
   return join(home, ".modmux", "modmux.log");
 }
@@ -30,9 +29,14 @@ export function getLogPath(): string {
   return join(configDir(), "modmux.log");
 }
 
+/** Where the login service logs. It does not get `MODMUX_CONFIG_DIR`. */
+export async function getServiceLogPath(): Promise<string> {
+  return join(await serviceDir(), "modmux.log");
+}
+
 async function resolveReadableLogPath(): Promise<string> {
   const canonical = getLogPath();
-  return (await exists(canonical)) ? canonical : getServiceLogPath();
+  return (await exists(canonical)) ? canonical : legacyLogPath();
 }
 
 export function setLogLevel(level: LogLevel): void {
@@ -100,7 +104,7 @@ export async function readLastLogLines(
 export async function readLastErrorSince(
   since: number,
 ): Promise<string | null> {
-  const text = await readTextFile(getServiceLogPath()).catch(() => "");
+  const text = await readTextFile(await getServiceLogPath()).catch(() => "");
   for (const line of text.split("\n").reverse()) {
     try {
       const { ts, level, msg } = JSON.parse(line) as Record<string, string>;

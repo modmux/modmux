@@ -67,8 +67,11 @@ port shown by `modmux status`.
 
 The service from `modmux install-service` always uses the port in
 `~/.modmux/config.json`. If another program has that port, `modmux start` says
-that the address is already in use. End that program, or change `port` in the
-file, then run `modmux restart`.
+that the address is already in use. End that program, or use another port:
+
+1. Change `port` in the file, then run `modmux restart`.
+2. For each agent, run `modmux unconfigure <agent>`, then
+   `modmux configure <agent>`. Until then, the agent uses the old port.
 
 If `modmux start` says that Modmux has not answered yet, it may still be
 starting. Wait a moment, then check `modmux status`.
