@@ -120,7 +120,7 @@ pnpm typecheck                       # Type-check with tsc (known Deno.* errors 
 # Testing
 pnpm test                            # Tests not yet migrated to Vitest (*_test.ts)
 pnpm test:vitest                     # Tests migrated to Vitest (*.test.ts)
-pnpm test tests/unit/                # Unit tests
+pnpm test:vitest tests/unit/         # Unit tests
 pnpm test tests/contract/            # Contract tests
 pnpm test tests/integration/         # Integration tests
 
