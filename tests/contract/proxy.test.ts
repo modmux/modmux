@@ -1,7 +1,11 @@
 import { beforeEach, test } from "vitest";
-import { eventStream, stubCopilot } from "../support/copilot.ts";
+import {
+  eventStream,
+  hideSavedSignIn,
+  stubCopilot,
+} from "../support/copilot.ts";
 import { useTempHome } from "../support/temp-dir.ts";
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { handleRequest } from "@modmux/gateway";
 
 const BASE = "http://localhost";
@@ -119,6 +123,29 @@ test("POST /v1/messages - streaming returns SSE headers", async () => {
   assertEquals(res.headers.get("Connection"), "keep-alive");
   // The gateway keeps using Copilot until the stream ends.
   await res.text();
+});
+
+// /v1/messages — signed out
+
+test("POST /v1/messages - non-streaming returns 503 when signed out", async () => {
+  hideSavedSignIn();
+  const res = await handleRequest(postJSON("/v1/messages", VALID_MESSAGE_BODY));
+  assertEquals(res.status, 503);
+  assertEquals(res.headers.get("Content-Type"), "application/json");
+  const body = await res.json();
+  assertEquals(body.type, "error");
+  assertEquals(body.error.type, "service_error");
+});
+
+test("POST /v1/messages - streaming sends an error event when signed out", async () => {
+  hideSavedSignIn();
+  const res = await handleRequest(
+    postJSON("/v1/messages", { ...VALID_MESSAGE_BODY, stream: true }),
+  );
+  assertEquals(res.status, 200);
+  const text = await res.text();
+  assertStringIncludes(text, "event: error");
+  assertStringIncludes(text, '"type":"service_error"');
 });
 
 // Routing
