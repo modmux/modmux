@@ -4,7 +4,7 @@
  * generating an answer that nobody reads.
  */
 
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { eventStream, stubCopilot } from "../support/copilot.ts";
 import { startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
@@ -45,6 +45,8 @@ async function requestStream(
   client: AbortController,
 ): Promise<Response> {
   const { port } = await startGateway();
+  // Runs before the gateway stops, which waits for open responses to end.
+  onTestFinished(() => client.abort());
   return fetch(`http://127.0.0.1:${port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -113,12 +115,13 @@ async function stopsWhenClientLeavesBeforeAnswer(endpoint: Endpoint) {
 // The expected failures below need this to pass, or they could fail for
 // another reason.
 test.each([MESSAGES, CHAT_COMPLETIONS, RESPONSES])(
-  "$path sends each event before the stream ends",
+  "$path sends each event while the stream is open",
   async (endpoint) => {
-    stubOpenStream(endpoint, () => {});
+    const stopped = vi.fn();
+    stubOpenStream(endpoint, stopped);
     const client = new AbortController();
     await readUntilText(await requestStream(endpoint, client), "Hi");
-    client.abort();
+    expect(stopped).not.toHaveBeenCalled();
   },
 );
 
