@@ -167,6 +167,7 @@ describe.skipIf(process.platform === "win32")("WindowsServiceManager", () => {
     await installProgram("powershell", "exit 1");
     expect(await manager.isInstalled()).toBe(true);
     await expect(manager.stop()).rejects.toThrow("Could not check whether");
+    await expect(manager.checkRunning()).rejects.toThrow("Could not check");
     await expect(manager.uninstall()).rejects.toThrow("Could not check");
     expect(await manager.isInstalled()).toBe(true);
     await rename(`${tasklist}.working`, tasklist);
@@ -207,6 +208,7 @@ describe.skipIf(process.platform === "win32")("WindowsServiceManager", () => {
       await block();
       expect(await manager.isInstalled()).toBe(false);
       expect(await manager.isRunning()).toBe(false);
+      expect(await manager.checkRunning()).toBe(false);
       await expect(manager.start()).rejects.toThrow("Access denied");
       await expect(manager.uninstall()).rejects.toThrow("Access denied");
       await rm(join(dir, "schtasks.exe"));

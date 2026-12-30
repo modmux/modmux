@@ -28,6 +28,7 @@ echo "$@" >> "${calls}"
 case "$*" in
   *" stop "*) echo "${stopError}" >&2; exit 1 ;;
   *" show "*) ${showState} ;;
+  *" is-active "*) exit 1 ;;
 esac
 `,
   );
@@ -66,6 +67,39 @@ describe.skipIf(process.platform === "win32")("LinuxServiceManager", () => {
       await new LinuxServiceManager().stop();
     },
   );
+
+  test.each([
+    ["active", true],
+    ["activating", true],
+    ["deactivating", true],
+    ["inactive", false],
+    ["failed", false],
+  ])("checkRunning when the service is %s: %s", async (state, running) => {
+    await stubFailingStop(NOT_LOADED, state);
+    expect(await new LinuxServiceManager().checkRunning()).toBe(running);
+  });
+
+  test("checkRunning throws when an installed service cannot be checked", async () => {
+    const { home } = await homeWithUnit();
+    await stubFailingStop(NO_BUS);
+    const manager = new LinuxServiceManager(home);
+    await expect(manager.checkRunning()).rejects.toThrow(NO_BUS);
+    expect(await manager.isRunning()).toBe(false);
+  });
+
+  test("checkRunning needs no systemd when no service is installed", async () => {
+    await stubFailingStop(NO_BUS);
+    const manager = new LinuxServiceManager(await makeTempDir());
+    expect(await manager.checkRunning()).toBe(false);
+  });
+
+  test("says where to run modmux when there is no systemctl", async () => {
+    const { home } = await homeWithUnit();
+    vi.stubEnv("PATH", await makeTempDir());
+    const manager = new LinuxServiceManager(home);
+    await expect(manager.checkRunning()).rejects.toThrow("outside it");
+    await expect(manager.stop()).rejects.toThrow("outside it");
+  });
 
   test("install writes no unit file when systemd cannot be reached", async () => {
     const home = await makeTempDir();

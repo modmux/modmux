@@ -9,6 +9,11 @@ export interface ServiceManager {
   isInstalled(): Promise<boolean>;
   /** Also returns false if the system cannot tell whether it runs. */
   isRunning(): Promise<boolean>;
+  /**
+   * Like `isRunning`, but throws with the reason if a service is installed and
+   * the system cannot tell whether it runs.
+   */
+  checkRunning(): Promise<boolean>;
   install(opts?: ServiceInstallOptions): Promise<ServiceInstallResult>;
   uninstall(opts?: ServiceInstallOptions): Promise<ServiceUninstallResult>;
   start(): Promise<void>;

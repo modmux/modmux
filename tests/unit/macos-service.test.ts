@@ -89,6 +89,14 @@ describe.skipIf(process.platform === "win32")("MacOSServiceManager", () => {
     expect(await manager.isRunning()).toBe(running);
   });
 
+  test("checkRunning throws only if a service is installed", async () => {
+    await stubLaunchctl("unreachable");
+    expect(await manager.checkRunning()).toBe(false);
+    await writePlist();
+    await expect(manager.checkRunning()).rejects.toThrow("Not permitted");
+    expect(await manager.isRunning()).toBe(false);
+  });
+
   test("isRunning is false without launchctl", async () => {
     expect(await manager.isRunning()).toBe(false);
   });
