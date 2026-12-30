@@ -184,10 +184,13 @@ export async function winCredWrite(
 ): Promise<void> {
   try {
     // Other programs can read a command's arguments, so send the password as input.
-    await psInvoke(
+    const out = await psInvoke(
       buildWriteScript(target, username),
       btoa(String.fromCharCode(...toWide(password))),
     );
+    if (!out.split(/\r?\n/).some((line) => line.trim() === STORED)) {
+      throw new Error("PowerShell did not store the credential");
+    }
   } finally {
     lastRead = null;
   }

@@ -173,6 +173,13 @@ describe.skipIf(process.platform === "win32")("Credential Manager", () => {
     expect(await runs()).toBe(1);
   });
 
+  test("reports a write that printed something but did not finish", async () => {
+    await installPowerShell("WARNING: something else");
+    await expect(winCredWrite("modmux", "copilot", "saved")).rejects.toThrow(
+      "did not store",
+    );
+  });
+
   test("reports a read that PowerShell stopped early", async () => {
     await installPowerShell("");
     await expect(winCredRead("modmux")).rejects.toThrow("stopped early");
@@ -186,7 +193,8 @@ describe.skipIf(process.platform === "win32")("Credential Manager", () => {
     const file = () => new FileTokenStore(join(dir, ".modmux"));
 
     test("prefers a newer token in the file, and moves it", async () => {
-      await installPowerShell(encode(older));
+      // The same output answers the read and then the write.
+      await installPowerShell(`${encode(older)}\nSTORED`);
       await file().save(newer);
       expect(await new WindowsCredentialManagerStore().load()).toEqual(newer);
       expect(await file().load()).toBeNull();
