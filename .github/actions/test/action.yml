@@ -1,0 +1,15 @@
+name: Run the tests under Node and Bun
+description: Sets up the tools, then runs the test suite under each runtime.
+
+runs:
+  using: composite
+  steps:
+    - id: setup
+      uses: ./.github/actions/setup
+    - name: Run tests under Node
+      shell: bash
+      run: pnpm test
+    - name: Run tests under Bun
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      shell: bash
+      run: pnpm test:bun

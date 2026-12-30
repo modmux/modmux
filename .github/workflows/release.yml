@@ -10,9 +10,13 @@ jobs:
     name: Quality
     uses: ./.github/workflows/ci.yml
 
+  macos-tests:
+    name: macOS tests
+    uses: ./.github/workflows/macos-tests.yml
+
   build:
     name: Build
-    needs: quality
+    needs: [quality, macos-tests]
     uses: ./.github/workflows/build.yml
 
   release:

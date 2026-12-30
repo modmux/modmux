@@ -31,25 +31,11 @@ jobs:
         run: pnpm test:bun
 
   # Lint, format and type checks give the same result on every system, so only the
-  # tests run here.
+  # tests run here. macos-tests.yml does the same on macOS.
   tests:
-    name: Tests (${{ matrix.name }})
-    runs-on: ${{ matrix.runner }}
+    name: Tests (Windows)
+    runs-on: windows-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows
-            runner: windows-latest
-          - name: macOS
-            runner: macos-latest
     steps:
       - uses: actions/checkout@v6
-      - id: setup
-        uses: ./.github/actions/setup
-      - name: Run tests under Node
-        run: pnpm test
-      - name: Run tests under Bun
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: pnpm test:bun
+      - uses: ./.github/actions/test
