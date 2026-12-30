@@ -38,7 +38,7 @@ modmux/
 ├── tests/
 │   ├── contract/          # External interface and API contract tests
 │   ├── integration/       # Component interaction tests (file I/O, config round-trips)
-│   ├── support/           # Shared Vitest helpers (temp directories, running modmux)
+│   ├── support/           # Shared Vitest helpers (temp directories, fake Copilot)
 │   └── unit/              # Module tests (detector, translate, model-map)
 └── site/                  # Documentation website
 ```
@@ -90,6 +90,9 @@ modmux/
 - `makeTempDir()` and `useTempHome()` in `tests/support/temp-dir.ts` clean up
   after the test. Call `useTempHome()` in any test that could read or write
   `~/.modmux`.
+- `stubCopilot()` in `tests/support/copilot.ts` answers requests to Copilot.
+  Call it, or `hideSavedSignIn()`, in any test that could need a GitHub token.
+  Otherwise the test can use your real sign-in.
 - `runModmux("--help")` in `tests/support/run-modmux.ts` runs the CLI from
   source. Set `MODMUX_UPDATE_CHECK_ENABLED` to `false` to keep it off the
   network.
@@ -98,7 +101,7 @@ To move a file from Deno to Vitest, run the converter, then `pnpm fmt`, and
 convert by hand what it lists:
 
 ```bash
-node scripts/deno-test-to-vitest.ts tests/contract/error_test.ts
+node scripts/deno-test-to-vitest.ts tests/contract/streaming-performance_test.ts
 ```
 
 ## Commands
@@ -121,7 +124,8 @@ pnpm typecheck                       # Type-check with tsc (known Deno.* errors 
 pnpm test                            # Tests not yet migrated to Vitest (*_test.ts)
 pnpm test:vitest                     # Tests migrated to Vitest (*.test.ts)
 pnpm test:vitest tests/unit/         # Unit tests
-pnpm test tests/contract/            # Contract tests
+pnpm test:vitest tests/contract/     # Contract tests
+pnpm test tests/contract/            # Contract tests not yet migrated
 pnpm test:vitest tests/integration/  # Integration tests
 
 # Building

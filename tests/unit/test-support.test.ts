@@ -1,8 +1,9 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { exists } from "@modmux/platform";
+import { exists, runProcess } from "@modmux/platform";
 import { removeMiseRestartHook } from "../../cli/src/mise-hook.ts";
+import { hideSavedSignIn } from "../support/copilot.ts";
 import { makeTempDir, useTempHome } from "../support/temp-dir.ts";
 
 const HOME_VARIABLES = ["HOME", "USERPROFILE", "MODMUX_CONFIG_DIR"] as const;
@@ -59,5 +60,19 @@ describe("useTempHome", () => {
   test("restores the environment and deletes the directory after a failure", async () => {
     expect(homeEnv()).toStrictEqual(original);
     expect(await exists(home)).toBe(false);
+  });
+});
+
+describe("hideSavedSignIn", () => {
+  test.each([
+    "gh",
+    "security",
+    "secret-tool",
+    "pwsh",
+    "powershell.exe",
+    "cmdkey",
+  ])("makes %s impossible to run", async (program) => {
+    hideSavedSignIn();
+    await expect(runProcess(program, ["--version"])).rejects.toThrow();
   });
 });

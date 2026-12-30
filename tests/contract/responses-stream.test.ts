@@ -1,7 +1,12 @@
+import { beforeEach, test } from "vitest";
+import { stubCopilot } from "../support/copilot.ts";
+import { useTempHome } from "../support/temp-dir.ts";
 import { assertEquals } from "@std/assert";
 import { handleResponses } from "../../gateway/src/responses-handler.ts";
-import { clearModelResolverCache } from "../../gateway/src/model-resolver.ts";
-import { clearModelCatalogCache } from "../../gateway/src/model-catalog.ts";
+
+beforeEach(async () => {
+  await useTempHome();
+});
 
 type Event = Record<string, unknown>;
 
@@ -13,60 +18,28 @@ async function withUpstream(
   upstream: Response,
   check: (response: Response) => Promise<void>,
 ) {
-  const originalFetch = globalThis.fetch;
-  const originalToken = Deno.env.get("MODMUX_GITHUB_TOKEN");
-  Deno.env.set("MODMUX_GITHUB_TOKEN", "ghu_modmux_test_token");
-  clearModelResolverCache();
-  clearModelCatalogCache();
   let requests = 0;
-  globalThis.fetch = ((input: string | URL | Request) => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (url.includes("copilot_internal")) {
-      return Promise.resolve(
-        Response.json({
-          token: "test-token",
-          expires_at: new Date(Date.now() + 1800000).toISOString(),
-          refresh_in: 1500,
-        }),
-      );
-    }
-    if (url.endsWith("/models")) {
-      return Promise.resolve(
-        Response.json({
-          data: [
-            {
-              id: "gpt-5.3-codex",
-              supported_endpoints: ["/responses"],
-            },
-          ],
-        }),
-      );
-    }
-    assertEquals(url, "https://api.githubcopilot.com/v1/responses");
-    requests++;
-    return Promise.resolve(upstream);
-  }) as typeof fetch;
-  try {
-    const response = await handleResponses(
-      new Request("http://localhost/v1/responses", {
-        method: "POST",
-        body: JSON.stringify({
-          model: "gpt-5.3-codex",
-          input: "Say hello",
-          stream: true,
-        }),
+  stubCopilot({
+    models: [{ id: "gpt-5.3-codex", supported_endpoints: ["/responses"] }],
+    answer: ({ url }) => {
+      assertEquals(url, "https://api.githubcopilot.com/v1/responses");
+      requests++;
+      return upstream;
+    },
+  });
+  const response = await handleResponses(
+    new Request("http://localhost/v1/responses", {
+      method: "POST",
+      body: JSON.stringify({
+        model: "gpt-5.3-codex",
+        input: "Say hello",
+        stream: true,
       }),
-    );
-    assertEquals(response.status, 200);
-    await check(response);
-    assertEquals(requests, 1);
-  } finally {
-    globalThis.fetch = originalFetch;
-    if (originalToken === undefined) Deno.env.delete("MODMUX_GITHUB_TOKEN");
-    else Deno.env.set("MODMUX_GITHUB_TOKEN", originalToken);
-    clearModelResolverCache();
-    clearModelCatalogCache();
-  }
+    }),
+  );
+  assertEquals(response.status, 200);
+  await check(response);
+  assertEquals(requests, 1);
 }
 
 function fixture(drift: boolean): Event[] {
@@ -161,7 +134,7 @@ function fixture(drift: boolean): Event[] {
 }
 
 for (const newline of ["\n", "\r\n"]) {
-  Deno.test(`REGRESSION: Responses item IDs remain stable across chunked ${JSON.stringify(newline)} events`, async () => {
+  test(`REGRESSION: Responses item IDs remain stable across chunked ${JSON.stringify(newline)} events`, async () => {
     const events = fixture(true);
     const firstMessageId = (events[1].item as Event).id;
     const firstToolId = (events[9].item as Event).id;
@@ -206,7 +179,7 @@ for (const newline of ["\n", "\r\n"]) {
   });
 }
 
-Deno.test("Responses compliant SSE is preserved, including comments and unknown events", async () => {
+test("Responses compliant SSE is preserved, including comments and unknown events", async () => {
   const wire =
     ": heartbeat\n\n" +
     fixture(false).map(sse).join("") +
@@ -219,7 +192,7 @@ Deno.test("Responses compliant SSE is preserved, including comments and unknown 
   );
 });
 
-Deno.test("Responses JSON bodies are passed through unchanged", async () => {
+test("Responses JSON bodies are passed through unchanged", async () => {
   const body = JSON.stringify({ output: [{ id: "original" }] });
   await withUpstream(
     new Response(body, { headers: { "Content-Type": "application/json" } }),
@@ -229,7 +202,7 @@ Deno.test("Responses JSON bodies are passed through unchanged", async () => {
   );
 });
 
-Deno.test("Responses preserves separate messages with identical text and repairs incomplete snapshots", async () => {
+test("Responses preserves separate messages with identical text and repairs incomplete snapshots", async () => {
   const item = (id: string) => ({
     id,
     type: "message",
@@ -302,7 +275,7 @@ Deno.test("Responses preserves separate messages with identical text and repairs
 });
 
 for (const newline of ["\n", "\r"]) {
-  Deno.test(`Responses streams ${JSON.stringify(
+  test(`Responses streams ${JSON.stringify(
     newline,
   )} frames before EOF and propagates cancellation upstream`, async () => {
     const wire = sse({
@@ -356,7 +329,7 @@ for (const newline of ["\n", "\r"]) {
   });
 }
 
-Deno.test("Responses preserves malformed data and error events", async () => {
+test("Responses preserves malformed data and error events", async () => {
   const wire =
     ': keepalive\n\ndata: broken JSON\n\nevent: error\ndata: {"type":"error","message":"upstream failed"}\n\n';
   await withUpstream(
