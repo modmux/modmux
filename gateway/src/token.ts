@@ -24,7 +24,7 @@ export interface AuthToken {
 export interface TokenStore {
   save(token: AuthToken): Promise<void>;
   load(): Promise<AuthToken | null>;
-  /** Deletes the token, if there is one. Throws if it may still be saved. */
+  /** Deletes the token, if there is one. Throws if it is known to remain. */
   clear(): Promise<void>;
   isValid(token: AuthToken | null): boolean;
 }
@@ -324,7 +324,7 @@ export class SecretServiceStore implements TokenStore {
   private async clearSecretService(): Promise<void> {
     if (!(await this.isAvailable())) return;
     for (const service of [KEYCHAIN_SERVICE, LEGACY_KEYCHAIN_SERVICE]) {
-      await runProcess("secret-tool", [
+      const { success, stderr } = await runProcess("secret-tool", [
         "clear",
         "service",
         service,
@@ -336,6 +336,13 @@ export class SecretServiceStore implements TokenStore {
         throw new Error(
           `Secret Service kept it. Delete "Modmux Copilot Token" in your keyring app, then try again.`,
         );
+      }
+      if (!success && stderr.trim()) {
+        // Not an error: without a desktop session, only the file is ever used.
+        console.error(
+          `Warning: Could not reach Secret Service (${stderr.trim()}). If you signed in from a desktop session, log out there too.`,
+        );
+        return;
       }
     }
   }

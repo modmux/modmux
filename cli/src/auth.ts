@@ -123,7 +123,7 @@ export async function authenticate(): Promise<AuthToken> {
   }
 }
 
-/** Throws if the token may still be saved. */
+/** Throws if the saved token could not be deleted. */
 export async function logout(): Promise<void> {
   clearTokenCache();
   await getTokenStore().clear();

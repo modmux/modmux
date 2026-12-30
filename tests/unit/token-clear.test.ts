@@ -28,7 +28,8 @@ let file: FileTokenStore;
 beforeEach(async () => {
   home = await useTempHome();
   await mkdir(join(home, ".modmux"));
-  tokenFile = join(home, ".modmux", "tokens.json");
+  // modmux uses this separator on Windows too.
+  tokenFile = `${join(home, ".modmux")}/tokens.json`;
   file = new FileTokenStore(join(home, ".modmux"), join(home, ".modmux"));
 });
 
@@ -123,7 +124,25 @@ describe.skipIf(process.platform === "win32")("clearing a system store", () => {
   test("accepts a Secret Service without the token", async () => {
     // It ends with this code when there is nothing to delete or to find.
     await installProgram("secret-tool", '[ "$1" = --version ] || exit 1');
+    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
     await new SecretServiceStore(file).clear();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test("warns when it cannot reach Secret Service, and clears the file", async () => {
+    await installProgram(
+      "secret-tool",
+      '[ "$1" = --version ] || { echo "no D-Bus" >&2; exit 1; }',
+    );
+    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    await file.save(older);
+    await new SecretServiceStore(file).clear();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("no D-Bus"),
+    );
+    expect(await file.load()).toBeNull();
   });
 
   test("reports both when Credential Manager and the file keep it", async () => {
