@@ -77,7 +77,8 @@ modmux/
    - Name the file `*.test.ts`
 2. Implement the feature following the code style guidelines below
 3. Update documentation if API or behavior changes
-4. Run quality gates before committing: `pnpm quality`
+4. Run quality gates before committing: `pnpm quality`. CI also runs
+   `pnpm test:bun`.
 5. Commit using [conventional commit](https://www.conventionalcommits.org/)
    format
 
@@ -104,7 +105,7 @@ pnpm dev                             # Open the TUI from source
 pnpm dev start                       # Pass a command to modmux
 
 # Quality gate (run before committing)
-pnpm quality                         # lint + fmt:check + check + test
+pnpm quality                         # lint + fmt:check + check + typecheck + test
 
 pnpm lint                            # oxlint, plus deno lint until Deno is removed
 pnpm fmt                             # Format with oxfmt
@@ -114,6 +115,7 @@ pnpm typecheck                       # Type-check with tsc
 
 # Testing
 pnpm test                            # All tests
+pnpm test:bun                        # All tests under Bun; CI runs both
 pnpm test tests/unit/                # Unit tests
 pnpm test tests/contract/            # Contract tests
 pnpm test tests/integration/         # Integration tests

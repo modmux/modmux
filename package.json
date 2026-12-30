@@ -10,9 +10,10 @@
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint && deno lint",
-    "quality": "pnpm lint && pnpm fmt:check && pnpm check && pnpm test",
+    "quality": "pnpm lint && pnpm fmt:check && pnpm check && pnpm typecheck && pnpm test",
     "sync-version": "deno run -A scripts/sync-version.ts && oxfmt cli/deno.json",
     "test": "vitest run",
+    "test:bun": "bun --bun vitest run --project bun",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
