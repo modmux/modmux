@@ -331,6 +331,7 @@ test("getServiceState — does not call an unreadable sign-in signed out", async
     getServiceManager: () => makeServiceManager(false, false),
     getDaemonManager: () => makeDaemonManager(null),
     getStoredToken: () => Promise.reject(new Error("Your keyring is locked")),
+    fetchGitHubCopilotQuota: () => Promise.resolve(null),
   });
 
   assertEquals((await getServiceState()).authStatus, "unknown");
