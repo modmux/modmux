@@ -200,8 +200,10 @@ function isAuthenticationError(error: unknown): boolean {
   );
 }
 
-async function loadTokenInUse(): Promise<AuthToken | null | "unreadable"> {
-  const variableToken = tokenFromVariable();
+async function loadTokenInUse({ savedSignInOnly = false } = {}): Promise<
+  AuthToken | null | "unreadable"
+> {
+  const variableToken = savedSignInOnly ? undefined : tokenFromVariable();
   if (variableToken) {
     return { accessToken: variableToken, expiresAt: Infinity, createdAt: 0 };
   }
@@ -332,8 +334,14 @@ export function shutdownCopilotSdkTracking(): void {
   // Nothing persistent to stop.
 }
 
-export async function fetchGitHubCopilotQuota(): Promise<GitHubCopilotUsageData | null> {
-  const token = await loadTokenInUse();
+/**
+ * Fetches the quota of the account that modmux uses. With `savedSignInOnly`, it
+ * ignores `MODMUX_GITHUB_TOKEN`.
+ */
+export async function fetchGitHubCopilotQuota(options?: {
+  savedSignInOnly?: boolean;
+}): Promise<GitHubCopilotUsageData | null> {
+  const token = await loadTokenInUse(options);
   if (token === "unreadable") return buildUsageData("error");
   if (!token || token.expiresAt <= Date.now()) {
     return buildUsageData("unauthenticated");

@@ -3,7 +3,10 @@ import { loadConfig } from "./store.ts";
 import { getStoredToken, isTokenValid } from "../../cli/src/auth.ts";
 import { tokenFromVariable } from "./token.ts";
 import { getDaemonManager, getServiceManager } from "./managers/mod.ts";
-import type { GitHubCopilotUsageData } from "./copilot-sdk.ts";
+import type {
+  fetchGitHubCopilotQuota,
+  GitHubCopilotUsageData,
+} from "./copilot-sdk.ts";
 
 interface CopilotUsage {
   used: number;
@@ -19,13 +22,15 @@ interface StatusRuntimeDeps {
   getServiceManager: typeof getServiceManager;
   getDaemonManager: typeof getDaemonManager;
   fetch: typeof fetch;
-  fetchGitHubCopilotQuota: () => Promise<GitHubCopilotUsageData | null>;
+  fetchGitHubCopilotQuota: typeof fetchGitHubCopilotQuota;
 }
 
-async function defaultFetchGitHubCopilotQuota(): Promise<GitHubCopilotUsageData | null> {
+const defaultFetchGitHubCopilotQuota: typeof fetchGitHubCopilotQuota = async (
+  options,
+) => {
   const { fetchGitHubCopilotQuota } = await import("./copilot-sdk.ts");
-  return await fetchGitHubCopilotQuota();
-}
+  return await fetchGitHubCopilotQuota(options);
+};
 
 const defaultStatusRuntimeDeps: StatusRuntimeDeps = {
   loadConfig,
@@ -58,8 +63,10 @@ function toCopilotUsage(data: GitHubCopilotUsageData): CopilotUsage {
   };
 }
 
-async function fetchCopilotUsage(): Promise<CopilotUsage | null> {
-  const usage = await statusRuntimeDeps.fetchGitHubCopilotQuota();
+async function fetchCopilotUsage(options?: {
+  savedSignInOnly: boolean;
+}): Promise<CopilotUsage | null> {
+  const usage = await statusRuntimeDeps.fetchGitHubCopilotQuota(options);
   return usage ? toCopilotUsage(usage) : null;
 }
 
@@ -112,7 +119,8 @@ export async function getServiceState(): Promise<ServiceState> {
 
   let authStatus: ServiceState["authStatus"] = "unknown";
   try {
-    if (tokenFromVariable()) {
+    // The login service does not get the variables of this shell.
+    if (!serviceInstalled && tokenFromVariable()) {
       authStatus = "variable";
     } else if (token !== "unreadable") {
       authStatus = statusRuntimeDeps.isTokenValid(token)
@@ -134,7 +142,7 @@ export async function getServiceState(): Promise<ServiceState> {
     };
 
     if (port !== null) {
-      const usage = await fetchCopilotUsage();
+      const usage = await fetchCopilotUsage({ savedSignInOnly: true });
       if (usage) {
         result.copilotUsage = usage;
       }

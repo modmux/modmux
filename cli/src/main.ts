@@ -102,15 +102,15 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
     try {
       await authenticate();
       console.log("Authenticated successfully.");
-      if (tokenFromVariable()) {
-        console.log(
-          "MODMUX_GITHUB_TOKEN is set, so modmux uses that token instead of this sign-in.",
-        );
-      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(`Error: Authentication failed: ${message}`);
       exit(1);
+    }
+    if (await daemonTokenFromVariable()) {
+      console.log(
+        "MODMUX_GITHUB_TOKEN is set, so modmux uses that token instead of this sign-in.",
+      );
     }
     return;
   }
@@ -136,7 +136,7 @@ async function cmdAuth(sub: string | undefined): Promise<void> {
   }
 
   // status (default)
-  const variableToken = tokenFromVariable();
+  const variableToken = await daemonTokenFromVariable();
   if (variableToken) {
     console.log("Auth status: using the token in MODMUX_GITHUB_TOKEN");
     const username = await getGitHubUsername(variableToken);
@@ -187,10 +187,16 @@ export async function ensureAuthenticated(): Promise<boolean> {
 }
 
 /** The login service does not get the variables of the shell that starts it. */
-async function ensureReadyToStart(serviceInstalled: boolean): Promise<boolean> {
-  return serviceInstalled
-    ? await ensureSignedIn()
-    : await ensureAuthenticated();
+async function daemonTokenFromVariable(): Promise<string | undefined> {
+  const token = tokenFromVariable();
+  if (!token || (await getServiceManager().isInstalled())) return undefined;
+  return token;
+}
+
+async function ensureDaemonCanStart(): Promise<boolean> {
+  return (
+    (await daemonTokenFromVariable()) !== undefined || (await ensureSignedIn())
+  );
 }
 
 /** Starts a sign-in if no valid one is saved. */
@@ -212,10 +218,10 @@ async function ensureSignedIn(): Promise<boolean> {
 }
 
 async function cmdStart(): Promise<void> {
+  if (!(await ensureDaemonCanStart())) exit(1);
   const svc = getServiceManager();
   const dm = getDaemonManager();
   const serviceInstalled = await svc.isInstalled();
-  if (!(await ensureReadyToStart(serviceInstalled))) exit(1);
   if (serviceInstalled) {
     // First, so that a mistake in it cannot fail the command after the start.
     const config = await loadConfig();
@@ -262,11 +268,11 @@ async function cmdStop(): Promise<void> {
 }
 
 async function cmdRestart(): Promise<void> {
-  const svc = getServiceManager();
-  const serviceInstalled = await svc.isInstalled();
   // A sign-in that cannot be read must not leave a working gateway stopped.
-  if (!(await ensureReadyToStart(serviceInstalled))) exit(1);
+  if (!(await ensureDaemonCanStart())) exit(1);
+  const svc = getServiceManager();
   const daemonStopped = await getDaemonManager().stop();
+  const serviceInstalled = await svc.isInstalled();
   const serviceStopped = serviceInstalled && (await svc.isRunning());
   if (serviceInstalled) await svc.stop();
   if (daemonStopped || serviceStopped) console.log(`${APP_NAME} stopped.`);
@@ -821,7 +827,7 @@ export async function main(): Promise<void> {
       await cmdStatus();
       break;
     case "auth":
-      await cmdAuth(args[1]);
+      await exitOnError(() => cmdAuth(args[1]));
       break;
     case "configure":
       await cmdConfigure(args[1]);

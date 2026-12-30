@@ -242,17 +242,23 @@ test("fetchGitHubCopilotQuota returns error when the token cannot be read", asyn
   assertEquals((await fetchGitHubCopilotQuota())?.status, "error");
 });
 
-test("fetchGitHubCopilotQuota reads the account of MODMUX_GITHUB_TOKEN if it is set", async () => {
-  vi.stubEnv("MODMUX_GITHUB_TOKEN", "made-up-variable");
-  let authorization: string | null = null;
-  setDeps({
-    tokenValue: token(),
-    fetchImpl: (_input, init) => {
-      authorization = new Headers(init?.headers).get("Authorization");
-      return Promise.resolve(makeResponse({}));
-    },
-  });
+test.each([
+  [undefined, "Bearer made-up-variable"],
+  [{ savedSignInOnly: true }, "Bearer copilot-token"],
+])(
+  "fetchGitHubCopilotQuota(%o) chooses the account when MODMUX_GITHUB_TOKEN is set",
+  async (options, expected) => {
+    vi.stubEnv("MODMUX_GITHUB_TOKEN", "made-up-variable");
+    let authorization: string | null = null;
+    setDeps({
+      tokenValue: token(),
+      fetchImpl: (_input, init) => {
+        authorization = new Headers(init?.headers).get("Authorization");
+        return Promise.resolve(makeResponse({}));
+      },
+    });
 
-  await fetchGitHubCopilotQuota();
-  assertEquals(authorization, "Bearer made-up-variable");
-});
+    await fetchGitHubCopilotQuota(options);
+    assertEquals(authorization, expected);
+  },
+);
