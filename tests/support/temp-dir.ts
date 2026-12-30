@@ -24,6 +24,7 @@ const DIRECTORY_OVERRIDES = [
  *
  * Only files are isolated. On Linux and Windows the system credential store is
  * still the real one, so do not sign in or out in a test that relies on this.
+ * `hideSavedSignIn` keeps modmux from reading it.
  */
 export async function useTempHome(): Promise<string> {
   const home = await makeTempDir();

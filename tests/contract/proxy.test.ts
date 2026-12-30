@@ -1,7 +1,15 @@
+import { beforeEach, test } from "vitest";
+import { eventStream, stubCopilot } from "../support/copilot.ts";
+import { useTempHome } from "../support/temp-dir.ts";
 import { assert, assertEquals } from "@std/assert";
-import { handleRequest, stopClient } from "@modmux/gateway";
+import { handleRequest } from "@modmux/gateway";
 
 const BASE = "http://localhost";
+
+beforeEach(async () => {
+  await useTempHome();
+  stubCopilot();
+});
 
 function postJSON(path: string, body: unknown): Request {
   return new Request(`${BASE}${path}`, {
@@ -19,7 +27,7 @@ const VALID_MESSAGE_BODY = {
 
 // /v1/messages/count_tokens — pure calculation, no Copilot usage backend needed
 
-Deno.test("POST /v1/messages/count_tokens - returns 200 with usage", async () => {
+test("POST /v1/messages/count_tokens - returns 200 with usage", async () => {
   const req = postJSON("/v1/messages/count_tokens", {
     model: "claude-3-5-sonnet-20241022",
     messages: [{ role: "user", content: "Hello, world!" }],
@@ -38,7 +46,7 @@ Deno.test("POST /v1/messages/count_tokens - returns 200 with usage", async () =>
   assertEquals(body.stop_sequence, null);
 });
 
-Deno.test("POST /v1/messages/count_tokens - model echoed in response", async () => {
+test("POST /v1/messages/count_tokens - model echoed in response", async () => {
   const model = "claude-3-5-sonnet-20241022";
   const req = postJSON("/v1/messages/count_tokens", {
     model,
@@ -52,37 +60,34 @@ Deno.test("POST /v1/messages/count_tokens - model echoed in response", async () 
 
 // /v1/messages — non-streaming
 
-Deno.test(
-  "POST /v1/messages - non-streaming returns 200 or 503",
-  { sanitizeOps: false, sanitizeResources: false },
-  async () => {
-    try {
-      const req = postJSON("/v1/messages", VALID_MESSAGE_BODY);
-      const res = await handleRequest(req);
-      assert(
-        res.status === 200 || res.status === 503,
-        `Expected 200 or 503, got ${res.status}`,
-      );
+test("POST /v1/messages - non-streaming returns 200", async () => {
+  stubCopilot({
+    answer: () =>
+      Response.json({
+        choices: [
+          {
+            message: { role: "assistant", content: "Hi" },
+            finish_reason: "stop",
+          },
+        ],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      }),
+  });
+  const req = postJSON("/v1/messages", VALID_MESSAGE_BODY);
+  const res = await handleRequest(req);
+  assertEquals(res.status, 200);
+  assertEquals(res.headers.get("Content-Type"), "application/json");
 
-      assertEquals(res.headers.get("Content-Type"), "application/json");
-      if (res.status === 200) {
-        const body = await res.json();
-        assertEquals(body.type, "message");
-        assertEquals(body.role, "assistant");
-        assert(Array.isArray(body.content));
-        assert(typeof body.id === "string" && body.id.startsWith("msg_"));
-        assertEquals(typeof body.usage.input_tokens, "number");
-        assertEquals(typeof body.usage.output_tokens, "number");
-      } else {
-        await res.body?.cancel();
-      }
-    } finally {
-      await stopClient();
-    }
-  },
-);
+  const body = await res.json();
+  assertEquals(body.type, "message");
+  assertEquals(body.role, "assistant");
+  assert(Array.isArray(body.content));
+  assert(typeof body.id === "string" && body.id.startsWith("msg_"));
+  assertEquals(typeof body.usage.input_tokens, "number");
+  assertEquals(typeof body.usage.output_tokens, "number");
+});
 
-Deno.test("POST /v1/messages - model:auto disabled returns 400", async () => {
+test("POST /v1/messages - model:auto disabled returns 400", async () => {
   const req = postJSON("/v1/messages", {
     model: "auto",
     messages: [{ role: "user", content: "Hello" }],
@@ -98,40 +103,34 @@ Deno.test("POST /v1/messages - model:auto disabled returns 400", async () => {
 
 // /v1/messages — streaming: always returns SSE headers (errors sent in stream body)
 
-Deno.test(
-  "POST /v1/messages - streaming returns SSE headers",
-  { sanitizeOps: false, sanitizeResources: false },
-  async () => {
-    try {
-      const req = postJSON("/v1/messages", {
-        ...VALID_MESSAGE_BODY,
-        stream: true,
-      });
-      const res = await handleRequest(req);
-      assertEquals(res.status, 200);
-      assertEquals(res.headers.get("Content-Type"), "text/event-stream");
-      assertEquals(
-        res.headers.get("Cache-Control"),
-        "no-cache, no-store, must-revalidate",
-      );
-      assertEquals(res.headers.get("Connection"), "keep-alive");
-      await res.body?.cancel();
-    } finally {
-      await stopClient();
-    }
-  },
-);
+test("POST /v1/messages - streaming returns SSE headers", async () => {
+  stubCopilot({ answer: () => eventStream("data: [DONE]\n\n") });
+  const req = postJSON("/v1/messages", {
+    ...VALID_MESSAGE_BODY,
+    stream: true,
+  });
+  const res = await handleRequest(req);
+  assertEquals(res.status, 200);
+  assertEquals(res.headers.get("Content-Type"), "text/event-stream");
+  assertEquals(
+    res.headers.get("Cache-Control"),
+    "no-cache, no-store, must-revalidate",
+  );
+  assertEquals(res.headers.get("Connection"), "keep-alive");
+  // The gateway keeps using Copilot until the stream ends.
+  await res.text();
+});
 
 // Routing
 
-Deno.test("GET /v1/messages - wrong method returns 404", async () => {
+test("GET /v1/messages - wrong method returns 404", async () => {
   const req = new Request(`${BASE}/v1/messages`, { method: "GET" });
   const res = await handleRequest(req);
   assertEquals(res.status, 404);
   await res.body?.cancel();
 });
 
-Deno.test("POST /v1/unknown - unknown path returns 404 with error format", async () => {
+test("POST /v1/unknown - unknown path returns 404 with error format", async () => {
   const req = postJSON("/v1/unknown", {});
   const res = await handleRequest(req);
   assertEquals(res.status, 404);

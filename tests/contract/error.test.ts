@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { assertEquals, assertExists } from "@std/assert";
 import { handleRequest } from "@modmux/gateway";
 
@@ -27,7 +28,7 @@ function assertErrorFormat(
 
 // /v1/messages validation errors
 
-Deno.test("POST /v1/messages - invalid JSON returns 400", async () => {
+test("POST /v1/messages - invalid JSON returns 400", async () => {
   const req = new Request(`${BASE}/v1/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -40,7 +41,7 @@ Deno.test("POST /v1/messages - invalid JSON returns 400", async () => {
   assertErrorFormat(body, "invalid_request_error");
 });
 
-Deno.test("POST /v1/messages - missing model returns 400 with param=model", async () => {
+test("POST /v1/messages - missing model returns 400 with param=model", async () => {
   const res = await handleRequest(
     postJSON("/v1/messages", {
       messages: [{ role: "user", content: "Hello" }],
@@ -51,7 +52,7 @@ Deno.test("POST /v1/messages - missing model returns 400 with param=model", asyn
   assertErrorFormat(await res.json(), "invalid_request_error", "model");
 });
 
-Deno.test("POST /v1/messages - empty model returns 400 with param=model", async () => {
+test("POST /v1/messages - empty model returns 400 with param=model", async () => {
   const res = await handleRequest(
     postJSON("/v1/messages", {
       model: "",
@@ -63,7 +64,7 @@ Deno.test("POST /v1/messages - empty model returns 400 with param=model", async 
   assertErrorFormat(await res.json(), "invalid_request_error", "model");
 });
 
-Deno.test("POST /v1/messages - missing messages returns 400 with param=messages", async () => {
+test("POST /v1/messages - missing messages returns 400 with param=messages", async () => {
   const res = await handleRequest(
     postJSON("/v1/messages", {
       model: "claude-3-5-sonnet-20241022",
@@ -74,7 +75,7 @@ Deno.test("POST /v1/messages - missing messages returns 400 with param=messages"
   assertErrorFormat(await res.json(), "invalid_request_error", "messages");
 });
 
-Deno.test("POST /v1/messages - empty messages array returns 400 with param=messages", async () => {
+test("POST /v1/messages - empty messages array returns 400 with param=messages", async () => {
   const res = await handleRequest(
     postJSON("/v1/messages", {
       model: "claude-3-5-sonnet-20241022",
@@ -86,7 +87,7 @@ Deno.test("POST /v1/messages - empty messages array returns 400 with param=messa
   assertErrorFormat(await res.json(), "invalid_request_error", "messages");
 });
 
-Deno.test("POST /v1/messages - missing max_tokens returns 400 with param=max_tokens", async () => {
+test("POST /v1/messages - missing max_tokens returns 400 with param=max_tokens", async () => {
   const res = await handleRequest(
     postJSON("/v1/messages", {
       model: "claude-3-5-sonnet-20241022",
@@ -97,7 +98,7 @@ Deno.test("POST /v1/messages - missing max_tokens returns 400 with param=max_tok
   assertErrorFormat(await res.json(), "invalid_request_error", "max_tokens");
 });
 
-Deno.test("POST /v1/messages - zero max_tokens returns 400 with param=max_tokens", async () => {
+test("POST /v1/messages - zero max_tokens returns 400 with param=max_tokens", async () => {
   const res = await handleRequest(
     postJSON("/v1/messages", {
       model: "claude-3-5-sonnet-20241022",
@@ -109,7 +110,7 @@ Deno.test("POST /v1/messages - zero max_tokens returns 400 with param=max_tokens
   assertErrorFormat(await res.json(), "invalid_request_error", "max_tokens");
 });
 
-Deno.test("POST /v1/messages - negative max_tokens returns 400 with param=max_tokens", async () => {
+test("POST /v1/messages - negative max_tokens returns 400 with param=max_tokens", async () => {
   const res = await handleRequest(
     postJSON("/v1/messages", {
       model: "claude-3-5-sonnet-20241022",
@@ -123,7 +124,7 @@ Deno.test("POST /v1/messages - negative max_tokens returns 400 with param=max_to
 
 // /v1/messages/count_tokens validation errors
 
-Deno.test("POST /v1/messages/count_tokens - invalid JSON returns 400", async () => {
+test("POST /v1/messages/count_tokens - invalid JSON returns 400", async () => {
   const req = new Request(`${BASE}/v1/messages/count_tokens`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -134,7 +135,7 @@ Deno.test("POST /v1/messages/count_tokens - invalid JSON returns 400", async () 
   assertErrorFormat(await res.json(), "invalid_request_error");
 });
 
-Deno.test("POST /v1/messages/count_tokens - missing model returns 400 with param=model", async () => {
+test("POST /v1/messages/count_tokens - missing model returns 400 with param=model", async () => {
   const res = await handleRequest(
     postJSON("/v1/messages/count_tokens", {
       messages: [{ role: "user", content: "Hello" }],
@@ -144,7 +145,7 @@ Deno.test("POST /v1/messages/count_tokens - missing model returns 400 with param
   assertErrorFormat(await res.json(), "invalid_request_error", "model");
 });
 
-Deno.test("POST /v1/messages/count_tokens - missing messages returns 400 with param=messages", async () => {
+test("POST /v1/messages/count_tokens - missing messages returns 400 with param=messages", async () => {
   const res = await handleRequest(
     postJSON("/v1/messages/count_tokens", {
       model: "claude-3-5-sonnet-20241022",
@@ -154,7 +155,7 @@ Deno.test("POST /v1/messages/count_tokens - missing messages returns 400 with pa
   assertErrorFormat(await res.json(), "invalid_request_error", "messages");
 });
 
-Deno.test("POST /v1/messages/count_tokens - empty messages returns 400 with param=messages", async () => {
+test("POST /v1/messages/count_tokens - empty messages returns 400 with param=messages", async () => {
   const res = await handleRequest(
     postJSON("/v1/messages/count_tokens", {
       model: "claude-3-5-sonnet-20241022",
@@ -167,7 +168,7 @@ Deno.test("POST /v1/messages/count_tokens - empty messages returns 400 with para
 
 // 404 error format
 
-Deno.test("404 response has Anthropic error format", async () => {
+test("404 response has Anthropic error format", async () => {
   const res = await handleRequest(postJSON("/not/a/real/path", {}));
   assertEquals(res.status, 404);
   assertEquals(res.headers.get("Content-Type"), "application/json");
