@@ -205,6 +205,17 @@ async function cmdStart(): Promise<void> {
   }
 }
 
+/** Runs a command. If it throws, shows the message and exits with code 1. */
+async function exitOnError(command: () => Promise<void>): Promise<void> {
+  try {
+    await command();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`Error: ${message}`);
+    exit(1);
+  }
+}
+
 async function cmdStop(): Promise<void> {
   const svc = getServiceManager();
   const dm = getDaemonManager();
@@ -378,10 +389,10 @@ async function cmdDoctor(): Promise<void> {
 }
 
 async function cmdInstallService(): Promise<void> {
-  // Stop any running daemon before installing system service
-  await getDaemonManager().stop();
-
   try {
+    // Stop any running daemon before installing system service
+    await getDaemonManager().stop();
+
     const result = await getServiceManager().install();
     if (result.installed) {
       console.log(`${APP_NAME} service installed.`);
@@ -753,13 +764,13 @@ export async function main(): Promise<void> {
 
   switch (subcommand) {
     case "start":
-      await cmdStart();
+      await exitOnError(cmdStart);
       break;
     case "stop":
-      await cmdStop();
+      await exitOnError(cmdStop);
       break;
     case "restart":
-      await cmdRestart();
+      await exitOnError(cmdRestart);
       break;
     case "status":
       await cmdStatus();

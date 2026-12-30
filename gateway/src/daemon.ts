@@ -14,6 +14,7 @@ import { syncConfiguredAgentsToPort } from "./config.ts";
 import { isDaemon, isProbablyDaemon } from "./daemon-process.ts";
 import { configDir, loadConfig } from "./store.ts";
 import { log } from "./log.ts";
+import { stopsWithin } from "./managers/wait-until-stopped.ts";
 
 // ---------------------------------------------------------------------------
 // File paths
@@ -151,11 +152,11 @@ export async function startDaemon(): Promise<StartResult> {
 }
 
 /**
- * Send SIGTERM to the daemon and remove the PID file.
- * Returns true if the daemon was running and was stopped. Throws, and keeps the
- * PID file, if it cannot tell whether the recorded process is the daemon.
+ * Stops the daemon and removes the PID file. Returns false if it was not running.
+ * Throws, and keeps the PID file, if the daemon is still running afterwards or
+ * if it cannot tell whether the recorded process is the daemon.
  */
-export async function stopDaemon(): Promise<boolean> {
+export async function stopDaemon(timeoutMs = 10_000): Promise<boolean> {
   const pid = await readPid();
   if (pid === null || !(await isDaemon(pid))) {
     await removePid();
@@ -164,14 +165,22 @@ export async function stopDaemon(): Promise<boolean> {
 
   try {
     sendSignal(pid, "SIGTERM");
-  } catch {
-    // Process may have already exited
+  } catch (error) {
+    // It can end just before the signal, which also fails then.
+    if (await isProbablyDaemon(pid)) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Modmux is still running (process ${pid}), because this user could not stop it: ${reason}. If another user started it, stop it as that user.`,
+      );
+    }
   }
 
-  // Wait up to 3s for process to exit
-  for (let i = 0; i < 30; i++) {
-    await new Promise((r) => setTimeout(r, 100));
-    if (!(await isProbablyDaemon(pid))) break;
+  if (
+    !(await stopsWithin(timeoutMs, async () => !(await isProbablyDaemon(pid))))
+  ) {
+    throw new Error(
+      `Modmux is still running (process ${pid}). It did not stop within ${timeoutMs / 1000} seconds. Try again, or end the process yourself.`,
+    );
   }
 
   await removePid();

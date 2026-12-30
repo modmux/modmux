@@ -2,7 +2,11 @@ import { parse as parseToml, stringify as stringifyToml } from "@std/toml";
 import { fromFileUrl, join, resolve } from "@std/path";
 import { getServiceManager } from "../gateway/src/managers/mod.ts";
 import { replaceExecutable } from "../cli/src/replace-executable.ts";
-import { isModmuxRunning, restartWith } from "../cli/src/running-modmux.ts";
+import {
+  describeFailedRestart,
+  isModmuxRunning,
+  restartWith,
+} from "../cli/src/running-modmux.ts";
 import { runCompile } from "./compile.ts";
 
 const PATH_GUARD_BEGIN = "# modmux-path-begin";
@@ -263,9 +267,7 @@ async function main(): Promise<void> {
 async function restartModmux(program: string): Promise<void> {
   console.log("\nRestarting modmux...");
   if (!(await restartWith(program))) {
-    console.error(
-      "Could not restart modmux. Run 'modmux restart' to use the new version.",
-    );
+    console.error(await describeFailedRestart());
   } else if (await getServiceManager().isInstalled()) {
     console.log(
       `The login service starts the program it was set up with. If that is not ${program}, run 'modmux install-service' again.`,

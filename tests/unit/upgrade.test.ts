@@ -127,7 +127,16 @@ describe("upgrade", () => {
     mocks.runProcess.mockResolvedValue({ success: false, code: 1 });
     await expect(upgrade()).rejects.toThrow("exit 1");
     expect(output.error).toHaveBeenCalledWith(
-      expect.stringContaining("modmux restart"),
+      "Error: Could not restart modmux. The old version is still running. Run 'modmux restart' to use the new version.",
+    );
+  });
+
+  test("does not say the old version runs when the restart ended it", async () => {
+    mocks.daemonIsRunning.mockResolvedValueOnce(true);
+    mocks.runProcess.mockResolvedValue({ success: false, code: 1 });
+    await expect(upgrade()).rejects.toThrow("exit 1");
+    expect(output.error).toHaveBeenCalledWith(
+      "Error: Could not restart modmux. Run 'modmux restart' to use the new version.",
     );
   });
 

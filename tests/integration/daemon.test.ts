@@ -114,6 +114,30 @@ describe.runIf(process.platform === "linux")("modmux start", () => {
   );
 
   test(
+    "stop and restart fail while the daemon does not end",
+    { timeout: START_TIMEOUT_MS },
+    async () => {
+      const { port: takenPort } = await occupyPort();
+      vi.stubEnv("MODMUX_PORT", String(takenPort));
+      const { port } = await startModmux();
+      await waitUntilHealthy(port);
+      const pid = await getDaemonPid();
+      assert(pid !== null);
+      process.kill(pid, "SIGSTOP");
+
+      const results = await Promise.all([
+        runModmux("stop"),
+        runModmux("restart"),
+      ]);
+      for (const { stdout, stderr, code } of results) {
+        assertEquals({ stdout, code }, { stdout: "", code: 1 });
+        assertMatch(stderr, /^Error: Modmux is still running/);
+      }
+      assertEquals(await getDaemonPid(), pid);
+    },
+  );
+
+  test(
     "uses the next free port when the configured one is taken",
     { timeout: START_TIMEOUT_MS },
     async () => {

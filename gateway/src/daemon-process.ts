@@ -13,10 +13,9 @@ const RUNTIME_IMAGE = /^(deno|node|bun)\.exe$/i;
  */
 export async function isDaemon(pid: number): Promise<boolean> {
   if (os === "windows") return isWindowsDaemon(pid);
-  if (!processExists(pid)) return false;
+  // This also works for another user's process, which `processExists` hides.
   const commandLine = await readCommandLine(pid);
   if (commandLine !== null) return isDaemonCommand(commandLine);
-  // The process can end between the two checks.
   if (!processExists(pid)) return false;
   throw unknownProcessError(pid);
 }
