@@ -57,6 +57,7 @@ export { VERSION };
 
 const APP_NAME = "Modmux";
 const CANONICAL_CLI_NAME = "modmux";
+const HOW_TO_SIGN_IN_AND_START = `Run '${CANONICAL_CLI_NAME} auth login', then '${CANONICAL_CLI_NAME} start'.`;
 
 function showHelp() {
   console.log(
@@ -202,7 +203,6 @@ async function ensureDaemonCanStart(): Promise<boolean> {
 /** Starts a sign-in if no valid one is saved. */
 async function ensureSignedIn(): Promise<boolean> {
   const stored = await readStoredToken();
-  // Signing in again here would also open a browser from the background daemon.
   if (stored === "unreadable") return false;
   if (isTokenValid(stored)) {
     return true;
@@ -439,6 +439,20 @@ async function cmdDoctor(): Promise<void> {
   console.log(`Last 5 errors: ${lastErrors}`);
 }
 
+/** The service ends by itself when it has no sign-in to use. */
+async function reportInstalledServiceState(): Promise<void> {
+  const token = await readStoredToken();
+  if (token === "unreadable") return;
+  if (!isTokenValid(token)) {
+    console.log(
+      `${APP_NAME} is not running, because you are not signed in. ${HOW_TO_SIGN_IN_AND_START}`,
+    );
+    return;
+  }
+  const config = await loadConfig();
+  console.log(`${APP_NAME} is running on http://localhost:${config.port}`);
+}
+
 async function cmdInstallService(): Promise<void> {
   try {
     // Stop any running daemon before installing system service
@@ -449,8 +463,7 @@ async function cmdInstallService(): Promise<void> {
       console.log(`${APP_NAME} service installed.`);
       console.log(`  Config: ${result.configPath}`);
       console.log(`  Binary: ${result.binaryPath}`);
-      const config = await loadConfig();
-      console.log(`${APP_NAME} is running on http://localhost:${config.port}`);
+      await reportInstalledServiceState();
     } else {
       console.log(`${APP_NAME} service is already installed.`);
     }
@@ -766,13 +779,16 @@ export async function main(): Promise<void> {
         await log("warn", `Could not write ${pidFile}: ${String(error)}`);
       }
     }
-    const authenticated = await ensureAuthenticated();
-    if (!authenticated) {
+    // Not ensureAuthenticated(): only a command that a person runs may sign in.
+    const token = await readStoredToken();
+    if (token === "unreadable") exit(1);
+    if (!isTokenValid(token)) {
       await log(
         "error",
-        `No sign-in that modmux can read, so the daemon did not start. Run '${CANONICAL_CLI_NAME} auth login'.`,
+        `Nobody is signed in, or the sign-in has expired, so the daemon did not start. ${HOW_TO_SIGN_IN_AND_START}`,
       );
-      exit(1);
+      // After any other code, systemd would start the service again and again.
+      exit(0);
     }
     try {
       const srv = await startServer();
