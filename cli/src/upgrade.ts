@@ -21,6 +21,8 @@ import {
   restartWith,
   type RunningState,
 } from "./running-modmux.ts";
+import { getServiceManager } from "../../gateway/src/managers/mod.ts";
+import { readServiceVersion } from "../../gateway/src/wait-for-service.ts";
 import { isNewerVersion } from "./update-check.ts";
 import { VERSION } from "./version.ts";
 
@@ -86,7 +88,7 @@ async function upgradeMise(tool: MiseTool): Promise<void> {
     return;
   }
   console.log(`Modmux upgraded to v${version}.`);
-  await restartIfRunning(before, program);
+  await restartIfRunning(before, program, version);
 }
 
 /**
@@ -130,17 +132,32 @@ async function readVersion(program: string): Promise<string> {
   exit(1);
 }
 
-/** `before` is what `checkModmux` returned before the upgrade. */
+/**
+ * Restarts modmux with the new `program`, which has the given `version`, if it
+ * was running. `before` is what `checkModmux` returned before the upgrade.
+ */
 async function restartIfRunning(
   before: RunningState,
   program: string,
+  version: string,
 ): Promise<void> {
   if (before.state === "unknown") {
     console.error(`Error: ${describeSkippedRestart(before.reason)}`);
     exit(1);
   }
-  if (before.state === "running" && !(await restartWith(program))) {
+  if (before.state === "stopped") return;
+  if (!(await restartWith(program))) {
     console.error(`Error: ${await describeFailedRestart()}`);
+    exit(1);
+  }
+  // The login service starts the program that it was installed with.
+  if (
+    (await getServiceManager().isInstalled()) &&
+    (await readServiceVersion()) !== version
+  ) {
+    console.error(
+      `Error: The login service does not start version ${version}. Run 'modmux install-service', then 'modmux restart'.`,
+    );
     exit(1);
   }
 }
@@ -268,7 +285,7 @@ async function upgradeBinary(): Promise<void> {
     exit(1);
   }
   console.log(`Modmux upgraded to ${latestTag}.`);
-  await restartIfRunning(before, execPath);
+  await restartIfRunning(before, execPath, latestVersion);
 }
 
 export async function upgrade(): Promise<void> {

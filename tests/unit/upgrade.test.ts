@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   replaceExecutable: vi.fn(),
   daemonIsRunning: vi.fn(),
   checkService: vi.fn(),
+  serviceIsInstalled: vi.fn(),
+  readServiceVersion: vi.fn(),
 }));
 
 vi.mock("@modmux/platform", async (importOriginal) => ({
@@ -49,7 +51,13 @@ vi.mock("../../cli/src/replace-executable.ts", () => ({
 }));
 vi.mock("../../gateway/src/managers/mod.ts", () => ({
   getDaemonManager: () => ({ isRunning: mocks.daemonIsRunning }),
-  getServiceManager: () => ({ checkRunning: mocks.checkService }),
+  getServiceManager: () => ({
+    checkRunning: mocks.checkService,
+    isInstalled: mocks.serviceIsInstalled,
+  }),
+}));
+vi.mock("../../gateway/src/wait-for-service.ts", () => ({
+  readServiceVersion: mocks.readServiceVersion,
 }));
 
 interface Release {
@@ -102,6 +110,7 @@ beforeEach(() => {
   mocks.sourceArgs = [];
   mocks.daemonIsRunning.mockResolvedValue(false);
   mocks.checkService.mockResolvedValue(false);
+  mocks.serviceIsInstalled.mockResolvedValue(false);
   mocks.runProcess.mockResolvedValue({ success: true, code: 0 });
   publishRelease();
 });
@@ -132,6 +141,27 @@ describe("upgrade", () => {
       );
     },
   );
+
+  test.each([
+    ["an older version", "0.8.0"],
+    ["a version that does not tell which one it is", null],
+  ])("fails when the login service still starts %s", async (_, version) => {
+    mocks.checkService.mockResolvedValue(true);
+    mocks.serviceIsInstalled.mockResolvedValue(true);
+    mocks.readServiceVersion.mockResolvedValue(version);
+    await expect(upgrade()).rejects.toThrow("exit 1");
+    expect(output.error).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("modmux install-service"),
+    );
+  });
+
+  test("accepts a login service that starts the new version", async () => {
+    mocks.checkService.mockResolvedValue(true);
+    mocks.serviceIsInstalled.mockResolvedValue(true);
+    mocks.readServiceVersion.mockResolvedValue("999.0.0");
+    await upgrade();
+    expect(output.error).not.toHaveBeenCalled();
+  });
 
   test("says how to finish when the restart fails", async () => {
     mocks.daemonIsRunning.mockResolvedValue(true);

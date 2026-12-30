@@ -43,9 +43,9 @@ the login service can see the new version.
 ### The login service with mise 2026.8 or earlier
 
 These versions make no `global` link beside the installed versions. Run
-`modmux install-service` again after you pin another version. On Windows, also
-run it after each upgrade. Otherwise the service can start another version, or
-stop working when mise removes the old one.
+`modmux install-service` and then `modmux restart` after you pin another
+version. On Windows, also do that after each upgrade. Otherwise the service can
+start another version, or stop working when mise removes the old one.
 
 ### If mise installs no newer version
 
@@ -61,8 +61,8 @@ stop working when mise removes the old one.
   `mise upgrade github:modmux/modmux` to correct that.
 - The old version can keep running in the background. Run `modmux restart`.
 - If you pinned a version and use the login service, run
-  `modmux install-service` again. Otherwise the service stops working when mise
-  removes the old version.
+  `modmux install-service` and then `modmux restart`. Otherwise the service
+  stops working when mise removes the old version.
 
 ## Service management tasks
 

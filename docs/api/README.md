@@ -38,11 +38,13 @@ GET /health
 ```json
 {
   "status": "ok",
-  "pid": 4321
+  "pid": 4321,
+  "version": "0.9.0"
 }
 ```
 
-`pid` is the process ID of the Modmux that answers.
+`pid` and `version` are the process ID and the version of the Modmux that
+answers.
 
 ## Error shapes
 
