@@ -29,6 +29,11 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      # Type-checks with Deno. `pnpm typecheck` cannot pass until Deno.* is gone (M2).
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0 # keep in sync with .mise.toml
+      # Type-checks with both Deno and tsc: release builds compile with Deno until M4.
       - name: Run quality checks
         run: pnpm quality
+      - name: Run tests under Bun
+        run: pnpm test:bun
