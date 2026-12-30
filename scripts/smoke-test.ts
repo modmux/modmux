@@ -38,6 +38,9 @@ import {
 const REQUEST_TIMEOUT_MS = 30_000;
 const isWindows = process.platform === "win32";
 
+/** Settings of modmux and Bun, folders outside HOME, and proxies. */
+const CHANGES_MODMUX = /^(MODMUX|BUN|NODE|XDG)_|_PROXY$/i;
+
 /** Exit codes that mean "nothing there" from programs that reach outside HOME. */
 const STAND_INS = {
   security: 44,
@@ -77,19 +80,17 @@ const env: Record<string, string> = {
 
 const { modmux, expectModmux } = prepareCommands(program, env);
 
-/** Only what Windows and PowerShell need, so no setting of the user applies. */
+/**
+ * Keeps the other variables of the user: without some of them, PowerShell takes
+ * over 20 seconds to start a program on GitHub's runners.
+ */
 function windowsEnv(): Record<string, string> {
-  const names = [
-    "SystemRoot",
-    "SystemDrive",
-    "ComSpec",
-    "PATHEXT",
-    "TEMP",
-    "TMP",
-  ];
+  const others = Object.entries(process.env).filter(
+    ([name]) => !CHANGES_MODMUX.test(name) && name.toUpperCase() !== "PATH",
+  );
   const system32 = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
   return {
-    ...Object.fromEntries(names.map((name) => [name, process.env[name] ?? ""])),
+    ...(Object.fromEntries(others) as Record<string, string>),
     PATH: [system32, join(system32, "WindowsPowerShell", "v1.0")].join(
       delimiter,
     ),
