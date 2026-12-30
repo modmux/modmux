@@ -38,6 +38,18 @@ const READ_INVALID_MEMORY = `
   read.u8(8);
 `;
 
+const CRASH_TIMEOUT_MS = 10_000;
+
+/**
+ * Leaves the memory out of a core dump. Bun reserves over 5 GB, and Linux writes
+ * all of it when it sends the dump to another program, as Ubuntu does.
+ */
+const WITHOUT_MEMORY_DUMP = [
+  "/bin/sh",
+  "-c",
+  'echo 0 > /proc/self/coredump_filter; exec "$0" "$@"',
+];
+
 /** Runs a program that must crash inside Bun, and has its report sent to `reportUrl`. */
 async function crash(
   program: string,
@@ -49,11 +61,21 @@ async function crash(
   vi.stubEnv("BUN_CRASH_REPORT_URL", reportUrl);
   // Without that address, Bun must not send a real report instead.
   vi.stubEnv("BUN_ENABLE_CRASH_REPORTING", "0");
-  const stderr = await promisify(execFile)(program, args, { cwd }).then(
-    () => "",
-    (error: { stderr?: string }) => error.stderr ?? "",
+  const [command, ...commandArgs] = [
+    ...(os === "linux" ? WITHOUT_MEMORY_DUMP : []),
+    program,
+    ...args,
+  ];
+  const { stderr, killed } = await promisify(execFile)(command, commandArgs, {
+    cwd,
+    timeout: CRASH_TIMEOUT_MS,
+    killSignal: "SIGKILL",
+  }).then(
+    () => ({ stderr: "", killed: false }),
+    (error: { stderr?: string; killed?: boolean }) => error,
   );
-  assertStringIncludes(stderr, "Bun has crashed");
+  assertEquals(killed, false, `${program} did not end in time`);
+  assertStringIncludes(stderr ?? "", "Bun has crashed");
 }
 
 /** Records the first part of the path of each request, until the test ends. */
