@@ -2,6 +2,7 @@ import {
   createDirectory,
   exists,
   getEnv,
+  type ProcessResult,
   remove,
   runProcess,
   writeFile,
@@ -21,6 +22,13 @@ import { waitUntilStopped } from "./wait-until-stopped.ts";
 // ---------------------------------------------------------------------------
 
 const PLIST_LABEL = "com.modmux.modmux";
+/** Exit codes of launchctl. `launchctl error <code>` describes them. */
+const IN_PROGRESS = 36;
+const NO_SUCH_DOMAIN = 112;
+const NO_SUCH_SERVICE = 113;
+/** `launchctl print` indents the service's own properties with one tab. */
+const HAS_PROCESS = /^\t(pid = \d+|state = spawn scheduled)$/m;
+
 // ---------------------------------------------------------------------------
 // Private helpers
 // ---------------------------------------------------------------------------
@@ -67,24 +75,64 @@ function generatePlist(binaryPath: string, log: string): string {
 `;
 }
 
-async function resolveUID(): Promise<string> {
-  try {
-    const { stdout } = await runProcess("id", ["-u"]);
-    return stdout.trim();
-  } catch {
-    return "$(id -u)";
-  }
+type ServiceState = "running" | "stopped" | "not loaded" | "no desktop session";
+
+function launchctl(...args: string[]): Promise<ProcessResult> {
+  return runProcess("launchctl", args);
 }
 
-async function runCommand(
-  args: string[],
-  opts: { ignoreFailure?: boolean } = {},
-): Promise<void> {
-  const { code } = await runProcess(args[0], args.slice(1), {
-    output: "ignore",
-  });
-  if (code !== 0 && !opts.ignoreFailure) {
-    throw new Error(`Command failed (exit ${code}): ${args.join(" ")}`);
+function launchctlError(command: string, result: ProcessResult): Error {
+  const reason = result.stderr.trim();
+  const problem = `${command} failed (exit ${result.code})`;
+  return new Error(reason ? `${problem}: ${reason}` : problem);
+}
+
+function noDesktopSessionError(): Error {
+  return new Error(
+    "The Modmux service only runs while you are signed in. " +
+      "Sign in on this Mac's desktop, then try again.",
+  );
+}
+
+/** The launchd domain of the user's desktop session, also when used over SSH. */
+async function desktopDomain(): Promise<string> {
+  const { stdout } = await runProcess("id", ["-u"]);
+  return `gui/${stdout.trim()}`;
+}
+
+async function serviceTarget(): Promise<string> {
+  return `${await desktopDomain()}/${PLIST_LABEL}`;
+}
+
+/** Throws if launchctl cannot tell. */
+async function readServiceState(): Promise<ServiceState> {
+  const result = await launchctl("print", await serviceTarget());
+  if (result.code === NO_SUCH_SERVICE) return "not loaded";
+  if (result.code === NO_SUCH_DOMAIN) return "no desktop session";
+  if (!result.success) {
+    const { message } = launchctlError("launchctl print", result);
+    throw new Error(
+      `Could not check the Modmux service: ${message}\n` +
+        "Sign in as this user directly, not with su or sudo, then try again.",
+    );
+  }
+  return HAS_PROCESS.test(result.stdout) ? "running" : "stopped";
+}
+
+/** Ends the service and makes launchd forget it. Throws if it still runs. */
+async function unloadService(): Promise<void> {
+  const result = await launchctl("bootout", await serviceTarget());
+  if (result.success || result.code === IN_PROGRESS) {
+    // launchctl returns before the service has ended.
+    await waitUntilStopped(async () => {
+      const state = await readServiceState();
+      return state === "not loaded" || state === "no desktop session";
+    });
+  } else if ((await readServiceState()) === "running") {
+    throw launchctlError(
+      "Could not stop the Modmux service: launchctl bootout",
+      result,
+    );
   }
 }
 
@@ -108,12 +156,7 @@ export class MacOSServiceManager implements ServiceManager {
 
   async isRunning(): Promise<boolean> {
     try {
-      const { code, stdout } = await runProcess("launchctl", [
-        "list",
-        PLIST_LABEL,
-      ]);
-      if (code !== 0) return false;
-      return stdout.includes('"PID"');
+      return (await readServiceState()) === "running";
     } catch {
       return false;
     }
@@ -153,14 +196,18 @@ export class MacOSServiceManager implements ServiceManager {
       };
     }
 
+    if ((await readServiceState()) === "no desktop session") {
+      throw noDesktopSessionError();
+    }
+    // First, so that a failure leaves the installed service as it was.
+    await unloadService();
     await createDirectory(join(home, "Library", "LaunchAgents"));
     await writeFile(pp, configContent);
 
-    const uid = await resolveUID();
-    await runCommand(["launchctl", "bootout", `gui/${uid}`, pp], {
-      ignoreFailure: true,
-    });
-    await runCommand(["launchctl", "bootstrap", `gui/${uid}`, pp]);
+    const bootstrap = await launchctl("bootstrap", await desktopDomain(), pp);
+    if (!bootstrap.success) {
+      throw launchctlError("launchctl bootstrap", bootstrap);
+    }
 
     return {
       installed: true,
@@ -186,10 +233,7 @@ export class MacOSServiceManager implements ServiceManager {
 
     if (opts.dryRun) return { removed: true };
 
-    const uid = await resolveUID();
-    await runCommand(["launchctl", "bootout", `gui/${uid}`, targetPath], {
-      ignoreFailure: true,
-    });
+    await unloadService();
 
     try {
       await remove(targetPath);
@@ -201,13 +245,26 @@ export class MacOSServiceManager implements ServiceManager {
   }
 
   async start(): Promise<void> {
-    await runCommand(["launchctl", "start", PLIST_LABEL]);
+    const result = await launchctl("start", PLIST_LABEL);
+    if (result.success) return;
+    if ((await readServiceState()) === "no desktop session") {
+      throw noDesktopSessionError();
+    }
+    throw launchctlError("launchctl start", result);
   }
 
   async stop(): Promise<void> {
-    await runCommand(["launchctl", "stop", PLIST_LABEL], {
-      ignoreFailure: true,
-    });
-    await waitUntilStopped(async () => !(await this.isRunning()));
+    // Unlike `launchctl kill`, this also ends a service that ignores SIGTERM.
+    const result = await launchctl("stop", PLIST_LABEL);
+    if ((await readServiceState()) !== "running") return;
+    if (!result.success) {
+      throw launchctlError(
+        "Could not stop the Modmux service: launchctl stop",
+        result,
+      );
+    }
+    await waitUntilStopped(
+      async () => (await readServiceState()) !== "running",
+    );
   }
 }

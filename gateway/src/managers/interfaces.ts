@@ -7,6 +7,7 @@ import type { StartResult } from "../daemon.ts";
 
 export interface ServiceManager {
   isInstalled(): Promise<boolean>;
+  /** Also returns false if the system cannot tell whether it runs. */
   isRunning(): Promise<boolean>;
   install(opts?: ServiceInstallOptions): Promise<ServiceInstallResult>;
   uninstall(opts?: ServiceInstallOptions): Promise<ServiceUninstallResult>;

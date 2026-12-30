@@ -25,6 +25,10 @@ import { waitUntilStopped } from "./wait-until-stopped.ts";
 
 /** SCHED_S_TASK_RUNNING. The status text is translated, but this code is not. */
 const TASK_RUNNING = "267009";
+/** ERROR_FILE_NOT_FOUND. schtasks uses it for a task that does not exist. */
+const NOT_FOUND = 2;
+/** An HRESULT, such as 0x80070002, holds the Windows error in these bits. */
+const WINDOWS_ERROR_BITS = 0xffff;
 /** Versions up to 0.8.0 registered a Windows service, which needed Deno. */
 const OLDER_SERVICE_NAME = "modmux";
 /** How long a daemon that just started can take to write its PID file. */
@@ -129,6 +133,14 @@ async function removeOlderService(): Promise<boolean> {
   return true;
 }
 
+type TaskState = "running" | "stopped" | "not installed";
+
+function schtasksError(action: string, result: ProcessResult): Error {
+  return new Error(
+    `schtasks /${action} failed (exit ${result.code}): ${result.stderr.trim()}`,
+  );
+}
+
 // ---------------------------------------------------------------------------
 // WindowsServiceManager
 // ---------------------------------------------------------------------------
@@ -157,29 +169,47 @@ export class WindowsServiceManager implements ServiceManager {
   }
 
   async #runSchtasks(action: string, ...args: string[]): Promise<void> {
-    const { success, code, stderr } = await this.#schtasks(action, ...args);
-    if (!success) {
-      throw new Error(
-        `schtasks /${action} failed (exit ${code}): ${stderr.trim()}`,
-      );
+    const result = await this.#schtasks(action, ...args);
+    if (!result.success) throw schtasksError(action, result);
+  }
+
+  /** Throws if Windows does not tell, as some managed computers block schtasks. */
+  async #readTaskState(): Promise<TaskState> {
+    try {
+      const query = ["/v", "/fo", "csv", "/nh", "/hresult"];
+      const result = await this.#schtasks("query", ...query);
+      if ((result.code & WINDOWS_ERROR_BITS) === NOT_FOUND) {
+        return "not installed";
+      }
+      if (!result.success) throw schtasksError("query", result);
+      if (result.stdout.includes(`"${TASK_RUNNING}"`)) return "running";
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Could not check the Modmux service: ${message}`);
     }
+    // The code can change while the task runs, for example at a second start.
+    return (await this.#isDaemonRunning()) ? "running" : "stopped";
+  }
+
+  /** Whether the daemon that the task started runs, as far as can be told. */
+  async #isDaemonRunning(): Promise<boolean> {
+    const pid = await this.#readDaemonPid();
+    return pid !== null && (await isWindowsDaemon(pid).catch(() => false));
   }
 
   async isInstalled(): Promise<boolean> {
     try {
-      return (await this.#schtasks("query")).success;
+      return (await this.#readTaskState()) !== "not installed";
     } catch {
-      return false; // Some managed computers block schtasks.
+      return this.#isDaemonRunning();
     }
   }
 
   async isRunning(): Promise<boolean> {
     try {
-      const query = ["/v", "/fo", "csv", "/nh"];
-      const { stdout } = await this.#schtasks("query", ...query);
-      return stdout.includes(`"${TASK_RUNNING}"`);
+      return (await this.#readTaskState()) === "running";
     } catch {
-      return false;
+      return this.#isDaemonRunning();
     }
   }
 
@@ -232,20 +262,28 @@ export class WindowsServiceManager implements ServiceManager {
       await this.#runSchtasks("delete", "/f");
     }
     const hadOlderService = await removeOlderService();
+    // Throws if Windows did not tell whether the task exists.
+    if (!installed && !hadOlderService) await this.#readTaskState();
     return { removed: installed || hadOlderService };
   }
 
   async start(): Promise<void> {
-    await this.#runSchtasks("run");
+    try {
+      await this.#runSchtasks("run");
+    } catch (error) {
+      if (!(await this.#isDaemonRunning())) throw error;
+    }
   }
 
   async stop(): Promise<void> {
-    if (!(await this.isRunning())) return;
+    if ((await this.#readTaskState()) !== "running") return;
     // Ending the task ends conhost, but leaves the daemon inside it running.
     await this.#endDaemon();
     // Fails if the task has already ended, which is not an error here.
     await this.#schtasks("end");
-    await waitUntilStopped(async () => !(await this.isRunning()));
+    await waitUntilStopped(
+      async () => (await this.#readTaskState()) !== "running",
+    );
   }
 
   async #endDaemon(): Promise<void> {
