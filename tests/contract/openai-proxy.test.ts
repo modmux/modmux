@@ -392,6 +392,105 @@ test("OpenAI /v1/chat/completions — streaming returns text/event-stream", asyn
   assertStringIncludes(text, "[DONE]");
 });
 
+const TOOL_CALL_CHUNK = `data: ${JSON.stringify({
+  choices: [
+    {
+      index: 0,
+      delta: {
+        tool_calls: [
+          { index: 0, id: "call_1", function: { name: "f", arguments: "{}" } },
+        ],
+      },
+      finish_reason: "tool_calls",
+    },
+  ],
+})}\n\n`;
+const USAGE_CHUNK = `data: ${JSON.stringify({
+  choices: [],
+  usage: { prompt_tokens: 7, completion_tokens: 2, total_tokens: 9 },
+})}\n\n`;
+const DONE = "data: [DONE]\n\n";
+
+function streamChat(path = "/v1/chat/completions"): Promise<Response> {
+  return post(port, path, {
+    model: "gpt-4o",
+    max_tokens: 10,
+    messages: [{ role: "user", content: "ping" }],
+    stream: true,
+  });
+}
+
+test.each([
+  {
+    ending: "Copilot sends [DONE]",
+    answer: () => eventStream(makeSSEChatChunk("Hi", "stop") + DONE),
+  },
+  {
+    ending: "Copilot sends no [DONE]",
+    answer: () => eventStream(makeSSEChatChunk("Hi", "stop")),
+  },
+  {
+    ending: "the answer has usage",
+    answer: () =>
+      eventStream(makeSSEChatChunk("Hi", "stop") + USAGE_CHUNK + DONE),
+    contains: '"total_tokens":9',
+  },
+  {
+    ending: "the answer has a tool call",
+    answer: () => eventStream(TOOL_CALL_CHUNK + DONE),
+    contains: '"finish_reason":"tool_calls"',
+  },
+  { ending: "the answer is empty", answer: () => eventStream(DONE) },
+  {
+    ending: "Copilot refuses the request",
+    answer: () => new Response("No", { status: 400 }),
+    contains: "HTTP 400",
+  },
+])(
+  "OpenAI /v1/chat/completions — stream ends with one [DONE] when $ending",
+  async ({ answer, contains = '"finish_reason":"stop"' }) => {
+    stubCopilot({ answer });
+    const text = await (await streamChat()).text();
+
+    assertStringIncludes(text, contains);
+    assertEquals(text.split(DONE).length - 1, 1);
+    assert(text.endsWith(DONE), "[DONE] must be last");
+  },
+);
+
+test("OpenAI /v1/chat/completions — stream that breaks ends with an error and no [DONE]", async () => {
+  const { readable, writable } = new TextEncoderStream();
+  const copilot = writable.getWriter();
+  stubCopilot({ answer: () => eventStream(readable) });
+  void copilot.write(makeSSEChatChunk("Hi"));
+
+  let text = "";
+  const response = await streamChat();
+  for await (const part of response.body!.pipeThrough(
+    new TextDecoderStream(),
+  )) {
+    text += part;
+    if (part.includes('"content":"Hi"')) {
+      void copilot.abort(new Error("Connection lost"));
+    }
+  }
+
+  assertStringIncludes(text, '"content":"Hi"');
+  const lastEvent = text.trimEnd().split("\n\n").at(-1)!;
+  assertStringIncludes(lastEvent, '"error":{');
+  assertEquals(text.includes("[DONE]"), false);
+});
+
+test("Anthropic /v1/messages — stream never includes [DONE]", async () => {
+  stubCopilot({
+    answer: () => eventStream(makeSSEChatChunk("Hi", "stop") + DONE),
+  });
+  const text = await (await streamChat("/v1/messages")).text();
+
+  assertStringIncludes(text, "event: message_stop");
+  assertEquals(text.includes("[DONE]"), false);
+});
+
 // ---------------------------------------------------------------------------
 // /v1/responses — validation + response shape
 // ---------------------------------------------------------------------------
