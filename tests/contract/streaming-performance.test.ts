@@ -4,12 +4,6 @@
  * specs/032-deno-migration/baseline.md.
  */
 
-import {
-  DEFAULT_CONFIG,
-  getGlobalDiagnostics,
-  resetGlobalDiagnostics,
-  saveConfig,
-} from "@modmux/gateway";
 import { beforeEach, expect, onTestFinished, test } from "vitest";
 import { eventStream, stubCopilot } from "../support/copilot.ts";
 import { startGateway } from "../support/gateway.ts";
@@ -113,29 +107,18 @@ test.each([MESSAGES, CHAT_COMPLETIONS])(
   },
 );
 
-// Known bug (#96): nothing passes the streaming settings or the diagnostics to the
-// code that reads Copilot's answer, so no chunk is ever recorded.
-test.fails("records chunks when diagnostics are enabled", async () => {
-  await saveConfig({
-    ...DEFAULT_CONFIG,
-    streaming: { ...DEFAULT_CONFIG.streaming, enableDiagnostics: true },
-  });
-  resetGlobalDiagnostics();
-  stubCopilot({ answer: () => eventStream(copilotEvent("One") + DONE) });
+test.each([MESSAGES, CHAT_COMPLETIONS])(
+  "$path keeps the text of an event that arrives in two parts",
+  async (endpoint) => {
+    const copilot = stubCopilotWriter();
+    const receive = untilText(await requestStream(endpoint));
+    onTestFinished(() => copilot.abort());
 
-  const response = await requestStream(MESSAGES);
-  await response.text();
-
-  expect(getGlobalDiagnostics().getMetrics().totalChunks).toBeGreaterThan(0);
-});
-
-test("the default streaming settings favor low latency", () => {
-  const { streaming } = DEFAULT_CONFIG;
-  expect(streaming.flushTimeoutMs).toBeGreaterThan(0);
-  expect(streaming.flushTimeoutMs).toBeLessThanOrEqual(1000);
-  expect(streaming.maxBufferBytes).toBeGreaterThanOrEqual(512);
-  expect(streaming.maxBufferBytes).toBeLessThanOrEqual(2048);
-  expect(streaming.highWaterMark).toBeGreaterThanOrEqual(1024);
-  expect(streaming.enableAggressiveFlushing).toBe(true);
-  expect(streaming.enableDiagnostics).toBe(false);
-});
+    const event = copilotEvent("Hello big world");
+    const middle = event.indexOf("big") + 1;
+    void copilot.write(event.slice(0, middle));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    void copilot.write(event.slice(middle));
+    await receive("Hello big world");
+  },
+);

@@ -398,7 +398,6 @@ test("chatStream() - emits message_start, content_block_start, deltas, and stop 
         collectedTexts.push(event.delta.text);
       }
     },
-    undefined,
     getTestOptions(),
   );
 
@@ -482,7 +481,6 @@ test("chatStream() - retries with fallback Claude model on model access error", 
         collectedTexts.push(event.delta.text);
       }
     },
-    undefined,
     getTestOptions(),
   );
 

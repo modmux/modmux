@@ -9,13 +9,11 @@ import {
   type ContentBlock,
   COPILOT_API_VERSION,
   COPILOT_PLUGIN_VERSION,
-  DEFAULT_STREAMING_CONFIG,
   finishReasonToStopReason,
   generateMessageId,
   type ProxyRequest,
   type ProxyResponse,
   type StreamEvent,
-  type StreamingConfig,
   type TextContentBlock,
   type Tool,
   type ToolChoice,
@@ -481,185 +479,15 @@ export async function chat(
 }
 
 // ---------------------------------------------------------------------------
-// Enhanced Streaming Processor with Aggressive Flushing
-// ---------------------------------------------------------------------------
-
-interface StreamingProcessorConfig {
-  flushTimeoutMs: number;
-  maxBufferBytes: number;
-  enableAggressiveFlushing: boolean;
-  enableDiagnostics: boolean;
-}
-
-interface StreamingProcessorDiagnostics {
-  recordChunk?: (size: number) => void;
-  recordFlush?: (size: number, forced: boolean) => void;
-}
-
-/**
- * Enhanced streaming processor that fixes line-based buffering issues.
- * Implements timeout-based and size-based flushing for better streaming experience.
- */
-class StreamingProcessor {
-  private buffer = "";
-  private lastFlushTime = Date.now();
-  private flushTimer?: ReturnType<typeof setTimeout>;
-  private decoder = new TextDecoder();
-
-  private config: StreamingProcessorConfig;
-  private onProcessedLine: (line: string) => void;
-  private diagnostics: StreamingProcessorDiagnostics;
-
-  constructor(
-    config: StreamingProcessorConfig,
-    onProcessedLine: (line: string) => void,
-    diagnostics: StreamingProcessorDiagnostics = {},
-  ) {
-    this.config = config;
-    this.onProcessedLine = onProcessedLine;
-    this.diagnostics = diagnostics;
-  }
-
-  /**
-   * Process a chunk of data and emit processed lines
-   */
-  processChunk(value: Uint8Array): void {
-    const chunk = this.decoder.decode(value, { stream: true });
-
-    if (this.config.enableDiagnostics) {
-      this.diagnostics.recordChunk?.(chunk.length);
-    }
-
-    this.buffer += chunk;
-
-    // Process complete lines immediately
-    const lines = this.buffer.split("\n");
-    const incompleteLine = lines.pop() ?? "";
-
-    // Emit all complete lines
-    for (const line of lines) {
-      this.emitLine(line, false);
-    }
-
-    // Handle incomplete line
-    this.buffer = incompleteLine;
-
-    if (this.config.enableAggressiveFlushing && incompleteLine) {
-      this.scheduleFlush();
-    }
-  }
-
-  /**
-   * Process any remaining buffer content on stream end
-   */
-  finish(): void {
-    this.clearTimer();
-
-    if (this.buffer.trim()) {
-      this.emitLine(this.buffer, true);
-      this.buffer = "";
-    }
-  }
-
-  /**
-   * Clear any pending timer
-   */
-  private clearTimer(): void {
-    if (this.flushTimer) {
-      clearTimeout(this.flushTimer);
-      this.flushTimer = undefined;
-    }
-  }
-
-  /**
-   * Schedule a flush for incomplete lines
-   */
-  private scheduleFlush(): void {
-    this.clearTimer();
-
-    this.flushTimer = setTimeout(() => {
-      this.forceFlush();
-    }, this.config.flushTimeoutMs);
-  }
-
-  /**
-   * Force flush incomplete line based on timeout or buffer size
-   */
-  private forceFlush(): void {
-    if (!this.buffer.trim()) return;
-
-    const bufferSize = new TextEncoder().encode(this.buffer).length;
-    const timeSinceFlush = Date.now() - this.lastFlushTime;
-
-    // Force flush if buffer is too large or too much time has passed
-    if (
-      bufferSize >= this.config.maxBufferBytes ||
-      timeSinceFlush >= this.config.flushTimeoutMs
-    ) {
-      // Try to find a natural break point in the incomplete line
-      const processedLine = this.findNaturalBreakPoint(this.buffer);
-      if (processedLine) {
-        this.emitLine(processedLine, true);
-        this.buffer = this.buffer.slice(processedLine.length);
-      }
-    }
-  }
-
-  /**
-   * Find a natural break point in an incomplete line (e.g., after punctuation)
-   */
-  private findNaturalBreakPoint(line: string): string | null {
-    if (!line.trim()) return null;
-
-    // Look for natural break points
-    const breakPoints = [
-      /^(.*[.!?]\s+)/, // After sentence endings
-      /^(.*[,;:]\s+)/, // After clause separators
-      /^(.*\s+)/, // After any whitespace
-    ];
-
-    for (const pattern of breakPoints) {
-      const match = line.match(pattern);
-      if (match) {
-        return match[1];
-      }
-    }
-
-    // If no natural break point, split at a reasonable position
-    if (line.length > 50) {
-      return line.slice(0, Math.floor(line.length / 2));
-    }
-
-    return null;
-  }
-
-  /**
-   * Emit a processed line
-   */
-  private emitLine(line: string, forced: boolean): void {
-    if (this.config.enableDiagnostics) {
-      const bufferSize = new TextEncoder().encode(this.buffer).length;
-      this.diagnostics.recordFlush?.(bufferSize, forced);
-    }
-
-    this.lastFlushTime = Date.now();
-    this.onProcessedLine(line);
-    this.clearTimer();
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Streaming chat
 // ---------------------------------------------------------------------------
 
 export async function chatStream(
   request: ProxyRequest,
   onChunk: (event: StreamEvent) => void,
-  streamingConfig?: Partial<StreamingConfig>,
   opts?: ChatOptions,
 ): Promise<void> {
   const copilotToken = await getToken({ getGitHubToken: opts?.getGitHubToken });
-  const config = { ...DEFAULT_STREAMING_CONFIG, ...streamingConfig };
 
   const body: OpenAIChatRequest = {
     model: request.model,
@@ -895,20 +723,21 @@ export async function chatStream(
     }
   };
 
-  // Create enhanced streaming processor
-  const processor = new StreamingProcessor(config, processLine);
-
+  const decoder = new TextDecoder();
+  let unfinishedLine = "";
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
 
-      // Use enhanced processor instead of basic line splitting
-      processor.processChunk(value);
+      const text = unfinishedLine + decoder.decode(value, { stream: true });
+      const lines = text.split("\n");
+      unfinishedLine = lines.pop() ?? "";
+      for (const line of lines) processLine(line);
     }
   } finally {
-    // Process any remaining buffer content
-    processor.finish();
+    // The last line may not end with a newline.
+    processLine(unfinishedLine);
     reader.releaseLock();
   }
   opts?.signal?.throwIfAborted();
