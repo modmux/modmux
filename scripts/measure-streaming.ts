@@ -144,28 +144,31 @@ async function ask({ port, path }: Target, pace: Pace): Promise<Answer> {
 
   let first = 0;
   let text = "";
+  let unread = "";
   const eventDelays: number[] = [];
   response.setEncoding("utf8");
   response.on("data", (part: string) => {
     const received = now();
     first ||= received - started;
     text += part;
-    for (const [, sentAt] of part.matchAll(SENT_AT)) {
+    unread += part;
+    for (const [, sentAt] of unread.matchAll(SENT_AT)) {
       eventDelays.push(received - Number(sentAt));
     }
+    // A time can be split between two parts.
+    unread = unread.slice(unread.lastIndexOf(";") + 1);
   });
   await once(response, "end");
   const total = now() - started;
 
   const lastEvent = path === "/v1/messages" ? "message_stop" : "[DONE]";
-  const events = text.match(SENT_AT)?.length ?? 0;
   if (
     response.statusCode !== 200 ||
-    events !== EVENTS[pace] ||
+    eventDelays.length !== EVENTS[pace] ||
     !text.includes(lastEvent)
   ) {
     throw new Error(
-      `Bad answer: HTTP ${response.statusCode}, ${events} events: ${text.slice(0, 300)}`,
+      `Bad answer: HTTP ${response.statusCode}, ${eventDelays.length} events: ${text.slice(0, 300)}`,
     );
   }
   return {
@@ -176,6 +179,11 @@ async function ask({ port, path }: Target, pace: Pace): Promise<Answer> {
     eventDelays,
   };
 }
+
+const running = new Set<ChildProcess>();
+process.on("exit", () => {
+  for (const daemon of running) daemon.kill();
+});
 
 async function startBuild(
   label: string,
@@ -206,6 +214,8 @@ async function startBuild(
     },
     stdio: ["ignore", "ignore", "inherit"],
   });
+  running.add(daemon);
+  daemon.once("exit", () => running.delete(daemon));
   for (let attempt = 0; attempt < 200; attempt++) {
     const healthy = await fetch(`http://127.0.0.1:${port}/health`).then(
       ({ ok }) => ok,
