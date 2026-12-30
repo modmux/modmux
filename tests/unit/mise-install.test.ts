@@ -1,40 +1,111 @@
-import { test, vi } from "vitest";
-import { assertEquals } from "@std/assert";
-import { join } from "@std/path";
-import { isExecPathInMiseInstall } from "../../cli/src/mise-install.ts";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { delimiter, dirname, join } from "node:path";
+import { describe, expect, test, vi } from "vitest";
+import { findServiceProgram } from "../../gateway/src/managers/service-program.ts";
+import { findMiseTool } from "../../gateway/src/mise-install.ts";
+import {
+  addMiseVersion,
+  linkMiseVersion,
+  makeMiseToolDir,
+  MISE_NAME,
+} from "../support/mise.ts";
+import { makeTempDir } from "../support/temp-dir.ts";
 
-test("isExecPathInMiseInstall — matches default Unix installs path", () => {
-  vi.stubEnv("MISE_DATA_DIR", "/tmp/modmux-mise-data");
+describe("findMiseTool", () => {
+  test.each([
+    ["the documented install", MISE_NAME, MISE_NAME, "github-modmux-modmux"],
+    ["an alias", "mm", MISE_NAME, "mm"],
+    ["the older ubi backend", "ubi:modmux/modmux", "ubi:modmux/modmux", "u"],
+    ["an install with options", MISE_NAME, `${MISE_NAME}[bin=modmux]`, "g"],
+  ])("recognizes %s", async (_, name, backend, folder) => {
+    const dir = await makeMiseToolDir({ name, backend, folder });
+    const program = await addMiseVersion(dir, "0.9.0");
+    expect(await findMiseTool(program)).toEqual({ name, dir });
+  });
 
-  const execPath = join(
-    "/tmp/modmux-mise-data",
-    "installs",
-    "modmux",
-    "1.2.3",
-    "bin",
-    "modmux",
-  );
+  test("recognizes a program that was started through a link", async () => {
+    const dir = await makeMiseToolDir();
+    await addMiseVersion(dir, "0.9.0");
+    const program = await linkMiseVersion(dir, "latest", "0.9.0");
+    expect(await findMiseTool(program)).toEqual({ name: MISE_NAME, dir });
+  });
 
-  assertEquals(isExecPathInMiseInstall(execPath), true);
+  test("reads the list that mise 2026.3 keeps for all tools", async () => {
+    const dir = await makeMiseToolDir();
+    await rm(join(dir, ".mise.backend.toml"));
+    await writeFile(
+      join(dirname(dir), ".mise-installs.toml"),
+      `[node]\nshort = "node"\nfull = "core:node"\n\n[github-modmux-modmux]\nshort = "${MISE_NAME}"\nfull = "${MISE_NAME}"\n`,
+    );
+    const program = await addMiseVersion(dir, "0.9.0");
+    expect(await findMiseTool(program)).toEqual({ name: MISE_NAME, dir });
+  });
+
+  test("reads the file that mise 2025.10 writes", async () => {
+    const dir = await makeMiseToolDir();
+    await rm(join(dir, ".mise.backend.toml"));
+    await writeFile(join(dir, ".mise.backend"), `${MISE_NAME}\n${MISE_NAME}\n`);
+    const program = await addMiseVersion(dir, "0.9.0");
+    expect(await findMiseTool(program)).toEqual({ name: MISE_NAME, dir });
+  });
+
+  test.each([
+    ["core:node", "node"],
+    ["github:someone/modmux", "modmux"],
+    ["github:modmux/modmux-extras", "github-modmux-modmux-extras"],
+  ])("does not take the folder of %s for modmux", async (backend, folder) => {
+    const dir = await makeMiseToolDir({ name: folder, backend, folder });
+    const program = await addMiseVersion(dir, "26.0.0");
+    expect(await findMiseTool(program)).toBeNull();
+  });
+
+  test("returns null for a program that mise did not install", async () => {
+    const dir = await makeTempDir();
+    expect(await findMiseTool(join(dir, "bin", "modmux"))).toBeNull();
+  });
+
+  test("returns null when mise's file is damaged", async () => {
+    const dir = await makeMiseToolDir();
+    await writeFile(join(dir, ".mise.backend.toml"), "short = ");
+    const program = await addMiseVersion(dir, "0.9.0");
+    expect(await findMiseTool(program)).toBeNull();
+  });
 });
 
-test("isExecPathInMiseInstall — respects MISE_DATA_DIR override", () => {
-  vi.stubEnv("MISE_DATA_DIR", "/opt/custom-mise");
+describe("findServiceProgram", () => {
+  function putOnPath(program: string): void {
+    vi.stubEnv("PATH", `${dirname(program)}${delimiter}${process.env.PATH}`);
+  }
 
-  const execPath = join(
-    "/opt/custom-mise",
-    "installs",
-    "modmux",
-    "2.0.0",
-    "bin",
-    "modmux",
-  );
+  test("follows the version that mise's global config selects", async () => {
+    const dir = await makeMiseToolDir();
+    putOnPath(await addMiseVersion(dir, "0.8.0"));
+    await addMiseVersion(dir, "0.9.0");
+    await linkMiseVersion(dir, "latest", "0.9.0");
+    const global = await linkMiseVersion(dir, "global", "0.8.0");
+    expect(await findServiceProgram()).toBe(global);
+  });
 
-  assertEquals(isExecPathInMiseInstall(execPath), true);
-});
+  test("follows the newest version when mise makes no global link", async () => {
+    const dir = await makeMiseToolDir();
+    putOnPath(await addMiseVersion(dir, "0.9.0"));
+    const latest = await linkMiseVersion(dir, "latest", "0.9.0");
+    expect(await findServiceProgram()).toBe(latest);
+  });
 
-test("isExecPathInMiseInstall — rejects non-mise paths", () => {
-  vi.stubEnv("MISE_DATA_DIR", "/opt/custom-mise");
+  test("keeps the version's own path when mise made no links", async () => {
+    const dir = await makeMiseToolDir();
+    const program = await addMiseVersion(dir, "0.9.0");
+    putOnPath(program);
+    expect(await findServiceProgram()).toBe(program);
+  });
 
-  assertEquals(isExecPathInMiseInstall("/usr/local/bin/modmux"), false);
+  test("does not change the path of a program that mise did not install", async () => {
+    const dir = await makeTempDir();
+    await mkdir(join(dir, "latest"));
+    const name = process.platform === "win32" ? "modmux.exe" : "modmux";
+    await writeFile(join(dir, name), "");
+    putOnPath(join(dir, name));
+    expect(await findServiceProgram()).toBe(join(dir, name));
+  });
 });

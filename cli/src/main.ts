@@ -26,8 +26,7 @@ import {
 } from "./start-service.ts";
 import { upgrade } from "./upgrade.ts";
 import { checkForNewerVersion, maybeNotifyUpdate } from "./update-check.ts";
-import { ensureMiseRestartHook, removeMiseRestartHook } from "./mise-hook.ts";
-import { isRunningFromMiseInstall } from "./mise-install.ts";
+import { removeMiseRestartHook } from "./mise-hook.ts";
 import { removeReplacedExecutables } from "./replace-executable.ts";
 import { formatStatus, getServiceState } from "../../gateway/src/status.ts";
 import {
@@ -885,17 +884,7 @@ export async function main(): Promise<void> {
 
   const subcommand = args[0];
 
-  // Keep the mise restart hook only for mise-managed installs and remove the
-  // old hook when the running binary is not inside mise's installs tree.
-  try {
-    if (isRunningFromMiseInstall()) {
-      ensureMiseRestartHook();
-    } else {
-      removeMiseRestartHook();
-    }
-  } catch {
-    // Non-fatal.
-  }
+  await removeMiseRestartHook();
 
   // Windows cannot delete a program while the upgrade that replaced it runs.
   if (os === "windows") await removeReplacedExecutables(execPath);

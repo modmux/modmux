@@ -12,7 +12,7 @@ mise use -g github:modmux/modmux@latest
 Mise downloads the latest release binary for your platform and puts it in your
 PATH. No Deno or manual download required.
 
-To pin to a specific version:
+To pin a version:
 
 ```bash
 mise use -g github:modmux/modmux@0.8.0
@@ -21,48 +21,41 @@ mise use -g github:modmux/modmux@0.8.0
 ## Update
 
 ```bash
-mise upgrade modmux
-```
-
-If modmux is running when you upgrade, the old process continues with the old
-binary until restarted. Run `modmux restart` after upgrading to use the new
-version.
-
-## Auto-restart on update
-
-To restart modmux automatically after every `mise upgrade`, add a postinstall
-hook to `~/.config/mise/config.toml`:
-
-```toml
-[hooks]
-postinstall = '''
-if [ "$MISE_TOOL_NAME" = "modmux" ] && modmux status >/dev/null 2>&1; then
-  echo "Restarting modmux after update..."
-  modmux restart
-fi
-'''
-```
-
-This hook runs after any tool install or upgrade. The `MISE_TOOL_NAME` check
-limits the restart to modmux updates only.
-
-## Self-contained upgrade
-
-To upgrade without using Mise, use the built-in upgrade command:
-
-```bash
 modmux upgrade
 ```
 
-This fetches the latest release from GitHub, checks that the download matches
-the SHA-256 value published with it, replaces the running binary, and restarts
-the service if it was running. Works regardless of how modmux was installed.
+This runs `mise upgrade` for modmux. If mise installed a newer version, it also
+restarts modmux, but only if modmux was running. It then exits with code 1 if it
+cannot restart modmux, or cannot check whether the login service runs, and says
+what to do.
 
-If it cannot check whether the login service runs, for example after `su`, it
-does not restart it. It then says what to do and exits with code 1.
+You can also run mise yourself. Use the full name: `mise upgrade modmux` finds
+nothing to upgrade. If modmux is running, restart it afterwards:
 
-When you upgrade from 0.8.0 or earlier, the old version can keep running in the
-background. Run `modmux restart` once the upgrade has finished.
+```bash
+mise upgrade github:modmux/modmux
+modmux restart
+```
+
+Do not restart modmux from a mise `postinstall` hook. mise runs the hook before
+the login service can see the new version.
+
+### If mise installs no newer version
+
+- **You pinned a version.** Choose another one with
+  `mise use -g github:modmux/modmux@<version>`, then run `modmux restart`.
+- **The release is new.** By default, mise waits 24 hours before it installs a
+  release.
+
+### After an upgrade from 0.8.0 or earlier
+
+- `modmux upgrade` in 0.8.0 puts the new program in the folder of the old
+  version, so mise shows the wrong version. Run
+  `mise upgrade github:modmux/modmux` to correct that.
+- The old version can keep running in the background. Run `modmux restart`.
+- If you pinned a version and use the login service, run
+  `modmux install-service` again. Otherwise the service stops working when mise
+  removes the old version.
 
 ## Service management tasks
 
