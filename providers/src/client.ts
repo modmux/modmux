@@ -736,7 +736,7 @@ export async function chatStream(
   }
 
   const reader = result.response!.body!.getReader();
-  // Deno's fetch can ignore its signal once the response body is streaming.
+  // Deno's fetch ignores its signal once the Response is garbage-collected.
   opts?.signal?.addEventListener("abort", () => {
     reader.cancel().catch(() => {});
   });
@@ -962,6 +962,7 @@ export async function proxyResponses(
       .clone()
       .text()
       .catch(() => "");
+    opts?.signal?.throwIfAborted();
     const canRetry =
       index < candidates.length - 1 &&
       shouldRetryCandidate(response.status, errorBody);

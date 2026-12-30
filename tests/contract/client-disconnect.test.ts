@@ -287,6 +287,35 @@ test.each(WITH_AND_WITHOUT_STREAM)(
   },
 );
 
+test("/v1/responses logs nothing when the client leaves during an error answer", async () => {
+  const reading = vi.fn();
+  const stopped = vi.fn();
+  stubCopilot({
+    answer: ({ signal }) =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            reading();
+            signal.addEventListener("abort", () => {
+              controller.error(signal.reason);
+              stopped();
+            });
+          },
+        }),
+        { status: 400 },
+      ),
+  });
+  const client = new AbortController();
+  requestAnswer(RESPONSES, client, { stream: true }).catch(() => {});
+  await vi.waitFor(() => expect(reading).toHaveBeenCalled());
+  await settle();
+
+  client.abort();
+  await vi.waitFor(() => expect(stopped).toHaveBeenCalled());
+  await settle();
+  expect(await exists(getLogPath())).toBe(false);
+});
+
 test.each(ENDPOINTS)(
   "$path keeps the request while the client waits for a slow answer",
   async (endpoint) => {
