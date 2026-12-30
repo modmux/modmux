@@ -1,3 +1,4 @@
+import { afterEach, test } from "vitest";
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { DEFAULT_CONFIG, formatStatus, ServiceState } from "@modmux/gateway";
 import type {
@@ -49,7 +50,7 @@ function makeDaemonManager(
   };
 }
 
-Deno.test.afterEach(() => {
+afterEach(() => {
   __resetStatusTestDeps();
 });
 
@@ -68,12 +69,12 @@ function baseState(overrides: Partial<ServiceState>): ServiceState {
 // Service line
 // ---------------------------------------------------------------------------
 
-Deno.test("formatStatus — service not installed shows 'Not installed'", () => {
+test("formatStatus — service not installed shows 'Not installed'", () => {
   const out = formatStatus(baseState({ serviceInstalled: false }), [], "0.7.1");
   assertStringIncludes(out, "Service:  Not installed");
 });
 
-Deno.test("formatStatus — service installed shows 'Installed'", () => {
+test("formatStatus — service installed shows 'Installed'", () => {
   const out = formatStatus(baseState({ serviceInstalled: true }), [], "0.7.1");
   assertStringIncludes(out, "Service:  Installed");
 });
@@ -82,7 +83,7 @@ Deno.test("formatStatus — service installed shows 'Installed'", () => {
 // State line
 // ---------------------------------------------------------------------------
 
-Deno.test("formatStatus — not installed, not running → State: Not running", () => {
+test("formatStatus — not installed, not running → State: Not running", () => {
   const out = formatStatus(
     baseState({ serviceInstalled: false, running: false }),
     [],
@@ -91,7 +92,7 @@ Deno.test("formatStatus — not installed, not running → State: Not running", 
   assertStringIncludes(out, "State:    Not running");
 });
 
-Deno.test("formatStatus — installed, stopped → State: Stopped", () => {
+test("formatStatus — installed, stopped → State: Stopped", () => {
   const out = formatStatus(
     baseState({ serviceInstalled: true, running: false }),
     [],
@@ -100,7 +101,7 @@ Deno.test("formatStatus — installed, stopped → State: Stopped", () => {
   assertStringIncludes(out, "State:    Stopped");
 });
 
-Deno.test("formatStatus — service running → State: Running at http://localhost:<port>", () => {
+test("formatStatus — service running → State: Running at http://localhost:<port>", () => {
   const out = formatStatus(
     baseState({ serviceInstalled: true, running: true, port: 11434 }),
     [],
@@ -109,7 +110,7 @@ Deno.test("formatStatus — service running → State: Running at http://localho
   assertStringIncludes(out, "State:    Running at http://localhost:11434");
 });
 
-Deno.test("formatStatus — daemon running (no service) → State: Running at http://localhost:<port>", () => {
+test("formatStatus — daemon running (no service) → State: Running at http://localhost:<port>", () => {
   const out = formatStatus(
     baseState({ serviceInstalled: false, running: true, port: 8080 }),
     [],
@@ -122,17 +123,17 @@ Deno.test("formatStatus — daemon running (no service) → State: Running at ht
 // Agents line
 // ---------------------------------------------------------------------------
 
-Deno.test("formatStatus — no agents configured → Agents: none", () => {
+test("formatStatus — no agents configured → Agents: none", () => {
   const out = formatStatus(baseState({}), [], "0.7.1");
   assertStringIncludes(out, "Agents:   none");
 });
 
-Deno.test("formatStatus — agents list rendered comma-separated", () => {
+test("formatStatus — agents list rendered comma-separated", () => {
   const out = formatStatus(baseState({}), ["claude-code", "cline"], "0.7.1");
   assertStringIncludes(out, "Agents:   claude-code, cline");
 });
 
-Deno.test("formatStatus — single agent rendered without trailing comma", () => {
+test("formatStatus — single agent rendered without trailing comma", () => {
   const out = formatStatus(baseState({}), ["codex"], "0.7.1");
   assertStringIncludes(out, "Agents:   codex");
 });
@@ -141,7 +142,7 @@ Deno.test("formatStatus — single agent rendered without trailing comma", () =>
 // Copilot line
 // ---------------------------------------------------------------------------
 
-Deno.test("formatStatus — authenticated shows Authenticated", () => {
+test("formatStatus — authenticated shows Authenticated", () => {
   const out = formatStatus(
     baseState({ authStatus: "authenticated" }),
     [],
@@ -150,7 +151,7 @@ Deno.test("formatStatus — authenticated shows Authenticated", () => {
   assertStringIncludes(out, "Copilot:  Authenticated");
 });
 
-Deno.test("formatStatus — unauthenticated shows Not authenticated", () => {
+test("formatStatus — unauthenticated shows Not authenticated", () => {
   const out = formatStatus(
     baseState({ authStatus: "unauthenticated" }),
     [],
@@ -159,7 +160,7 @@ Deno.test("formatStatus — unauthenticated shows Not authenticated", () => {
   assertStringIncludes(out, "Copilot:  Not authenticated");
 });
 
-Deno.test("formatStatus — unknown auth shows Unknown", () => {
+test("formatStatus — unknown auth shows Unknown", () => {
   const out = formatStatus(baseState({ authStatus: "unknown" }), [], "0.7.1");
   assertStringIncludes(out, "Copilot:  Unknown");
 });
@@ -168,7 +169,7 @@ Deno.test("formatStatus — unknown auth shows Unknown", () => {
 // Usage line
 // ---------------------------------------------------------------------------
 
-Deno.test("formatStatus — authenticated usage shows request counts", () => {
+test("formatStatus — authenticated usage shows request counts", () => {
   const out = formatStatus(
     baseState({
       copilotUsage: {
@@ -184,7 +185,7 @@ Deno.test("formatStatus — authenticated usage shows request counts", () => {
   assertStringIncludes(out, "Usage:    12/100 requests (88% remaining)");
 });
 
-Deno.test("formatStatus — usage error stays distinct from auth status", () => {
+test("formatStatus — usage error stays distinct from auth status", () => {
   const out = formatStatus(
     baseState({
       authStatus: "authenticated",
@@ -206,7 +207,7 @@ Deno.test("formatStatus — usage error stays distinct from auth status", () => 
 // Version line
 // ---------------------------------------------------------------------------
 
-Deno.test("formatStatus — version shows current version", () => {
+test("formatStatus — version shows current version", () => {
   const out = formatStatus(baseState({}), [], "0.7.1");
   assertStringIncludes(out, "Version:  v0.7.1");
 });
@@ -215,7 +216,7 @@ Deno.test("formatStatus — version shows current version", () => {
 // Overall structure
 // ---------------------------------------------------------------------------
 
-Deno.test("formatStatus — output contains all five label lines", () => {
+test("formatStatus — output contains all five label lines", () => {
   const state = baseState({
     serviceInstalled: true,
     running: true,
@@ -232,7 +233,7 @@ Deno.test("formatStatus — output contains all five label lines", () => {
   assertStringIncludes(lines[4], "Version:");
 });
 
-Deno.test("formatStatus — output includes usage line when quota data is available", () => {
+test("formatStatus — output includes usage line when quota data is available", () => {
   const out = formatStatus(
     baseState({
       serviceInstalled: true,
@@ -255,7 +256,7 @@ Deno.test("formatStatus — output includes usage line when quota data is availa
   assertStringIncludes(lines[5], "Version:");
 });
 
-Deno.test("getServiceState — includes usage when service is running", async () => {
+test("getServiceState — includes usage when service is running", async () => {
   __setStatusTestDeps({
     loadConfig: () =>
       Promise.resolve({
@@ -282,7 +283,7 @@ Deno.test("getServiceState — includes usage when service is running", async ()
   });
 });
 
-Deno.test("getServiceState — includes usage when daemon health check fails", async () => {
+test("getServiceState — includes usage when daemon health check fails", async () => {
   __setStatusTestDeps({
     loadConfig: () =>
       Promise.resolve({
@@ -310,7 +311,7 @@ Deno.test("getServiceState — includes usage when daemon health check fails", a
   });
 });
 
-Deno.test("getServiceState — reports the port the daemon runs on, not the configured one", async () => {
+test("getServiceState — reports the port the daemon runs on, not the configured one", async () => {
   __setStatusTestDeps({
     loadConfig: () => Promise.resolve({ ...DEFAULT_CONFIG, port: 4321 }),
     getServiceManager: () => makeServiceManager(false, false),

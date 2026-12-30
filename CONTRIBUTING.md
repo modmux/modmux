@@ -98,7 +98,7 @@ To move a file from Deno to Vitest, run the converter, then `pnpm fmt`, and
 convert by hand what it lists:
 
 ```bash
-node scripts/deno-test-to-vitest.ts tests/unit/log_test.ts
+node scripts/deno-test-to-vitest.ts tests/contract/error_test.ts
 ```
 
 ## Commands
@@ -120,7 +120,7 @@ pnpm typecheck                       # Type-check with tsc (known Deno.* errors 
 # Testing
 pnpm test                            # Tests not yet migrated to Vitest (*_test.ts)
 pnpm test:vitest                     # Tests migrated to Vitest (*.test.ts)
-pnpm test tests/unit/                # Unit tests
+pnpm test:vitest tests/unit/         # Unit tests
 pnpm test tests/contract/            # Contract tests
 pnpm test tests/integration/         # Integration tests
 

@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { assertEquals } from "@std/assert";
 import { buildTUIState } from "../../gateway/src/render.ts";
 import type { ServiceState } from "../../gateway/src/status.ts";
@@ -12,7 +13,7 @@ function baseServiceState(): ServiceState {
   };
 }
 
-Deno.test("buildTUIState includes installed version", () => {
+test("buildTUIState includes installed version", () => {
   const state = buildTUIState(
     baseServiceState(),
     [],
@@ -25,7 +26,7 @@ Deno.test("buildTUIState includes installed version", () => {
   assertEquals(state.updateVersion, null);
 });
 
-Deno.test("buildTUIState keeps installed and update versions distinct", () => {
+test("buildTUIState keeps installed and update versions distinct", () => {
   const state = buildTUIState(
     baseServiceState(),
     [],

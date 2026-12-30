@@ -1,3 +1,4 @@
+import { test } from "vitest";
 import { assertEquals } from "@std/assert";
 import { StreamEvent } from "@modmux/providers";
 import {
@@ -11,7 +12,7 @@ import {
 // openAIToAnthropic
 // ---------------------------------------------------------------------------
 
-Deno.test("openAIToAnthropic — basic message conversion", () => {
+test("openAIToAnthropic — basic message conversion", () => {
   const req = openAIToAnthropic({
     model: "gpt-4o",
     messages: [
@@ -25,7 +26,7 @@ Deno.test("openAIToAnthropic — basic message conversion", () => {
   assertEquals(req.system, undefined);
 });
 
-Deno.test("openAIToAnthropic — system message extracted to system field", () => {
+test("openAIToAnthropic — system message extracted to system field", () => {
   const req = openAIToAnthropic({
     model: "gpt-4o",
     messages: [
@@ -38,7 +39,7 @@ Deno.test("openAIToAnthropic — system message extracted to system field", () =
   assertEquals(req.messages[0].role, "user");
 });
 
-Deno.test("openAIToAnthropic — multiple system messages joined", () => {
+test("openAIToAnthropic — multiple system messages joined", () => {
   const req = openAIToAnthropic({
     model: "gpt-4o",
     messages: [
@@ -51,7 +52,7 @@ Deno.test("openAIToAnthropic — multiple system messages joined", () => {
   assertEquals(req.messages.length, 1);
 });
 
-Deno.test("openAIToAnthropic — max_tokens defaults to 4096 when absent", () => {
+test("openAIToAnthropic — max_tokens defaults to 4096 when absent", () => {
   const req = openAIToAnthropic({
     model: "gpt-4o",
     messages: [{ role: "user", content: "Hi" }],
@@ -59,7 +60,7 @@ Deno.test("openAIToAnthropic — max_tokens defaults to 4096 when absent", () =>
   assertEquals(req.max_tokens, 4096);
 });
 
-Deno.test("openAIToAnthropic — max_tokens passed through when provided", () => {
+test("openAIToAnthropic — max_tokens passed through when provided", () => {
   const req = openAIToAnthropic({
     model: "gpt-4o",
     messages: [{ role: "user", content: "Hi" }],
@@ -68,7 +69,7 @@ Deno.test("openAIToAnthropic — max_tokens passed through when provided", () =>
   assertEquals(req.max_tokens, 512);
 });
 
-Deno.test("openAIToAnthropic — tools and tool_choice are mapped", () => {
+test("openAIToAnthropic — tools and tool_choice are mapped", () => {
   const req = openAIToAnthropic({
     model: "gpt-4o",
     messages: [{ role: "user", content: "Hi" }],
@@ -95,7 +96,7 @@ Deno.test("openAIToAnthropic — tools and tool_choice are mapped", () => {
   assertEquals(req.tool_choice, { type: "tool", name: "apply_patch" });
 });
 
-Deno.test("openAIToAnthropic — assistant tool_calls and role=tool map to tool blocks", () => {
+test("openAIToAnthropic — assistant tool_calls and role=tool map to tool blocks", () => {
   const req = openAIToAnthropic({
     model: "gpt-4o",
     messages: [
@@ -142,7 +143,7 @@ Deno.test("openAIToAnthropic — assistant tool_calls and role=tool map to tool 
 // anthropicToOpenAI
 // ---------------------------------------------------------------------------
 
-Deno.test("anthropicToOpenAI — basic response shape", () => {
+test("anthropicToOpenAI — basic response shape", () => {
   const resp = anthropicToOpenAI(
     {
       id: "msg_abc123",
@@ -165,7 +166,7 @@ Deno.test("anthropicToOpenAI — basic response shape", () => {
   assertEquals(resp.usage.total_tokens, 15);
 });
 
-Deno.test("anthropicToOpenAI — stop_reason max_tokens → finish_reason length", () => {
+test("anthropicToOpenAI — stop_reason max_tokens → finish_reason length", () => {
   const resp = anthropicToOpenAI(
     {
       id: "msg_xyz",
@@ -182,7 +183,7 @@ Deno.test("anthropicToOpenAI — stop_reason max_tokens → finish_reason length
   assertEquals(resp.choices[0].finish_reason, "length");
 });
 
-Deno.test("anthropicToOpenAI — tool_use blocks become tool_calls", () => {
+test("anthropicToOpenAI — tool_use blocks become tool_calls", () => {
   const resp = anthropicToOpenAI(
     {
       id: "msg_tool",
@@ -213,7 +214,7 @@ Deno.test("anthropicToOpenAI — tool_use blocks become tool_calls", () => {
   );
 });
 
-Deno.test("anthropicToOpenAI — ignores malformed text block without string text", () => {
+test("anthropicToOpenAI — ignores malformed text block without string text", () => {
   const resp = anthropicToOpenAI(
     {
       id: "msg_bad_text",
@@ -237,7 +238,7 @@ Deno.test("anthropicToOpenAI — ignores malformed text block without string tex
 // anthropicStreamEventToOpenAI
 // ---------------------------------------------------------------------------
 
-Deno.test("anthropicStreamEventToOpenAI — message_start emits role chunk", () => {
+test("anthropicStreamEventToOpenAI — message_start emits role chunk", () => {
   const state = makeStreamState("gpt-4o");
   const event: StreamEvent = {
     type: "message_start",
@@ -256,7 +257,7 @@ Deno.test("anthropicStreamEventToOpenAI — message_start emits role chunk", () 
   assertEquals(data.choices[0].delta.role, "assistant");
 });
 
-Deno.test("anthropicStreamEventToOpenAI — content_block_delta emits content", () => {
+test("anthropicStreamEventToOpenAI — content_block_delta emits content", () => {
   const state = makeStreamState("gpt-4o");
   const event: StreamEvent = {
     type: "content_block_delta",
@@ -269,14 +270,14 @@ Deno.test("anthropicStreamEventToOpenAI — content_block_delta emits content", 
   assertEquals(data.choices[0].delta.content, "Hello");
 });
 
-Deno.test("anthropicStreamEventToOpenAI — message_stop emits [DONE]", () => {
+test("anthropicStreamEventToOpenAI — message_stop emits [DONE]", () => {
   const state = makeStreamState("gpt-4o");
   const event: StreamEvent = { type: "message_stop" };
   const line = anthropicStreamEventToOpenAI(event, state);
   assertEquals(line, "data: [DONE]\n\n");
 });
 
-Deno.test("anthropicStreamEventToOpenAI — tool_use start emits tool_calls delta", () => {
+test("anthropicStreamEventToOpenAI — tool_use start emits tool_calls delta", () => {
   const state = makeStreamState("gpt-4o");
   const event: StreamEvent = {
     type: "content_block_start",
@@ -298,7 +299,7 @@ Deno.test("anthropicStreamEventToOpenAI — tool_use start emits tool_calls delt
   );
 });
 
-Deno.test("anthropicStreamEventToOpenAI — input_json_delta emits tool argument delta", () => {
+test("anthropicStreamEventToOpenAI — input_json_delta emits tool argument delta", () => {
   const state = makeStreamState("gpt-4o");
   anthropicStreamEventToOpenAI(
     {
@@ -331,7 +332,7 @@ Deno.test("anthropicStreamEventToOpenAI — input_json_delta emits tool argument
   );
 });
 
-Deno.test("anthropicStreamEventToOpenAI — content_block_start returns null", () => {
+test("anthropicStreamEventToOpenAI — content_block_start returns null", () => {
   const state = makeStreamState("gpt-4o");
   const event: StreamEvent = {
     type: "content_block_start",
@@ -346,7 +347,7 @@ Deno.test("anthropicStreamEventToOpenAI — content_block_start returns null", (
 // Extended usage fields
 // ---------------------------------------------------------------------------
 
-Deno.test("anthropicToOpenAI — usage includes prompt_tokens_details and completion_tokens_details", () => {
+test("anthropicToOpenAI — usage includes prompt_tokens_details and completion_tokens_details", () => {
   const resp = anthropicToOpenAI(
     {
       id: "msg_ext",
@@ -364,7 +365,7 @@ Deno.test("anthropicToOpenAI — usage includes prompt_tokens_details and comple
   assertEquals(resp.usage.completion_tokens_details?.reasoning_tokens, 0);
 });
 
-Deno.test("anthropicStreamEventToOpenAI — message_delta with usage emits stop + usage chunks", () => {
+test("anthropicStreamEventToOpenAI — message_delta with usage emits stop + usage chunks", () => {
   const state = makeStreamState("gpt-4o");
   const event: StreamEvent = {
     type: "message_delta",
