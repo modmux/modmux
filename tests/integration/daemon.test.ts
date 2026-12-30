@@ -1,0 +1,137 @@
+/** Integration tests for the daemon's lifecycle, run through the modmux CLI. */
+
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { assert, assertEquals, assertMatch } from "@std/assert";
+import { isPortFree, serveHttp } from "@modmux/platform";
+import { beforeEach, describe, onTestFinished, test, vi } from "vitest";
+import { isDaemon } from "../../gateway/src/daemon-process.ts";
+import { runModmux } from "../support/run-modmux.ts";
+import { makeTempDir, useTempHome } from "../support/temp-dir.ts";
+
+const HOST = "127.0.0.1";
+const ONE_HOUR_MS = 60 * 60 * 1000;
+const START_TIMEOUT_MS = 30_000;
+
+let configDir: string;
+
+beforeEach(async () => {
+  configDir = join(await useTempHome(), ".modmux");
+  vi.stubEnv("MODMUX_UPDATE_CHECK_ENABLED", "false");
+});
+
+/** Without `secret-tool` on PATH, modmux reads the sign-in from a file. */
+async function hideCredentialStore(): Promise<void> {
+  const programs = await makeTempDir();
+  await symlink("/bin/cat", join(programs, "cat")); // Identifies the daemon
+  vi.stubEnv("PATH", programs);
+}
+
+async function saveMadeUpSignIn(): Promise<void> {
+  const now = Date.now();
+  const copilot = {
+    accessToken: "made-up",
+    createdAt: now,
+    expiresAt: now + ONE_HOUR_MS,
+  };
+  await mkdir(configDir, { recursive: true });
+  await writeFile(join(configDir, "tokens.json"), JSON.stringify({ copilot }));
+}
+
+/** Runs `modmux start`, and ends the daemon with the test if it still runs. */
+async function startModmux(): Promise<{ stdout: string; port: number }> {
+  const { stdout, stderr, code } = await runModmux("start");
+  assertEquals({ stderr, code }, { stderr: "", code: 0 });
+  const [pid, port] = (await readFile(join(configDir, "modmux.pid"), "utf8"))
+    .split("\n")
+    .map(Number);
+  onTestFinished(async () => {
+    if (await isDaemon(pid)) process.kill(pid, "SIGKILL");
+  });
+  return { stdout: stdout.trim(), port };
+}
+
+/** Listens on a free port until the test ends or `stop` is called. */
+async function occupyPort() {
+  const handler = () => new Response("not modmux");
+  const server = await serveHttp({ hostname: HOST, port: 0, handler });
+  onTestFinished(server.stop);
+  return server;
+}
+
+async function waitUntilHealthy(port: number): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      const response = await fetch(`http://${HOST}:${port}/health`);
+      assertEquals(response.status, 200);
+      assertEquals((await response.json()).status, "ok");
+    },
+    { timeout: 10_000, interval: 100 },
+  );
+}
+
+// `modmux start` reads the saved sign-in, and only Linux can be kept away from
+// the real one: macOS and Windows always use the system credential store.
+describe.runIf(process.platform === "linux")("modmux start", () => {
+  beforeEach(async () => {
+    await hideCredentialStore();
+    await saveMadeUpSignIn();
+  });
+
+  test(
+    "serves on the configured port until modmux stop",
+    { timeout: START_TIMEOUT_MS },
+    async () => {
+      const { port: freePort, stop } = await occupyPort();
+      await stop();
+      vi.stubEnv("MODMUX_PORT", String(freePort));
+
+      const { stdout, port } = await startModmux();
+      assertEquals(port, freePort);
+      assertEquals(stdout, `Modmux is running on http://localhost:${port}`);
+      await waitUntilHealthy(port);
+
+      const stopped = await runModmux("stop");
+      assertEquals(stopped.stdout.trim(), "Modmux stopped.");
+      assertEquals(await isPortFree(HOST, port), true);
+    },
+  );
+
+  test(
+    "does not start a second daemon",
+    { timeout: START_TIMEOUT_MS },
+    async () => {
+      const { port: takenPort } = await occupyPort();
+      vi.stubEnv("MODMUX_PORT", String(takenPort));
+      const first = await startModmux();
+      const second = await startModmux();
+      assertEquals(
+        second.stdout,
+        `Modmux is already running on http://localhost:${first.port}`,
+      );
+    },
+  );
+
+  test(
+    "uses the next free port when the configured one is taken",
+    { timeout: START_TIMEOUT_MS },
+    async () => {
+      const { port: takenPort } = await occupyPort();
+      vi.stubEnv("MODMUX_PORT", String(takenPort));
+      const { stdout, port } = await startModmux();
+      assert(port > takenPort, `${port} is not above ${takenPort}`);
+      assertMatch(stdout, new RegExp(`localhost:${port}$`));
+      await waitUntilHealthy(port);
+    },
+  );
+});
+
+// On Windows, `modmux stop` would stop the service of the user running the tests.
+test.skipIf(process.platform === "win32")(
+  "modmux stop says when modmux is not running",
+  async () => {
+    const { stdout, code } = await runModmux("stop");
+    assertEquals(stdout.trim(), "Modmux is not running.");
+    assertEquals(code, 0);
+  },
+);
