@@ -19,6 +19,7 @@ export type ServiceStart =
   | { state: "silent"; port: number };
 
 interface WaitLimits {
+  /** Windows can take over 10 seconds to scan a new program before it runs. */
   timeoutMs: number;
   /** macOS and Windows can report "stopped" just before the process starts. */
   stoppedMs: number;
@@ -30,7 +31,7 @@ interface WaitLimits {
 }
 
 const DEFAULT_LIMITS: WaitLimits = {
-  timeoutMs: 15_000,
+  timeoutMs: 30_000,
   stoppedMs: 1_000,
   unknownPidMs: 3_000,
 };
