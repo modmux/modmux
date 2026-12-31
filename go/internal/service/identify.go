@@ -85,6 +85,9 @@ func (i *identifier) isModmuxProgram(name string) bool {
 	return modmuxProgram.MatchString(name) || name == filepath.Base(i.program)
 }
 
+// modmuxSource is modmux run from source, as versions in TypeScript can be.
+var modmuxSource = regexp.MustCompile(`(^|[\\/])cli[\\/]src[\\/](bun[\\/])?main\.ts$`)
+
 var daemonOption = regexp.MustCompile(` --daemon(\s|$)`)
 
 // isDaemonCommand fails if it might be a renamed modmux, and startCommand cannot
@@ -94,13 +97,15 @@ func (i *identifier) isDaemonCommand(pid int, commandLine, startCommand string) 
 	if commandLine == startCommand {
 		return true, nil
 	}
+	// How Deno ran version 0.8.0 and earlier from source.
+	commandLine = strings.Replace(commandLine, " run --allow-all ", " ", 1)
 	option := daemonOption.FindStringIndex(commandLine)
 	// With other options first, the name can be an argument of another program.
 	if option == nil || strings.Contains(commandLine[:option[0]], " -") {
 		return false, nil
 	}
 	program := commandLine[:option[0]]
-	if i.isModmuxProgram(program[strings.LastIndexAny(program, `\/`)+1:]) {
+	if i.isModmuxProgram(program[strings.LastIndexAny(program, `\/`)+1:]) || modmuxSource.MatchString(program) {
 		return true, nil
 	}
 	couldBeRenamed := startCommand == "" && option[1] == len(commandLine)

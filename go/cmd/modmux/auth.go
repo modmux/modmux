@@ -53,10 +53,16 @@ func signIn(ctx context.Context, withToken bool) error {
 	if err != nil {
 		return err
 	}
-	if _, err := service.ForgetSignIn(ctx, service.NewManager(), service.NewBackground()); err != nil {
+	running, err := service.ForgetSignIn(ctx, service.NewManager(), service.NewBackground())
+	if err != nil {
 		fmt.Printf("%v Then run 'modmux start' to use this sign-in.\n", err)
+	} else if running == service.UsesTokenVariable {
+		fmt.Println("The running Modmux still uses the token in MODMUX_GITHUB_TOKEN. To use this sign-in, remove that variable, then run 'modmux restart'.")
 	}
 	fmt.Println("Authenticated successfully.")
+	if tokenFromVariable(ctx) != "" {
+		fmt.Println("MODMUX_GITHUB_TOKEN is set, so modmux uses that token instead of this sign-in.")
+	}
 	return nil
 }
 

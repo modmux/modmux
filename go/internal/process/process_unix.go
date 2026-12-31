@@ -21,20 +21,19 @@ func Terminate(pid int) error { return syscall.Kill(pid, syscall.SIGTERM) }
 
 // CommandLine returns how a process was started, also for other users' processes.
 func CommandLine(pid int) (string, error) {
-	commandLine := ""
 	if runtime.GOOS == "linux" {
-		contents, _ := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
-		commandLine = strings.ReplaceAll(string(contents), "\x00", " ")
+		// Empty for a process that has ended, but whose parent has not noticed.
+		contents, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
+		if err == nil {
+			return strings.TrimSpace(strings.ReplaceAll(string(contents), "\x00", " ")), nil
+		}
 	} else {
 		// Without a UTF-8 locale, ps replaces letters such as "é".
 		result, err := Run(context.Background(), Options{}, "/usr/bin/env",
 			"LC_ALL=en_US.UTF-8", "ps", "-ww", "-o", "command=", "-p", strconv.Itoa(pid))
 		if err == nil && result.OK() {
-			commandLine = result.Stdout
+			return strings.TrimSpace(result.Stdout), nil
 		}
-	}
-	if commandLine = strings.TrimSpace(commandLine); commandLine != "" {
-		return commandLine, nil
 	}
 	if Exists(pid) {
 		return "", ErrHidden

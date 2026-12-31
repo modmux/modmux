@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/modmux/modmux/go/internal/config"
@@ -28,7 +30,22 @@ func runStart([]string) error {
 		return err
 	}
 	reportRunning(port, already)
+	warnAboutAgents(port)
 	return nil
+}
+
+// warnAboutAgents stands in for changing the agents' files, which 0.9.0 does when
+// modmux has to use another port.
+func warnAboutAgents(port int) {
+	settings, err := config.Load()
+	if err != nil {
+		return
+	}
+	for _, agent := range settings.Agents {
+		if !strings.HasSuffix(agent.Endpoint, fmt.Sprintf(":%d", port)) {
+			fmt.Fprintf(os.Stderr, "Warning: %s still uses %s. Changing it is not part of this experiment.\n", agent.Name, agent.Endpoint)
+		}
+	}
 }
 
 func reportRunning(port int, already bool) {

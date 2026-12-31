@@ -44,12 +44,21 @@ func TestIsDaemon(t *testing.T) {
 		{name: "renamed elsewhere", image: "mm.exe", commandLine: `"C:\other\mm.exe" --daemon`, recorded: recorded},
 		{name: "not a daemon", image: "mm.exe", commandLine: `"C:\José\mm.exe" status`, recorded: recorded},
 		{name: "system service", image: "svchost.exe", recorded: recorded},
+		{name: "Deno", image: "deno.exe", commandLine: `"C:\deno.exe" run --allow-all "C:\Jane Doe\cli\src\main.ts" --daemon`, want: true},
+		{name: "Bun", image: "bun.exe", commandLine: `C:\bun.exe C:\modmux\cli\src\bun\main.ts --daemon`, want: true},
+		{name: "another Deno program", image: "deno.exe", commandLine: `C:\deno.exe run C:\other\main.ts --daemon`},
 		{name: "argument of another program", image: "x.exe", commandLine: `x.exe -c modmux --daemon`},
 	} {
 		got, err := identifierOf(test.image, test.commandLine, true).isDaemon(42, test.recorded)
 		if err != nil || got != test.want {
 			t.Errorf("%s: got %v, %v", test.name, got, err)
 		}
+	}
+	// A process that has ended can still have its PID, but no command line.
+	ended := identifierOf("", "", false)
+	ended.commandLine = func(int) (string, error) { return "", nil }
+	if got, err := ended.isDaemon(42, "/usr/local/bin/modmux --daemon"); got || err != nil {
+		t.Errorf("ended: got %v, %v", got, err)
 	}
 	got, err := identifierOf("", "/usr/local/bin/modmux --daemon", false).isDaemon(42, "")
 	if err != nil || !got {

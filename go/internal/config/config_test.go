@@ -75,6 +75,19 @@ func TestSaveWritesEmptyListsThatTypeScriptCanRead(t *testing.T) {
 	}
 }
 
+func TestLoadAcceptsNumbersAsTypeScriptDoes(t *testing.T) {
+	home := testsystem.TempHome(t)
+	writeConfig(t, home, `{"port": "12000", "usageMetrics": {"snapshotIntervalMs": 6e4}, "streaming": {"highWaterMark": 2048.0}}`)
+	config, err := Load()
+	testsystem.NoError(t, err)
+	if config.Port != 12000 || config.UsageMetrics.SnapshotIntervalMs != 60_000 || config.Streaming.HighWaterMark != 2048 {
+		t.Errorf("got %+v", config)
+	}
+	if port := ServicePort(); port != 12000 {
+		t.Errorf("got service port %d", port)
+	}
+}
+
 func TestVariablesReplaceSettings(t *testing.T) {
 	testsystem.TempHome(t)
 	t.Setenv("MODMUX_PORT", "12345abc") // As parseInt accepts it

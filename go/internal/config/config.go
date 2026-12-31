@@ -115,13 +115,11 @@ func Load() (*Config, error) {
 }
 
 func (c *Config) parse(contents []byte) error {
-	// Settings that the file leaves out keep their default.
-	if err := json.Unmarshal(contents, c); err != nil {
+	saved, err := decode(contents, c)
+	if err != nil {
 		return fmt.Errorf("Failed to parse %s: %w", Path(), err)
 	}
-	if err := json.Unmarshal(contents, &c.saved); err != nil {
-		return fmt.Errorf("Failed to parse %s: %w", Path(), err)
-	}
+	c.saved = saved
 	// Versions in TypeScript cannot read a null here, which Go writes for nil.
 	if c.Agents == nil {
 		c.Agents = []Agent{}
@@ -130,6 +128,27 @@ func (c *Config) parse(contents []byte) error {
 		c.ModelMap = map[string]string{}
 	}
 	return nil
+}
+
+// decode fills settings from a config file, and also returns the whole file.
+// Settings that the file leaves out keep their value.
+func decode(contents []byte, settings any) (map[string]any, error) {
+	var saved map[string]any
+	if err := json.Unmarshal(contents, &saved); err != nil {
+		return nil, err
+	}
+	// Versions in TypeScript also accept a port in quotes.
+	if text, isText := saved["port"].(string); isText {
+		if port, err := LeadingInt(text); err == nil {
+			saved["port"] = port
+		}
+	}
+	// Go does not read 6e4 or 60000.0 into an int, but encoding writes 60000.
+	normalized, err := json.Marshal(saved)
+	if err != nil {
+		return nil, err
+	}
+	return saved, json.Unmarshal(normalized, settings)
 }
 
 func (c *Config) Save() error {
@@ -216,7 +235,10 @@ func ServicePort() int {
 		Port int `json:"port"`
 	}{DefaultPort}
 	contents, err := os.ReadFile(filepath.Join(ServiceDir(), fileName))
-	if err != nil || json.Unmarshal(contents, &config) != nil {
+	if err != nil {
+		return DefaultPort
+	}
+	if _, err := decode(contents, &config); err != nil {
 		return DefaultPort
 	}
 	return config.Port

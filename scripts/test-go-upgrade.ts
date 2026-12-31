@@ -219,9 +219,15 @@ const readConfiguredFiles = async () =>
   );
 
 let serviceFile = "";
+/** How the system starts the service: a file, or a scheduled task on Windows. */
 const readServiceFile = async () => {
   const path = SERVICE_FILES[process.platform];
-  return path ? await readFile(path, "utf8") : "";
+  if (path) return await readFile(path, "utf8");
+  const system32 = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
+  const run = (name: string, ...args: string[]) =>
+    execFileSync(join(system32, name), args, { encoding: "utf8" });
+  const sid = /S-1-[\d-]+/.exec(run("whoami.exe", "/user"))?.[0];
+  return run("schtasks.exe", "/query", "/tn", `modmux-${sid}`, "/xml");
 };
 
 /** Everything that an upgrade or going back must keep. */
