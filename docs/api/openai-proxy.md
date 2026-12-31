@@ -306,8 +306,7 @@ it chooses one from Copilot's list:
 | Any other name                                                 | No replacement: Copilot decides                      |
 
 Copilot has its newer OpenAI models only on `/v1/responses`. If you ask for one
-on `/v1/chat/completions` or `/v1/messages`, you get an older model, such as
-`gpt-4.1`.
+on `/v1/chat/completions`, you get an older model, such as `gpt-4.1`.
 
 If there is no model of that kind, you get the newest Sonnet or versatile OpenAI
 model. Modmux chooses a preview model only if there is no finished model of that
