@@ -26,19 +26,14 @@ POST /v1/chat/completions
 | `tool_choice`    | string/object | "auto"       | Tool selection strategy        |
 | `stream_options` | object        | -            | Streaming configuration        |
 
-Modmux ignores all other fields, and `"tool_choice": "none"`. Of a message, it
-passes on only the text and tool calls: it leaves out images without saying so.
-
-Send text as plain strings. Modmux also loses these:
-
-- messages with the role `developer`; use `system` instead
-- `system` and `assistant` messages whose `content` is an array
+Modmux ignores all other fields. Of a message, it passes on only the text and
+tool calls: it leaves out images without saying so.
 
 ### Message Format
 
 ```json
 {
-  "role": "system|user|assistant|tool",
+  "role": "system|developer|user|assistant|tool",
   "content": "Message text",
   "name": "optional_name",
   "tool_call_id": "id_for_tool_responses",
