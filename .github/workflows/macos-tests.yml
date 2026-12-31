@@ -27,3 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/test
+      - name: Install from source
+        env:
+          MODMUX_INSTALL_DIR: ${{ runner.temp }}/modmux
+        run: |
+          pnpm install-from-source
+          "$MODMUX_INSTALL_DIR/modmux" --version

@@ -25,8 +25,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    outputs:
-      prerelease: ${{ steps.detect.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
