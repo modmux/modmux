@@ -26,5 +26,5 @@ test.each([
   ["Windows", WindowsServiceManager],
 ])("install on %s says that modmux must be on PATH", async (_, Manager) => {
   const manager = new Manager(await makeTempDir());
-  await expect(manager.install()).rejects.toThrow("Add the folder");
+  await expect(manager.install()).rejects.toThrow("not on your PATH");
 });

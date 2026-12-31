@@ -4,8 +4,9 @@ import { findMiseTool, programInVersion } from "../mise-install.ts";
 import { findFirstBinary } from "../process.ts";
 
 export const NOT_ON_PATH_MESSAGE =
-  "modmux is not on your PATH, so the login service cannot find it. Add the " +
-  "folder of the modmux program to PATH, then run 'modmux install-service' again.";
+  "modmux is not on your PATH, so the login service cannot find it. Check that " +
+  "the program's file is named modmux (modmux.exe on Windows) and that its " +
+  "folder is in PATH, then run 'modmux install-service' again.";
 
 /**
  * Finds the modmux program that a login service should start. Returns null if

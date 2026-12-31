@@ -44,7 +44,8 @@ Set it wherever you run `modmux`, or `modmux status` and `modmux stop` look in
 the wrong folder. The login service from `modmux install-service` does not get
 this variable.
 
-If nobody can sign in there, set `MODMUX_GITHUB_TOKEN` too. See
+Set `MODMUX_GITHUB_TOKEN` too, unless your sign-in is kept in a system keyring:
+Modmux can save it in a file only in `~/.modmux`. See
 [Start Modmux](getting-started.md#2-start-modmux).
 
 ## Authentication failed
@@ -266,8 +267,9 @@ To set it permanently, export it in your shell profile:
 export DENO_TLS_CA_STORE=system
 ```
 
-The login service from `modmux install-service` does not get this variable. Use
-`modmux start` instead, or install a release after 0.8.0.
+The login service from `modmux install-service` does not get this variable. To
+work without the service, run `modmux uninstall-service` and then
+`modmux start`. Or install a release after 0.8.0.
 
 See
 [Deno's certificate store documentation](https://docs.deno.com/runtime/fundamentals/security/#certificate-stores)
