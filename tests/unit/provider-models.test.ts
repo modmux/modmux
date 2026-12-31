@@ -102,3 +102,20 @@ test.each([
 ])("inCopilotSpelling writes %s as %s", (requested, expected) => {
   assertEquals(inCopilotSpelling(requested), expected);
 });
+
+test.each([
+  ["claude-3-5-sonnet-20241022", "claude-sonnet-4.6"],
+  ["claude-3-7-sonnet-20250219", "claude-sonnet-4.6"],
+  ["claude-3-haiku-20240307", "claude-sonnet-4.6"],
+  ["claude-3-opus-20240229", "claude-sonnet-4.6"],
+])("the retired %s still becomes %s", async (requested, expected) => {
+  await withModelsStub(
+    ["claude-sonnet-4.6", "claude-sonnet-4.5", "claude-opus-4.5"],
+    async () => {
+      const [first] = await resolveModelCandidates(requested, {
+        token: "tid=test-copilot-token",
+      });
+      assertEquals(first, expected);
+    },
+  );
+});

@@ -347,9 +347,11 @@ export async function resolveModelCandidates(
     [/^claude-3-(sonnet|haiku)/, "claude-sonnet-4-5"],
   ];
 
+  // A retired model with a date has no fixed successor. It gets the first
+  // available model of CLAUDE_FALLBACK_PREFERENCE.
+  const hasDate = /-\d{8}$/.test(anthropicModel);
   for (const [pattern, template] of familyMap) {
-    const match = anthropicModel.match(pattern);
-    if (!match) continue;
+    if (hasDate || !pattern.test(anthropicModel)) continue;
 
     const candidate = anthropicModel.replace(pattern, template);
     const availableCandidate = findListedModelId(candidate, available);
