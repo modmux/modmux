@@ -17,7 +17,7 @@ Website: https://modmux.dev/
 
 ## Install
 
-> These pages are for Modmux 0.9.0 and for installs from source. For the 0.8.0
+> These pages are for Modmux 0.9.1 and for installs from source. For the 0.8.0
 > release, see
 > [its own docs](https://github.com/modmux/modmux/tree/v0.8.0/docs).
 
