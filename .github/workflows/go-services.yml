@@ -1,0 +1,139 @@
+name: Go sign-in and services
+
+# Checks the Go program against the published 0.9.0 on GitHub's own runners,
+# which are deleted afterwards. Only for the branch go-exploration.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/go-services.yml
+      - go/**
+      - scripts/fake-github.ts
+      - scripts/keychain-probe.swift
+      - scripts/test-go-upgrade.ts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-services-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  NEW_VERSION: 0.10.0
+
+jobs:
+  upgrade:
+    name: Upgrade (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: darwin-arm64, runner: macos-latest, store: keychain }
+          - { platform: darwin-x64, runner: macos-15-intel, store: keychain }
+          - { platform: linux-x64, runner: ubuntu-latest, store: file }
+          - { platform: linux-arm64, runner: ubuntu-24.04-arm, store: file }
+          - {
+              platform: windows-x64,
+              runner: windows-latest,
+              store: credential-manager,
+              extension: .exe,
+            }
+          - {
+              platform: windows-arm64,
+              runner: windows-11-arm,
+              store: credential-manager,
+              extension: .exe,
+            }
+    defaults:
+      run:
+        shell: bash
+    env:
+      OLD: old/modmux-${{ matrix.platform }}${{ matrix.extension }}
+      NEW: new/modmux${{ matrix.extension }}
+      # Removes what a test saved, so that the next one starts like the first.
+      CLEAN:
+        rm -rf ~/.modmux ~/.claude ~/.codex; security delete-generic-password -s
+        modmux >/dev/null 2>&1 || true
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 1.27.5
+          cache-dependency-path: go/go.sum
+      - name: Build the Go program
+        working-directory: go
+        env:
+          CGO_ENABLED: 0
+        run:
+          go build -trimpath -ldflags "-s -w -X main.version=$NEW_VERSION" -o
+          "../$NEW" ./cmd/modmux
+      - name: Sign it as now (macOS on Intel)
+        if: matrix.platform == 'darwin-x64'
+        run: |
+          codesign --verify --verbose=2 "$NEW" || true # Go signs only arm64
+          codesign --force --sign - "$NEW"
+      - name: Download 0.9.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.9.0 -D old -p "$(basename "$OLD")"
+          chmod +x "$OLD"
+      - name: Compare signatures and start-up
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            for program in "$OLD" "$NEW"; do codesign -dvvv "$program" 2>&1 | grep -E 'Identifier|CodeDirectory|CDHash=|Signature'; done
+          fi
+          node scripts/time-version.mjs "$OLD" "$NEW"
+      - name: Let user services run (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl start "user@$(id -u)" # Waits until it is ready
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
+      - name: Upgrade from 0.9.0 and go back
+        run:
+          node scripts/test-go-upgrade.ts "$OLD" "$NEW" "$NEW_VERSION" ${{
+          matrix.store }}
+      - name: The same with GNOME Keyring (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          eval "$CLEAN"
+          sudo apt-get update -qq
+          sudo apt-get install -yqq --no-install-recommends gnome-keyring libsecret-tools >/dev/null
+          printf made-up | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+          node scripts/test-go-upgrade.ts "$OLD" "$NEW" "$NEW_VERSION" keyring
+      - name: The smoke test of the login service
+        run: |
+          eval "$CLEAN"
+          node scripts/smoke-test-login-service.ts "$NEW"
+      # What the Keychain does between two versions in TypeScript.
+      - name: Upgrade from 0.9.0 to a TypeScript program (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          eval "$CLEAN"
+          npm pkg set version="$NEW_VERSION"
+          pnpm compile:bun ${{ matrix.platform }}
+          node scripts/test-go-upgrade.ts "$OLD" bin/modmux-${{ matrix.platform }} "$NEW_VERSION" keychain
+      - name: Read the Keychain without the security program (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          swiftc -suppress-warnings scripts/keychain-probe.swift -o first
+          swiftc -suppress-warnings -D SECOND scripts/keychain-probe.swift -o second
+          security add-generic-password -s probe-security -a copilot -w made-up
+          ./first read probe-security
+          ./first write probe-direct
+          ./first read probe-direct
+          ./second read probe-direct
+      - name: Read a locked Keychain (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          security add-generic-password -s modmux -a copilot -w '{"accessToken":"made-up","expiresAt":4102444800000,"createdAt":1}'
+          security lock-keychain
+          for program in "$OLD" "$NEW"; do
+            echo "$program"
+            perl -e 'alarm 20; exec @ARGV' "$program" auth || echo "exit $?"
+          done
