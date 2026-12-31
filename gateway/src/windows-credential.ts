@@ -248,6 +248,11 @@ function readWithPowerShell(target: string): Promise<string | null> {
   return password;
 }
 
+/** Makes the next {@link winCredRead} notice another process's change at once. */
+export function forgetCredentialRead(): void {
+  lastRead = null;
+}
+
 /** Deletes a password if it exists. Throws if it could not be deleted. */
 export async function winCredDelete(target: string): Promise<void> {
   if (directCalls) return directCalls.delete(target);

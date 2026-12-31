@@ -103,12 +103,13 @@ function rejectOnAbort(signal: AbortSignal): Promise<never> {
   });
 }
 
-/** Copilot's answer to a valid GitHub token. */
-export function tokenResponse(): Response {
+/** Copilot's answer to a valid GitHub token, with other `fields` if given. */
+export function tokenResponse(fields: Record<string, unknown> = {}): Response {
   return Response.json({
     token: "tid=mock-copilot-token",
-    expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
-    refresh_in: 1500,
+    expires_at: Math.floor(Date.now() / 1000) + 24 * 60 * 60,
+    refresh_in: 86_340,
+    ...fields,
   });
 }
 

@@ -89,7 +89,7 @@ async function streamAnswer(
 }
 
 async function startCopilot(): Promise<void> {
-  const inAnHour = new Date(Date.now() + 3_600_000).toISOString();
+  const inADay = Math.floor(Date.now() / 1000) + 86_400;
   const server = createServer(async (request, response) => {
     const received = now();
     let body = "";
@@ -98,8 +98,8 @@ async function startCopilot(): Promise<void> {
       case "/copilot_internal/v2/token":
         return sendJson(response, {
           token: "tid=made-up",
-          expires_at: inAnHour,
-          refresh_in: 3000,
+          expires_at: inADay,
+          refresh_in: 86_340,
         });
       case "/models":
         return sendJson(response, { data: [{ id: "gpt-4o" }] });

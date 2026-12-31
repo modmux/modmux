@@ -29,6 +29,7 @@ export const PROGRAM_TESTS = [
   "tests/contract/model-list-outage.test.ts",
   "tests/contract/openai-proxy.test.ts",
   "tests/contract/proxy.test.ts",
+  "tests/contract/refused-token.test.ts",
   "tests/contract/responses-stream.test.ts",
   "tests/contract/server.test.ts",
   "tests/contract/slow-client.test.ts",
