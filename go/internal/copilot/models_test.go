@@ -2,6 +2,7 @@ package copilot
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"testing"
@@ -96,4 +97,81 @@ func TestSigningInHelpsTheListAtOnce(t *testing.T) {
 	if _, err := client.Models(t.Context(), 0); err != nil {
 		t.Error(err)
 	}
+}
+
+// refusedOnce refuses the first token that a request for the list has.
+func refusedOnce(fake *fakeCopilot) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		if len(fake.sentTo(modelsURL)) == 1 {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		sendJSON(w, map[string]any{"data": []any{map[string]string{"id": "gpt-4o"}}})
+	}
+}
+
+func TestSlowRenewalDoesNotUseUpTheTimeForTheList(t *testing.T) {
+	t.Setenv("MODMUX_GITHUB_TOKEN", "")
+	synctest.Test(t, func(t *testing.T) {
+		fake := &fakeCopilot{}
+		fake.list = refusedOnce(fake)
+		fake.token = func(w http.ResponseWriter, _ *http.Request) {
+			time.Sleep(listTimeout + time.Second)
+			sendToken(w)
+		}
+		if _, err := NewClient(inMemory{fake}, signedIn).Models(t.Context(), 0); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+func TestLockedCredentialStoreAfterARefusedToken(t *testing.T) {
+	t.Setenv("MODMUX_GITHUB_TOKEN", "")
+	synctest.Test(t, func(t *testing.T) {
+		fake := &fakeCopilot{}
+		fake.list = refusedOnce(fake)
+		reads := 0
+		client := NewClient(inMemory{fake}, func(context.Context) (string, error) {
+			if reads++; reads == 2 {
+				time.Sleep(2 * listTimeout) // The user looks at the prompt, and dismisses it.
+				return "", errors.New("locked")
+			}
+			return fakeGitHubToken, nil
+		})
+		_, err := client.Models(t.Context(), 0)
+		if problem := new(AuthError); !errors.As(err, &problem) || problem.Code != SignInUnreadable {
+			t.Errorf("got %v", err)
+		}
+		if _, err := client.Models(t.Context(), 0); err != nil {
+			t.Errorf("after unlocking: %v", err)
+		}
+	})
+}
+
+func TestTokenThatIsAlwaysRefusedIsAnOutage(t *testing.T) {
+	fake := &fakeCopilot{list: refuseWith(http.StatusUnauthorized, "")}
+	client := newTestClient(t, fake)
+	for range 2 {
+		if _, err := client.Models(t.Context(), 0); err == nil {
+			t.Error("no error")
+		}
+	}
+	if got := len(fake.sentTo(modelsURL)); got != 2 {
+		t.Errorf("asked %d times for the list, want 2", got)
+	}
+}
+
+func TestKeptListDoesNotBecomeYounger(t *testing.T) {
+	t.Setenv("MODMUX_GITHUB_TOKEN", "")
+	synctest.Test(t, func(t *testing.T) {
+		fake := &fakeCopilot{models: []string{"gpt-4o"}}
+		client := NewClient(inMemory{fake}, signedIn)
+		for range 3 {
+			_, _ = client.Models(t.Context(), time.Minute)
+			time.Sleep(40 * time.Second)
+		}
+		if got := len(fake.sentTo(modelsURL)); got != 2 {
+			t.Errorf("asked %d times for the list, want 2", got)
+		}
+	})
 }

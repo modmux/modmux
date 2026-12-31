@@ -60,8 +60,22 @@ func (c *Client) Models(ctx context.Context, maxAge time.Duration) ([]Model, err
 	if models, err := c.keptModels(maxAge); models != nil || err != nil {
 		return models, err
 	}
+	models, err := c.shareListRequest(ctx, generation, maxAge)
+	if errors.Is(err, errTokenRefused) {
+		models, err = c.shareListRequest(ctx, generation, maxAge)
+	}
+	if errors.Is(err, errTokenRefused) {
+		c.keepModels(generation, nil, err)
+	}
+	return models, err
+}
+
+// shareListRequest fails with errTokenRefused if Copilot must be asked again with a
+// new token.
+func (c *Client) shareListRequest(ctx context.Context, generation int, maxAge time.Duration) ([]Model, error) {
 	// Not shared: it can wait for the user to unlock the credential store.
-	if _, err := c.copilotToken(ctx); err != nil {
+	token, err := c.copilotToken(ctx)
+	if err != nil {
 		c.keepModels(generation, nil, err)
 		return nil, err
 	}
@@ -70,8 +84,12 @@ func (c *Client) Models(ctx context.Context, maxAge time.Duration) ([]Model, err
 		if models, err := c.keptModels(maxAge); models != nil || err != nil {
 			return models, err
 		}
-		models, err := c.requestModels(ctx)
-		c.keepModels(generation, models, err)
+		models, err := c.requestModels(ctx, token)
+		if errors.Is(err, errTokenRefused) {
+			c.discard(token)
+		} else {
+			c.keepModels(generation, models, err)
+		}
 		return models, err
 	})
 }
@@ -114,30 +132,33 @@ func (c *Client) LastModels() []Model {
 	return c.list.models
 }
 
-func (c *Client) requestModels(ctx context.Context) ([]Model, error) {
+var errTokenRefused = errors.New("GitHub Copilot did not accept its token for the model list.")
+
+func (c *Client) requestModels(ctx context.Context, copilotToken string) ([]Model, error) {
 	ctx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
-	models, err := c.downloadModels(ctx)
+	models, err := c.downloadModels(ctx, copilotToken)
 	if err != nil && ctx.Err() != nil {
 		return nil, errors.New("GitHub Copilot did not send its model list in time.")
 	}
 	return models, err
 }
 
-func (c *Client) downloadModels(ctx context.Context) ([]Model, error) {
-	response, err := c.sendWithToken(ctx, func(token string) (*http.Response, error) {
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, modelsURL, nil)
-		if err != nil {
-			return nil, err
-		}
-		setEditorHeaders(request.Header)
-		request.Header.Set("Authorization", "Bearer "+token)
-		return c.do(request)
-	})
+func (c *Client) downloadModels(ctx context.Context, copilotToken string) ([]Model, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, modelsURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	setEditorHeaders(request.Header)
+	request.Header.Set("Authorization", "Bearer "+copilotToken)
+	response, err := c.do(request)
 	if err != nil {
 		return nil, err
 	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusUnauthorized {
+		return nil, errTokenRefused
+	}
 	if !isOK(response) {
 		return nil, fmt.Errorf("Could not fetch model list from GitHub Copilot (HTTP %d).", response.StatusCode)
 	}
