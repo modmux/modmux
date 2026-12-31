@@ -1,3 +1,6 @@
+import { readFile, writeFile } from "node:fs/promises";
+import process from "node:process";
+
 interface DisclosureSection {
   title: string;
   content: string;
@@ -84,21 +87,19 @@ function generateProgressiveDisclosure(content: string): string {
 async function processFile(filePath: string) {
   console.log(`Processing ${filePath}...`);
 
-  const content = await Deno.readTextFile(filePath);
+  const content = await readFile(filePath, "utf8");
   const processed = generateProgressiveDisclosure(content);
 
-  await Deno.writeTextFile(filePath, processed);
+  await writeFile(filePath, processed);
   console.log(`✅ Updated ${filePath} with progressive disclosure`);
 }
 
 async function main() {
-  const files = Deno.args;
+  const files = process.argv.slice(2);
 
   if (files.length === 0) {
-    console.log(
-      "Usage: deno run --allow-read --allow-write generate-disclosure.ts [files...]",
-    );
-    Deno.exit(1);
+    console.log("Usage: node generate-disclosure.ts [files...]");
+    process.exit(1);
   }
 
   for (const file of files) {

@@ -11,7 +11,7 @@ import { DEFAULT_CONFIG, loadConfig } from "./store.ts";
 
 /** Also matches a download that is still named after its platform. */
 const MODMUX_PROGRAM = /^modmux[^\\/]*$/i;
-const MODMUX_SOURCE = /(^|[\\/])cli[\\/]src[\\/]main\.ts$/;
+const MODMUX_SOURCE = /(^|[\\/])cli[\\/]src[\\/](bun[\\/])?main\.ts$/;
 /** These run modmux from source, so their name does not identify it. */
 const RUNTIME_IMAGE = /^(deno|node|bun)\.exe$/i;
 const RUNTIME_WITH_ARGUMENTS = /(^|[\\/])(deno|node|bun)(\.exe)? /i;

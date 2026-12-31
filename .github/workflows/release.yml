@@ -35,9 +35,9 @@ jobs:
           merge-multiple: true
       - name: Check version and files
         run: |
-          version=$(python3 -c "import json; print(json.load(open('deno.json'))['version'])")
+          version=$(python3 -c "import json; print(json.load(open('package.json'))['version'])")
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME, but deno.json has version $version"
+            echo "::error::The tag is $GITHUB_REF_NAME, but package.json has version $version"
             exit 1
           fi
           ls modmux-{darwin,linux}-{arm64,x64} modmux-windows-{arm64,x64}.exe
@@ -57,7 +57,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Generate release manifest
         run: |
-          VERSION=$(python3 -c "import sys,json; print(json.load(open('deno.json'))['version'])")
+          VERSION=$(python3 -c "import sys,json; print(json.load(open('package.json'))['version'])")
           TAG="${{ github.ref_name }}"
           TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 

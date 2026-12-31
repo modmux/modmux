@@ -17,10 +17,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Setup Deno
-        uses: denoland/setup-deno@v2
+      - uses: actions/setup-node@v6
         with:
-          deno-version: v2.x
+          node-version: 26.15.1 # keep in sync with .mise.toml
 
       - name: Validate Documentation
         id: validate
@@ -28,7 +27,7 @@ jobs:
           echo "Running documentation validation..."
 
           # Run validation and capture output
-          if deno run --allow-read scripts/docs/validate.ts --format json README.md AGENTS.md > validation-result.json 2> validation-stderr.log; then
+          if node scripts/docs/validate.ts --format json README.md AGENTS.md > validation-result.json 2> validation-stderr.log; then
             echo "Validation completed successfully"
           else
             echo "Validation found issues"
@@ -109,14 +108,13 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Setup Deno
-        uses: denoland/setup-deno@v2
+      - uses: actions/setup-node@v6
         with:
-          deno-version: v2.x
+          node-version: 26.15.1 # keep in sync with .mise.toml
 
       - name: Generate Progressive Disclosure
         run: |
-          deno run --allow-read --allow-write scripts/docs/generate-disclosure.ts README.md
+          node scripts/docs/generate-disclosure.ts README.md
 
       - name: Commit Changes
         run: |

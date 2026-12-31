@@ -14,7 +14,6 @@ on:
       - scripts/fake-github.ts
       - scripts/smoke-test.ts
       - scripts/smoke-test-login-service.ts
-      - scripts/sync-version.ts
 
 permissions:
   contents: read
@@ -55,11 +54,6 @@ jobs:
       PROGRAM: bin/${{ matrix.artifact }}
     steps:
       - uses: actions/checkout@v6
-      - uses: denoland/setup-deno@v2 # only for sync-version.ts
-        with:
-          deno-version: v2.x
-      - name: Sync version
-        run: deno run -A scripts/sync-version.ts
       - uses: ./.github/actions/setup
       - name: Compile program
         run: pnpm compile:bun ${{ matrix.platform }}

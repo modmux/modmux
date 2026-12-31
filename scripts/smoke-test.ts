@@ -54,7 +54,7 @@ const builtProgram = process.argv[2];
 if (!builtProgram) throw new Error("Name the program to test");
 
 const { version } = JSON.parse(
-  await readFile(new URL("../deno.json", import.meta.url), "utf8"),
+  await readFile(new URL("../package.json", import.meta.url), "utf8"),
 ) as { version: string };
 
 const dir = await mkdtemp(join(tmpdir(), "modmux-smoke-test-"));
