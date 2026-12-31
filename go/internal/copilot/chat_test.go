@@ -160,7 +160,7 @@ func TestModelFallback(t *testing.T) {
 		{"too busy", "claude-sonnet-4-6", 503, "busy", []string{"claude-sonnet-4-6", "claude-sonnet-4-5"}},
 		{"not another maker", "gpt-4.1", 503, "busy", []string{"gpt-4.1"}},
 		{"other reason", "claude-sonnet-4-6", 403, "no", []string{"claude-sonnet-4-6"}},
-		{"other status", "claude-sonnet-4-6", 401, notSupported, []string{"claude-sonnet-4-6"}},
+		{"other status", "claude-sonnet-4-6", 402, notSupported, []string{"claude-sonnet-4-6"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fake := &fakeCopilot{models: claudeAndGPT}

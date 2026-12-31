@@ -30,6 +30,7 @@ const (
 type Client struct {
 	http       *http.Client
 	loadSignIn func(context.Context) (string, error)
+	exchanges  sharedCalls[exchangeKey, *copilotToken]
 
 	mu       sync.Mutex
 	token    *copilotToken
@@ -53,6 +54,12 @@ func (c *Client) Forget() {
 	c.token = nil
 	c.modelIDs = nil
 	c.generation++
+}
+
+func (c *Client) currentGeneration() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.generation
 }
 
 // keepIfCurrent runs update unless the caches were cleared since generation.
@@ -157,7 +164,7 @@ var noAccessTexts = []string{
 // model works, the error is a *refusal.
 func (c *Client) postToFirstModel(
 	ctx context.Context,
-	url, copilotToken string,
+	url string,
 	isAgentCall bool,
 	models []string,
 	bodyFor func(model string) any,
@@ -168,7 +175,9 @@ func (c *Client) postToFirstModel(
 		if err != nil {
 			return nil, err
 		}
-		response, err := c.postWithRetry(ctx, url, copilotToken, isAgentCall, body)
+		response, err := c.sendWithToken(ctx, func(token string) (*http.Response, error) {
+			return c.postWithRetry(ctx, url, token, isAgentCall, body)
+		})
 		if err != nil {
 			return nil, err
 		}

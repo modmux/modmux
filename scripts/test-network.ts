@@ -193,7 +193,8 @@ async function startSite(route: string, port: number): Promise<number> {
       const answer = isToken
         ? {
             token: "tid=made-up",
-            expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+            expires_at: Math.floor(Date.now() / 1000) + 3600,
+            refresh_in: 3540,
           }
         : { data: [{ id: "made-up-model" }] };
       response.end(JSON.stringify(answer));

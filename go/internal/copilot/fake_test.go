@@ -47,7 +47,7 @@ func (f *fakeCopilot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.token(w, r)
 			return
 		}
-		sendToken(w, time.Now().Add(30*time.Minute).Format(time.RFC3339Nano))
+		sendToken(w)
 	case url == modelsURL && f.list != nil:
 		f.list(w, r)
 	case url == modelsURL:
@@ -81,8 +81,8 @@ func (f *fakeCopilot) modelsAsked() []string {
 	return models
 }
 
-func sendToken(w http.ResponseWriter, expiresAt any) {
-	sendJSON(w, map[string]any{"token": "tid=made-up", "expires_at": expiresAt, "refresh_in": 1500})
+func sendToken(w http.ResponseWriter) {
+	sendJSON(w, map[string]any{"token": "tid=made-up", "expires_at": time.Now().Add(30 * time.Minute).Unix(), "refresh_in": 1500})
 }
 
 func sendJSON(w http.ResponseWriter, value any) {
