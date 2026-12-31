@@ -783,3 +783,33 @@ test("arguments that come only at the end are not lost", async () => {
   const { tools } = await readResult(CHAT, true, response);
   expect(tools).toEqual([{ id: "c1", name: "read", input: '{"path":"a"}' }]);
 });
+
+test.each([CHAT, MESSAGES])(
+  "%s answers for a missing model with one that is only on /responses",
+  async (path) => {
+    copilotSends(answer([message(outputText("Hello"))]));
+    const response = await post(path, { model: "gpt-6-sol" });
+    expect(await response.text()).toContain("Hello");
+    expect(requests).toMatchObject([
+      { url: RESPONSES_URL, body: { model: MODEL } },
+    ]);
+  },
+);
+
+test("a replacement does not get the effort for the missing model", async () => {
+  copilotSends(answer([message(outputText("Hello"))]));
+  const effort = { reasoning_effort: "minimal" };
+  await (await post(CHAT, { model: "gpt-6-sol", ...effort })).text();
+  expect(requests[0].body).toMatchObject({ model: MODEL });
+  expect(requests[0].body).not.toHaveProperty("reasoning");
+});
+
+test("a refused model's replacement does not get its effort", async () => {
+  copilotSends(() => new Response("model_not_supported", { status: 400 }));
+  await (await post(CHAT, { reasoning_effort: "low" })).text();
+  const efforts = requests.map(({ body }) => [body.model, body.reasoning]);
+  expect(efforts.slice(0, 2)).toEqual([
+    [MODEL, { effort: "low" }],
+    ["gpt-6.1-sol", undefined],
+  ]);
+});
