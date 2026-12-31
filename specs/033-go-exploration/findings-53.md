@@ -43,11 +43,12 @@ All on linux-arm64 in Docker, without a network and with made-up tokens.
 
 | Difference | Who notices |
 | ---------- | ----------- |
-| A field of the wrong type gets a 400 that names the field. 0.9.0 answers 500 or 503 with a JavaScript error, or accepts it | Clients that send `"stream": 1`, `"temperature": "0.5"`, tools that are not a list, tool arguments as an object, or plain text in a list of messages or parts. 0.9.0 accepts these |
+| A field of the wrong type gets a 400 that names the field. 0.9.0 answers 500 or 503 with a JavaScript error, or accepts it | Clients that send what 0.9.0 accepts, such as `"stream": 1`. On `/v1/messages` also tools that are not a list, or `"temperature": "0.5"`. On `/v1/chat/completions` also a message or part that is plain text, or tool arguments as an object |
 | `null` in the list of messages is ignored. 0.9.0 fails | Nobody should |
-| `"temperature": null` on `/v1/messages` is left out. 0.9.0 sends it | Nobody should |
+| `null` for `temperature` or `top_p` is left out. 0.9.0 sends it to Copilot | Nobody should |
 | A tool without `function`, or an unknown `tool_choice`, on `/v1/chat/completions`: 400 instead of 500 | Users, for the better |
-| `count_tokens` gives 0 instead of 2 for empty text, and 3 instead of 4 for the `system` list that was tried | Nobody should |
+| `count_tokens` gives 0 instead of 2 for empty text, and 3 instead of 4 for one message with the role `system` and a list as `content` | Nobody should |
+| #205, a failed list of models that makes every chat use `claude-sonnet-4-6`: in Go it ends when a later request fetches the list again, for example for `/v1/chat/completions` or `/v1/models`. With only `/v1/messages` it lasts until a restart, as in 0.9.0. Read from the code, not tested | Users, for the better |
 | `streaming.highWaterMark` has no effect. Go reads from Copilot as fast as the client reads | Users who set it |
 | With a `config.json` that cannot be read, requests use the default settings. 0.9.0 answers streams with 500 | Users with a damaged file |
 | Texts of connection errors, such as `unexpected EOF` instead of `ECONNRESET…` | Users who read or search for them |
@@ -61,7 +62,7 @@ copy made no sense.
 
 ### Copied, Although Not Ideal
 
-#176, #177, #179, #184, #188, #205, #207, #210 and #211 are also in the Go program.
+#176, #177, #179, #184, #188, #207, #210 and #211 are also in the Go program.
 
 ## Speed and Memory (Criteria 4 and 6)
 
