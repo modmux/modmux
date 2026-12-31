@@ -19,8 +19,13 @@ Source: `gh release view v0.9.0 -R modmux/modmux --json assets`.
 
 ## Start-up, Delay and Memory
 
-The published linux-arm64 program, measured on 2026-12-31 in two runs. Times are
-medians in milliseconds. "Setup alone" is the same request without modmux.
+The published linux-arm64 program, measured on 2026-12-31. Times are medians in
+milliseconds. "Setup alone" is the same request without modmux.
+
+### Before the Script Was Fixed
+
+Two runs, with the script as it was before
+[#212](https://github.com/modmux/modmux/pull/212):
 
 | Time, ms                                       | Run 1 | Run 2 | Setup alone |
 | ---------------------------------------------- | ----: | ----: | ----------: |
@@ -47,6 +52,34 @@ separate one-round runs on 2026-12-31 gave:
 |                             10 | 47.2 to 47.8 |
 |                             30 | 45.2 to 45.7 |
 |                             60 | 44.6 to 45.0 |
+
+### With the Fixed Script
+
+Four runs later that day, during [#53](findings-53.md#speed-and-memory-criteria-4-and-6).
+The numbers are the lowest and highest median of the four:
+
+| Time, ms                                       | 0.9.0        | Setup alone  |
+| ---------------------------------------------- | -----------: | -----------: |
+| `modmux --version`                             | 15.6 to 15.8 |              |
+| Service start until `/health` answers          | 24.0 to 24.2 |              |
+| Added before the first text, small request     |   3.3 to 3.6 |   0.8 to 0.9 |
+| Added before the first text, 423 kB request    |   6.4 to 7.4 |   2.2 to 2.6 |
+| The same, 8 requests at once                   | 22.6 to 23.4 | 12.3 to 12.9 |
+| Delay of each event                            |          0.5 |          0.2 |
+| 5,000 events sent at once                      | 10.3 to 12.2 |   5.8 to 6.1 |
+
+| Memory of the service (RSS), MiB               | 0.9.0        |
+| ---------------------------------------------- | -----------: |
+| Just started                                   | 32.6 to 32.7 |
+| After small requests                           | 42.7 to 43.4 |
+| Peak                                           | 74.1 to 80.8 |
+| A minute after the last request                | 44.8 to 45.5 |
+
+The 423 kB request takes longer than in the first two runs. The fixed script also
+counts the time for sending a request's body, which explains at least part of it.
+Compare a program only with runs of the same version of the script.
+
+### Other Systems
 
 Start-up on macOS and Windows was not measured for 0.9.0. Spec 032 has numbers
 for [earlier Bun builds](../032-deno-migration/baseline.md#compiled-with-bun-41).
@@ -83,7 +116,8 @@ docker run --rm --init --network none --cpuset-cpus 0-3 \
 To compare two programs, measure both in the same session with nothing else
 running, and each at least twice. A difference as small as that between two runs
 of the same program is not a result. For one large request, 0.9.0 took between
-4.6 and 6.3 ms in three runs.
+4.6 and 6.3 ms in three runs before the script was fixed, and between 6.4 and 7.4 ms
+in four runs after.
 
 Environment: Docker 29.10.2 on an Apple silicon Mac, Linux 7.0.14, 4 processor
 cores, image `node:26.15.1`.

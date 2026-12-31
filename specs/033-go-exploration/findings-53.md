@@ -106,17 +106,16 @@ to 2.4 ms for 423 kB.
 ### 0.9.0 Compared With the Baseline
 
 Two earlier runs of 0.9.0 in the same session gave similar numbers to the two in
-the table. Across all four, compared with [the baseline](baseline.md):
+the table. Across all four, compared with [the first two runs](baseline.md#before-the-script-was-fixed):
 
-- **423 kB**: 6.4 to 7.4 ms, where the baseline has 5.7 and 4.6. The setup alone
+- **423 kB**: 6.4 to 7.4 ms, where those have 5.7 and 4.6. The setup alone
   took 2.2 to 2.6 ms instead of 1.7 and 1.4. The script now also counts the time
   for sending a request's body, which explains at least part of it.
 - **Everything else** is close: `--version` 15.6 to 15.8 ms, service start 24.0 to
   24.2 ms, small request 3.3 to 3.6 ms, peak 74 to 81 MiB, a minute later 44.8 to
   45.5 MiB.
 
-`baseline.md` is unchanged. Whether to put the new numbers there is the
-maintainer's decision.
+[The baseline](baseline.md#with-the-fixed-script) now has both sets of numbers.
 
 ## Size (Criterion 5)
 
