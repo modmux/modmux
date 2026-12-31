@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/modmux/modmux/go/internal/copilot"
@@ -10,12 +9,9 @@ import (
 )
 
 func runModels([]string) error {
-	models, err := newCopilotClient().Models(context.Background())
+	models, err := newCopilotClient().Models(context.Background(), 0)
 	if err != nil {
 		return err
-	}
-	if len(models) == 0 {
-		return errors.New("Could not fetch model list from GitHub Copilot.")
 	}
 	fmt.Print("Available models (via GitHub Copilot):\n\n")
 	for _, model := range models {

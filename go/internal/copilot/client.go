@@ -31,10 +31,12 @@ type Client struct {
 	http       *http.Client
 	loadSignIn func(context.Context) (string, error)
 	exchanges  sharedCalls[exchangeKey, *copilotToken]
+	// listRequests is by generation.
+	listRequests sharedCalls[int, []Model]
 
-	mu       sync.Mutex
-	token    *copilotToken
-	modelIDs []string // nil until they are known
+	mu    sync.Mutex
+	token *copilotToken
+	list  modelList
 	// generation changes whenever the caches are cleared.
 	generation int
 }
@@ -52,7 +54,7 @@ func (c *Client) Forget() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.token = nil
-	c.modelIDs = nil
+	c.list = modelList{}
 	c.generation++
 }
 

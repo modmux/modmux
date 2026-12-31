@@ -1,47 +1,13 @@
 package copilot
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"testing"
+	"testing/synctest"
+	"time"
 )
-
-func TestModelCandidates(t *testing.T) {
-	for _, test := range []struct {
-		name, requested string
-		available, want []string
-	}{
-		{"dashed name, dotted list", "claude-sonnet-4-6",
-			[]string{"claude-sonnet-4.6", "claude-sonnet-4.5"},
-			[]string{"claude-sonnet-4.6", "claude-sonnet-4.5"}},
-		{"Anthropic's older name", "claude-3-5-haiku",
-			[]string{"claude-haiku-4.5", "claude-sonnet-4.5"},
-			[]string{"claude-haiku-4.5", "claude-sonnet-4.5"}},
-		{"newest opus, then sonnet", "opus",
-			[]string{"claude-opus-4.7", "claude-opus-4.8", "claude-sonnet-4.6"},
-			[]string{"claude-opus-4.8", "claude-opus-4.7", "claude-sonnet-4.6"}},
-		{"opus without any", "opus",
-			[]string{"claude-sonnet-4.5", "claude-sonnet-4.6", "claude-haiku-4.5"},
-			[]string{"claude-sonnet-4.6", "claude-sonnet-4.5"}},
-		{"numbers in order", "sonnet",
-			[]string{"claude-sonnet-4.9", "claude-sonnet-4.10"},
-			[]string{"claude-sonnet-4.10", "claude-sonnet-4.9"}},
-		{"name with a date", "claude-sonnet-4-5-20250929",
-			[]string{"claude-opus-4-6", "claude-sonnet-4-5"},
-			[]string{"claude-sonnet-4-5", "claude-opus-4-6"}},
-		{"never another maker", "gpt-4.1",
-			[]string{"claude-sonnet-4-6", "gpt-4.1"},
-			[]string{"gpt-4.1"}},
-		{"unknown name", "llama", []string{"gpt-4o", "gemini"}, []string{"gemini"}},
-		{"no list", "claude-3-opus", nil, []string{"claude-sonnet-4-6"}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			if got := modelCandidates(test.requested, test.available); !slices.Equal(got, test.want) {
-				t.Errorf("got %v, want %v", got, test.want)
-			}
-		})
-	}
-}
 
 func TestModels(t *testing.T) {
 	fake := &fakeCopilot{list: func(w http.ResponseWriter, _ *http.Request) {
@@ -50,7 +16,7 @@ func TestModels(t *testing.T) {
 			map[string]any{"id": "a"},
 		}})
 	}}
-	models, err := newTestClient(t, fake).Models(t.Context())
+	models, err := newTestClient(t, fake).Models(t.Context(), 0)
 	if err != nil || !slices.Equal(idsOf(models), []string{"b", "a"}) {
 		t.Fatalf("got %v, %v", models, err)
 	}
@@ -62,25 +28,72 @@ func TestModels(t *testing.T) {
 	}
 }
 
-// As in 0.9.0, one failed request for the list lasts until Forget or restart.
-func TestFailedModelListIsKept(t *testing.T) {
-	fake := &fakeCopilot{
-		list:   refuseWith(http.StatusInternalServerError, ""),
-		answer: func(w http.ResponseWriter, _ *http.Request) { sendText(w, "ok") },
+func TestWithoutAListTheModelStaysTheSame(t *testing.T) {
+	for name, list := range map[string]http.HandlerFunc{
+		"an HTTP error":            refuseWith(http.StatusInternalServerError, ""),
+		"an empty list":            refuseWith(http.StatusOK, `{"data":[]}`),
+		"an answer without a list": refuseWith(http.StatusOK, `{}`),
+		"a page that is not JSON":  refuseWith(http.StatusOK, "<html>"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := &fakeCopilot{list: list, answer: textAnswer}
+			client := newTestClient(t, fake)
+			for _, model := range []string{"gpt-4o", "claude-sonnet-4-5-20250929"} {
+				if _, err := client.Chat(t.Context(), Request{Model: model}, ChatOptions{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := fake.modelsAsked(); !slices.Equal(got, []string{"gpt-4o", "claude-sonnet-4.5"}) {
+				t.Errorf("got %v", got)
+			}
+			if got := len(fake.sentTo(modelsURL)); got != 1 {
+				t.Errorf("asked %d times for the list", got)
+			}
+		})
 	}
-	client := newTestClient(t, fake)
-	ask := func() {
-		if _, err := client.Chat(t.Context(), Request{Model: "gpt-4o"}); err != nil {
-			t.Fatal(err)
+}
+
+func TestListOfModelsDuringAnOutage(t *testing.T) {
+	t.Setenv("MODMUX_GITHUB_TOKEN", "")
+	synctest.Test(t, func(t *testing.T) {
+		fake := &fakeCopilot{models: []string{"gpt-4o"}}
+		client := NewClient(inMemory{fake}, signedIn)
+		expect := func(wantModels, wantRequests int) {
+			t.Helper()
+			models, _ := client.Models(t.Context(), time.Minute)
+			if requests := len(fake.sentTo(modelsURL)); len(models) != wantModels || requests != wantRequests {
+				t.Errorf("got %d models after %d requests, want %d after %d", len(models), requests, wantModels, wantRequests)
+			}
 		}
+		expect(1, 1)
+		expect(1, 1)
+		fake.list = func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
+		time.Sleep(time.Minute)
+		start := time.Now()
+		expect(0, 2)
+		if took := time.Since(start); took != listTimeout {
+			t.Errorf("waited %v", took)
+		}
+		expect(0, 2) // fails at once
+		if len(client.LastModels()) != 1 {
+			t.Error("lost the last good list")
+		}
+		fake.list = nil
+		time.Sleep(retryListAfter)
+		expect(1, 3)
+	})
+}
+
+func TestSigningInHelpsTheListAtOnce(t *testing.T) {
+	signIn := ""
+	t.Setenv("MODMUX_GITHUB_TOKEN", "")
+	client := NewClient(inMemory{&fakeCopilot{models: []string{"gpt-4o"}}},
+		func(context.Context) (string, error) { return signIn, nil })
+	if _, err := client.Models(t.Context(), 0); err == nil {
+		t.Error("no error without a sign-in")
 	}
-	ask()
-	fake.list = nil
-	fake.models = []string{"gpt-4o"}
-	ask()
-	client.Forget()
-	ask()
-	if got := fake.modelsAsked(); !slices.Equal(got, []string{defaultModel, defaultModel, "gpt-4o"}) {
-		t.Errorf("got %v", got)
+	signIn = fakeGitHubToken
+	if _, err := client.Models(t.Context(), 0); err != nil {
+		t.Error(err)
 	}
 }

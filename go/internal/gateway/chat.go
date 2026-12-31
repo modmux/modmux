@@ -10,6 +10,8 @@ import (
 	"github.com/modmux/modmux/go/internal/logfile"
 )
 
+var forOpenAI = copilot.ChatOptions{PassUnknownNames: true}
+
 func (g *Gateway) chatCompletions(c *call) answer {
 	switch body := c.body; {
 	case body.problem != "":
@@ -38,7 +40,7 @@ func (g *Gateway) chatCompletions(c *call) answer {
 			return g.streamChunks(c, client, request, chat.includesUsage())
 		})
 	}
-	response, err := g.copilot.Chat(c.ctx, request)
+	response, err := g.copilot.Chat(c.ctx, request, forOpenAI)
 	if err != nil {
 		return unavailableForOpenAI(err)
 	}
@@ -47,7 +49,7 @@ func (g *Gateway) chatCompletions(c *call) answer {
 
 func (g *Gateway) streamChunks(c *call, client io.Writer, request copilot.Request, includeUsage bool) error {
 	chunks := newChunkStream(request.Model, includeUsage)
-	for event, err := range g.copilot.Stream(c.ctx, request) {
+	for event, err := range g.copilot.Stream(c.ctx, request, forOpenAI) {
 		var data []byte
 		if err != nil {
 			data = toData(openAIErrorBody{openAIErrorDetail{err.Error(), "api_error", "service_unavailable"}})
@@ -86,7 +88,7 @@ func (g *Gateway) modelsFor(c *call, at endpoint) ([]string, error) {
 
 func (g *Gateway) resolveModel(c *call, requested string, at endpoint, settings *config.Config) (models []string, reason string, err error) {
 	return resolver{
-		models:   g.resolving.forResolving(c.ctx),
+		models:   g.modelsForResolving(c.ctx),
 		endpoint: at,
 		aliases:  settings.ModelMap,
 		isStrict: settings.ModelMappingPolicy == "strict",

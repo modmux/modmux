@@ -20,7 +20,7 @@ func TestSilenceBeforeTheAnswer(t *testing.T) {
 			<-r.Context().Done()
 		}}
 		start := time.Now()
-		_, err := NewClient(inMemory{fake}, signedIn).Chat(t.Context(), Request{Model: "gpt-4.1"})
+		_, err := NewClient(inMemory{fake}, signedIn).Chat(t.Context(), Request{Model: "gpt-4.1"}, ChatOptions{})
 		if err != errTimedOut || time.Since(start) != maxSilence {
 			t.Errorf("got %v after %v", err, time.Since(start))
 		}

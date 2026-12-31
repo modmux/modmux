@@ -236,7 +236,7 @@ func TestRefusedTokenIsReplacedOnce(t *testing.T) {
 		{"none", "Error: authentication_error (HTTP 401) — unauthorized", 3},
 	} {
 		accepted = step.accepted
-		answer, err := client.Chat(t.Context(), Request{Model: "gpt-4o"})
+		answer, err := client.Chat(t.Context(), Request{Model: "gpt-4o"}, ChatOptions{})
 		if err != nil || answer.Content[0].Text != step.want {
 			t.Errorf("%s: got %v, %v", step.accepted, answer, err)
 		}
@@ -256,7 +256,7 @@ func TestListOfModelsIsAskedForAgainWithANewToken(t *testing.T) {
 		}
 		sendJSON(w, map[string]any{"data": []Model{{ID: "gpt-4o"}}})
 	}
-	models, err := newTestClient(t, fake).Models(t.Context())
+	models, err := newTestClient(t, fake).Models(t.Context(), 0)
 	if err != nil || len(models) != 1 {
 		t.Errorf("got %v, %v", models, err)
 	}
@@ -384,13 +384,13 @@ func TestTokenIsKeptWhenItsRequestIsCancelled(t *testing.T) {
 		answer: func(w http.ResponseWriter, _ *http.Request) { sendText(w, "ok") },
 	}
 	client := newTestClient(t, fake)
-	if _, err := client.Chat(ctx, Request{Model: "gpt-4o"}); !errors.Is(err, context.Canceled) {
+	if _, err := client.Chat(ctx, Request{Model: "gpt-4o"}, ChatOptions{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v", err)
 	}
 	if len(fake.sentTo(chatURL)) != 0 {
 		t.Error("asked for an answer that nobody waits for")
 	}
-	if _, err := client.Chat(t.Context(), Request{Model: "gpt-4o"}); err != nil {
+	if _, err := client.Chat(t.Context(), Request{Model: "gpt-4o"}, ChatOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(fake.sentTo(tokenURL)); got != 1 {

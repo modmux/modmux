@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -184,34 +183,18 @@ func TestForgetSignIn(t *testing.T) {
 
 func TestModelListWhileCopilotIsDown(t *testing.T) {
 	fake := &fakeCopilot{models: offers("gpt-4o"), answer: replyHello}
-	g := newTestGateway(t, fake, validSignIn, "")
+	g := newTestGateway(t, fake, validSignIn, `{"modelMappingPolicy":"strict"}`)
 	synctest.Test(t, func(t *testing.T) {
-		ids := func() []string {
-			var ids []string
-			for _, model := range g.resolving.forResolving(t.Context()) {
-				ids = append(ids, model.ID)
-			}
-			return ids
-		}
-		ids()
-		g.routing.forRouting(t.Context(), config.Default().AutoRouting)
+		ask(g, "GET", "/v1/models", "")
 		fake.isDown = true
 		time.Sleep(resolvingTTL + time.Second)
-		if got := ids(); got != nil {
-			t.Errorf("resolves with an old list: %v", got)
+		expect(t, ask(g, "GET", "/v1/models", ""), http.StatusOK, `"id":"gpt-4o"`)
+		expect(t, ask(g, "POST", "/v1/responses", `{"model":"gpt-99","input":"Hi"}`), http.StatusBadRequest, "gpt-99")
+		if fake.listRequests != 2 {
+			t.Errorf("asked %d times, want 2", fake.listRequests)
 		}
-		if got := g.routing.forRouting(t.Context(), config.Default().AutoRouting); len(got) != 1 {
-			t.Errorf("routes without the old list: %v", got)
-		}
-		requests := fake.listRequests
-		ids()
-		if fake.listRequests != requests {
-			t.Error("asked again at once")
-		}
-		fake.isDown = false
-		time.Sleep(resolvingTTL)
-		if got := ids(); !slices.Equal(got, []string{"gpt-4o"}) {
-			t.Errorf("does not recover: %v", got)
+		if got := g.modelsForRouting(t.Context(), config.AutoRouting{CatalogTTLMs: 60_000}); got != nil {
+			t.Errorf("uses an old list although the settings do not allow it: %v", got)
 		}
 	})
 }
