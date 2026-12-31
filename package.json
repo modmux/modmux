@@ -6,11 +6,11 @@
   "type": "module",
   "scripts": {
     "check": "deno check",
-    "compile": "deno run -A scripts/compile.ts",
     "compile:bun": "bun scripts/compile-bun.ts",
     "dev": "bun --use-system-ca cli/src/bun/main.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
+    "install-from-source": "bun scripts/install-from-source.ts",
     "lint": "oxlint && deno lint",
     "quality": "pnpm lint && pnpm fmt:check && pnpm check && pnpm typecheck && pnpm test",
     "test": "vitest run",

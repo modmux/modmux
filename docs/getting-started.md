@@ -13,9 +13,12 @@ possible.
 
 ### From source
 
+You need [pnpm](https://pnpm.io/installation) and
+[Bun](https://bun.com/docs/installation) 1.5.0 or later.
+
 ```bash
 git clone https://github.com/modmux/modmux.git && cd modmux
-deno task install
+pnpm install-from-source
 ```
 
 ### Direct binary

@@ -273,8 +273,9 @@
               Install it, authenticate once, and reuse the endpoint everywhere.
             </h2>
             <p>
-              The fastest path is still from source. If you do not want the Deno
-              runtime on your machine, use a direct binary from GitHub Releases.
+              The fastest path is still from source, with pnpm and Bun. If you
+              do not want those on your machine, use a direct binary from GitHub
+              Releases.
             </p>
           </div>
 
@@ -283,18 +284,18 @@
               <div class="install-label">Recommended</div>
               <h3>From source</h3>
               <p>
-                Clone the repository and install globally with the current Deno
-                task. This is the easiest way to stay current while the project
-                is moving quickly.
+                Get pnpm and Bun 1.5.0 or later, clone the repository and
+                install globally. This is the easiest way to stay current while
+                the project is moving quickly.
               </p>
               <div class="code-block stacked">
                 <code>git clone https://github.com/modmux/modmux.git</code>
                 <code>cd modmux</code>
-                <code>deno task install</code>
+                <code>pnpm install-from-source</code>
                 <button
                   type="button"
                   class="copy-button"
-                  data-copy="git clone https://github.com/modmux/modmux.git && cd modmux && deno task install"
+                  data-copy="git clone https://github.com/modmux/modmux.git && cd modmux && pnpm install-from-source"
                 >
                   Copy
                 </button>
@@ -557,11 +558,10 @@
               </p>
             </details>
             <details>
-              <summary>Do I need Deno to use Modmux?</summary>
+              <summary>Do I need pnpm and Bun to use Modmux?</summary>
               <p>
-                Deno is only required for the recommended source install.
-                Downloading a direct binary from GitHub Releases does not
-                require it.
+                Only for the recommended source install. Downloading a direct
+                binary from GitHub Releases does not require them.
               </p>
             </details>
           </div>

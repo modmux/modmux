@@ -26,7 +26,22 @@ path. If needed, reinstall:
 
 ```bash
 git clone https://github.com/modmux/modmux.git && cd modmux
-deno task install
+pnpm install-from-source
+```
+
+If the installer says that it could not add Modmux to `PATH`, add the folder
+that it names yourself.
+
+## `deno task install` does not work
+
+Modmux no longer uses Deno. To install it from source, or to update an earlier
+install from source, get [pnpm](https://pnpm.io/installation) and
+[Bun](https://bun.com/docs/installation) 1.5.0 or later. Then run this in the
+`modmux` folder:
+
+```bash
+git pull
+pnpm install-from-source
 ```
 
 ## Modmux cannot write to your home folder
@@ -250,7 +265,7 @@ Modmux trusts the certificates in your system's certificate store. Ask your IT
 team for your organization's root certificate and install it there, then restart
 Modmux.
 
-### Versions up to 0.8.0 and installs from source
+### Versions up to 0.8.0, and installs with `deno task install`
 
 These use Deno. After `modmux start`, Modmux already uses the system's
 certificate store in the background, but the commands themselves need this
@@ -269,7 +284,7 @@ export DENO_TLS_CA_STORE=system
 
 The login service from `modmux install-service` does not get this variable. To
 work without the service, run `modmux uninstall-service` and then
-`modmux start`. Or install a release after 0.8.0.
+`modmux start`. Or install a release after 0.8.0, or install from source again.
 
 See
 [Deno's certificate store documentation](https://docs.deno.com/runtime/fundamentals/security/#certificate-stores)

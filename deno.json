@@ -20,8 +20,5 @@
   "fmt": {
     "exclude": ["**/*"]
   },
-  "tasks": {
-    "install": "deno run -A scripts/install-from-source.ts"
-  },
   "workspace": ["cli", "gateway", "platform", "providers"]
 }
