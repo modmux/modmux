@@ -320,6 +320,11 @@ export function clearTokenCache(): void {
   cacheGeneration++;
 }
 
+/** Makes the next {@link getToken} ask for a new token, if it would return `token`. */
+export function discardRefusedToken(token: string): void {
+  if (cachedToken?.token === token) cachedToken = null;
+}
+
 /**
  * Sends a request to Copilot with `token`. If Copilot refuses that token, sends
  * the request once more with a new one, which later calls of {@link getToken}
@@ -335,7 +340,6 @@ export async function sendWithToken(
   const response = await send(token);
   if (response.status !== 401) return response;
   await response.body?.cancel();
-  // Another request can have replaced it already.
-  if (cachedToken?.token === token) cachedToken = null;
+  discardRefusedToken(token);
   return await send((await getToken(opts)).token);
 }

@@ -2,7 +2,7 @@ import {
   SignInUnreadableError,
   TokenInvalidError,
 } from "../../gateway/src/errors.ts";
-import { getToken, sendWithToken } from "./token.ts";
+import { discardRefusedToken, getToken } from "./token.ts";
 import {
   COPILOT_API_VERSION,
   COPILOT_PLUGIN_VERSION,
@@ -114,8 +114,11 @@ export function findListedModelId(
 // Fetch
 // ---------------------------------------------------------------------------
 
-function requestModels(token: string): Promise<Response> {
-  return fetch("https://api.githubcopilot.com/models", {
+/** Copilot did not accept the token of a request for its models. */
+class TokenRefusedError extends Error {}
+
+async function requestModels(token: string): Promise<CopilotModel[]> {
+  const response = await fetch("https://api.githubcopilot.com/models", {
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
@@ -126,14 +129,13 @@ function requestModels(token: string): Promise<Response> {
     },
     signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
   });
-}
 
-async function readModels(response: Response): Promise<CopilotModel[]> {
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(
-      `Could not fetch model list from GitHub Copilot (HTTP ${response.status}).`,
-    );
+    const message = `Could not fetch model list from GitHub Copilot (HTTP ${response.status}).`;
+    if (response.status !== 401) throw new Error(message);
+    discardRefusedToken(token);
+    throw new TokenRefusedError(message);
   }
 
   const { data } = (await response.json()) as CopilotModelsResponse;
@@ -145,23 +147,27 @@ async function readModels(response: Response): Promise<CopilotModel[]> {
 
 /** Rejects at once for a short time after a failure. */
 async function fetchModels(opts?: { token?: string }): Promise<CopilotModel[]> {
-  if (opts?.token) return readModels(await requestModels(opts.token));
+  if (opts?.token) return requestModels(opts.token);
   if (recentFailure && Date.now() < recentFailure.retryAt) {
     throw recentFailure.error;
   }
 
   const generation = cacheGeneration;
   const isCurrent = () => generation === cacheGeneration;
-  try {
+  const shareRequest = async () => {
     // Not shared: it can wait for the user to unlock the credential store.
     const { token } = await getToken();
-    const loadModels = () =>
-      sendWithToken(token, requestModels).then(readModels);
-    if (!isCurrent()) return await loadModels();
-    pendingModels ??= loadModels().finally(() => {
+    if (!isCurrent()) return await requestModels(token);
+    pendingModels ??= requestModels(token).finally(() => {
       if (isCurrent()) pendingModels = null;
     });
-    const models = await pendingModels;
+    return await pendingModels;
+  };
+  try {
+    const models = await shareRequest().catch((error: unknown) => {
+      if (error instanceof TokenRefusedError) return shareRequest();
+      throw error;
+    });
     if (isCurrent()) lastModels = models;
     return models;
   } catch (error) {

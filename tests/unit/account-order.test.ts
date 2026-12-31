@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { SubscriptionRequiredError, TokenInvalidError } from "@modmux/gateway";
 import { ensureAuthenticated } from "@modmux/cli";
 import { resolveModelForEndpoint } from "@modmux/gateway";
-import { getToken } from "@modmux/providers";
+import { fetchModelList, getToken } from "@modmux/providers";
 import type { AuthToken } from "../../gateway/src/token.ts";
 import { hideSavedSignIn, tokenResponse } from "../support/copilot.ts";
 import { useTempHome } from "../support/temp-dir.ts";
@@ -169,4 +169,28 @@ test("models work at once after the credential store is unlocked", async () => {
     ),
   );
   expect(await strategy()).toBe("exact");
+});
+
+test("a locked credential store does not hold up requests that have a token", async () => {
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    if (!url.endsWith("/models")) {
+      return Promise.resolve(tokenResponse({ token: `copilot-${++tokens}` }));
+    }
+    const authorization = new Headers(init.headers).get("Authorization");
+    return Promise.resolve(
+      authorization === "Bearer copilot-1"
+        ? new Response(null, { status: 401 })
+        : Response.json({ data: [{ id: "gpt-4o" }] }),
+    );
+  });
+  let tokens = 0;
+  await getToken();
+  const unlocked = Promise.withResolvers<AuthToken>();
+  fakes.load.mockReturnValueOnce(unlocked.promise);
+  const waiting = fetchModelList();
+  await vi.waitFor(() => expect(fakes.load).toHaveBeenCalledTimes(2));
+
+  expect(await fetchModelList()).toEqual(["gpt-4o"]);
+  unlocked.resolve(savedSignIn());
+  expect(await waiting).toEqual(["gpt-4o"]);
 });
