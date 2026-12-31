@@ -279,8 +279,8 @@ export async function resolveModelCandidates(
     requestedModel,
     new Set(models.map(({ id }) => id)),
   );
-  const chatModels = models.filter(({ id }) => chat.has(id));
-  const offered = chatModels.length > 0 ? chatModels : models;
+  const usable = models.filter(({ id }) => chat.has(id) || responses.has(id));
+  const offered = usable.length > 0 ? usable : models;
   return chooseModels(
     requestedModel,
     listedModel,

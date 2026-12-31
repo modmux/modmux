@@ -84,9 +84,9 @@ export async function resolveModelForEndpoint(
     };
   }
 
-  const replacements = endpoint === "responses" ? sets.responses : sets.chat;
   // For a chat, Modmux translates to the Responses API if it has to.
-  const usable = sets.responses.union(replacements);
+  const usable =
+    endpoint === "responses" ? sets.responses : sets.chat.union(sets.responses);
 
   if (policy === "strict") {
     if (usable.has(requestedModel)) {
@@ -108,7 +108,7 @@ export async function resolveModelForEndpoint(
   }
 
   // 2. The requested model itself, in any spelling, and then similar ones.
-  const offered = sets.all.filter(({ id }) => replacements.has(id));
+  const offered = sets.all.filter(({ id }) => usable.has(id));
   const listedModel = findListedModelId(requestedModel, usable);
   if (listedModel !== null) {
     return {

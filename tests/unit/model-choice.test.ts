@@ -236,14 +236,57 @@ describe.each(Object.entries(ENDPOINTS))("%s", (path, modelsToTry) => {
   });
 });
 
-test("only models that work on the endpoint are chosen", async () => {
-  offer([
-    { id: "gpt-6.1-terra", supported_endpoints: ["/responses"] },
-    { id: "gpt-5.2" },
-  ]);
-  const { "/v1/messages": messages, "/v1/responses": responses } = ENDPOINTS;
-  expect((await messages("gpt-4o"))[0]).toBe("gpt-5.2");
-  expect((await responses("gpt-4o"))?.[0]).toBe("gpt-6.1-terra");
+describe("with models that Copilot has on different endpoints", () => {
+  const responsesOnly = ["/responses", "ws:/responses"];
+  const chatOnly = undefined;
+  const versatile = { model_picker_category: "versatile" };
+
+  test.each(["/v1/messages", "/v1/chat/completions"] as const)(
+    "%s chooses the newest one with text",
+    async (path) => {
+      offer([
+        {
+          id: "gpt-7-image",
+          supported_endpoints: ["/images/generations"],
+          ...versatile,
+        },
+        {
+          id: "gpt-7-luna-decisions",
+          supported_endpoints: ["/v1/decisions"],
+          model_picker_category: "lightweight",
+        },
+        {
+          id: "gpt-6.2-sol",
+          supported_endpoints: responsesOnly,
+          model_picker_category: "powerful",
+        },
+        {
+          id: "gpt-6.1-terra",
+          supported_endpoints: responsesOnly,
+          ...versatile,
+        },
+        {
+          id: "gpt-6-luna",
+          supported_endpoints: responsesOnly,
+          model_picker_category: "lightweight",
+        },
+        { id: "gpt-4.1", supported_endpoints: chatOnly, ...versatile },
+        { id: "gpt-4o-mini-2024-07-18", supported_endpoints: chatOnly },
+      ]);
+      const first = async (name: string) => (await ENDPOINTS[path](name))?.[0];
+      expect(await first("gpt-4o")).toBe("gpt-6.1-terra");
+      expect(await first("gpt-5-mini")).toBe("gpt-6-luna");
+      expect(await first("gpt-6-sol")).toBe("gpt-6.2-sol");
+      expect(await first("gpt-4.1")).toBe("gpt-4.1");
+      const all = await ENDPOINTS[path]("gpt-4o");
+      expect(all?.join()).not.toMatch(/image|decisions/);
+    },
+  );
+
+  test("/v1/responses chooses none that are only for chat", async () => {
+    offer([{ id: "gpt-5.2", supported_endpoints: ["/chat/completions"] }]);
+    expect(await ENDPOINTS["/v1/responses"]("gpt-4o")).toEqual(["gpt-4o"]);
+  });
 });
 
 test("a user's own name can stand for the default", async () => {
