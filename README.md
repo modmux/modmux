@@ -17,6 +17,10 @@ Website: https://modmux.dev/
 
 ## Install
 
+> These pages are for Modmux 0.9.0 and for installs from source. For the 0.8.0
+> release, see
+> [its own docs](https://github.com/modmux/modmux/tree/v0.8.0/docs).
+
 <details>
 <summary>📖 Recommended: from source</summary>
 
@@ -28,16 +32,17 @@ git clone https://github.com/modmux/modmux.git && cd modmux
 pnpm install-from-source
 ```
 
-If the install location is not already in your `PATH`, add it first.
+If your terminal then cannot find `modmux`, see
+[Check the install](./docs/getting-started.md#check-the-install).
 
 </details>
 
 <details>
 <summary>📖 Direct binary</summary>
 
-Download a platform build from
-[GitHub Releases](https://github.com/modmux/modmux/releases). See the
-[minimum systems](./docs/getting-started.md#direct-binary).
+Download a file from
+[GitHub Releases](https://github.com/modmux/modmux/releases). See
+[which file to use and where to put it](./docs/getting-started.md#direct-binary).
 
 </details>
 
@@ -56,13 +61,16 @@ mise use -g github:modmux/modmux@latest
 # Start the local proxy and complete GitHub auth on first run
 modmux start
 
-# Point an agent at Modmux
+# Point an agent at Modmux (Codex needs one more step, see below)
 modmux configure claude-code
 
 # Check service state, auth, and configured agents
 modmux status
 modmux doctor
 ```
+
+Codex works only after you
+[turn on the model `auto`](./docs/getting-started.md#codex).
 
 Modmux binds to localhost and starts at port `11435`. If that port is already in
 use, it scans upward for an available port. Use `modmux status` to confirm the
@@ -75,11 +83,16 @@ active endpoint.
 | `modmux`                     | Open the TUI on a TTY, or print status on a non-TTY |
 | `modmux start`               | Start the background proxy service                  |
 | `modmux stop`                | Stop the background proxy service                   |
-| `modmux status`              | Show service and auth state                         |
+| `modmux restart`             | Restart it, for example after changing a setting    |
+| `modmux status`              | Show service, auth and quota state                  |
+| `modmux auth login`          | Sign in to GitHub, or change the account            |
+| `modmux auth logout`         | Delete the saved sign-in                            |
 | `modmux doctor`              | Scan supported agents and show recent errors        |
 | `modmux configure <agent>`   | Configure a supported agent                         |
 | `modmux unconfigure <agent>` | Restore a supported agent's previous config         |
 | `modmux models`              | List available Copilot-backed models                |
+| `modmux install-service`     | Start Modmux at login                               |
+| `modmux upgrade`             | Install the latest release                          |
 | `modmux --help`              | Show the full command list                          |
 
 ## Local endpoints
@@ -131,12 +144,12 @@ Recently shipped features and improvements:
 
 Next phase of development:
 
-| Feature                  | Specs | Impact                                                   |
-| ------------------------ | ----- | -------------------------------------------------------- |
-| **Ollama Fallback**      | 027   | Graceful degradation when Copilot is down                |
-| **Auto Model Selection** | 028   | Request `auto` and Modmux chooses Haiku, Sonnet, or Opus |
-| **Smart Classification** | 029   | Use local models to refine Auto tier selection           |
-| **Cost Visibility**      | 030   | Estimate usage and cost in `modmux status`               |
+| Feature                  | Specs | Impact                                                  |
+| ------------------------ | ----- | ------------------------------------------------------- |
+| **Ollama Fallback**      | 027   | Graceful degradation when Copilot is down               |
+| **Auto Model Selection** | 028   | Request `auto` and Modmux chooses; off by default today |
+| **Smart Classification** | 029   | Use local models to refine Auto tier selection          |
+| **Cost Visibility**      | 030   | Estimate usage and cost in `modmux status`              |
 
 For more detail, see the [specs folder](./specs) and
 [contribution guide](./CONTRIBUTING.md).
@@ -149,6 +162,8 @@ For more detail, see the [specs folder](./specs) and
   first request
 - [Custom LLM guide](./docs/custom-llm.md) — connect SDKs and tools to Modmux's
   local endpoint
+- [Settings](./docs/settings.md) — the settings file and environment variables
+- [Mise integration](./docs/mise-integration.md) — install and update with Mise
 - [Troubleshooting](./docs/troubleshooting.md) — common fixes and diagnostic
   commands
 - [API reference](./docs/api/README.md) — endpoint reference

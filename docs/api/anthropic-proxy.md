@@ -42,7 +42,8 @@ Each message in the `messages` array has:
 
 #### Content Blocks
 
-Content can be a simple string or an array of content blocks:
+Content can be a simple string or an array of content blocks. Modmux leaves out
+other blocks, such as images, without saying so.
 
 **Text Block:**
 
@@ -248,12 +249,12 @@ Control tool usage with `tool_choice`:
 
 ### Usage Object
 
-| Field                         | Type   | Description             |
-| ----------------------------- | ------ | ----------------------- |
-| `input_tokens`                | number | Tokens in the request   |
-| `output_tokens`               | number | Tokens in the response  |
-| `cache_read_input_tokens`     | number | Tokens read from cache  |
-| `cache_creation_input_tokens` | number | Tokens written to cache |
+| Field                         | Type   | Description            |
+| ----------------------------- | ------ | ---------------------- |
+| `input_tokens`                | number | Tokens in the request  |
+| `output_tokens`               | number | Tokens in the response |
+| `cache_read_input_tokens`     | number | Always 0               |
+| `cache_creation_input_tokens` | number | Always 0               |
 
 ### Stop Reasons
 
@@ -262,7 +263,7 @@ Control tool usage with `tool_choice`:
 | `end_turn`   | Natural end of response     |
 | `max_tokens` | Hit max_tokens limit        |
 | `tool_use`   | Response includes tool call |
-| `null`       | Response incomplete         |
+| `null`       | No reason, see below        |
 
 ## Streaming Response
 
@@ -270,8 +271,6 @@ When `stream: true` is set, the response is sent as Server-Sent Events:
 
 ```http
 Content-Type: text/event-stream
-Cache-Control: no-cache
-Connection: keep-alive
 
 event: message_start
 data: {"type": "message_start", "message": {"id": "msg_modmux_abc123", "type": "message", "role": "assistant", "model": "claude-3-5-sonnet-20241022", "usage": {"input_tokens": 25, "output_tokens": 0}}}
@@ -289,11 +288,14 @@ event: content_block_stop
 data: {"type": "content_block_stop", "index": 0}
 
 event: message_delta
-data: {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 150}}
+data: {"type": "message_delta", "delta": {"type": "stop_reason", "stop_reason": "end_turn"}, "usage": {"input_tokens": 25, "output_tokens": 150}}
 
 event: message_stop
 data: {"type": "message_stop"}
 ```
+
+A tool call starts with a `content_block_start` whose block has the type
+`tool_use`. Its input follows as `input_json_delta` parts.
 
 ### Stream Event Types
 
@@ -309,20 +311,14 @@ data: {"type": "message_stop"}
 
 ## Model Support
 
-The endpoint supports GitHub Copilot models through automatic model resolution.
-It also supports `model: "auto"` for server-side model arbitration when Auto
-routing is enabled in Modmux config.
+Use a name from `modmux models` or [`GET /v1/models`](./openai-proxy.md#models).
 
-Example resolution behavior:
+If Copilot does not have that model, Modmux uses a similar one, such as another
+Claude model for `claude-3-5-sonnet-20241022`. The `model` in the answer is
+still the one you asked for.
 
-| Requested Model              | Resolved To   |
-| ---------------------------- | ------------- |
-| `claude-3-5-sonnet-20241022` | `gpt-4o`      |
-| `claude-3-5-haiku-20241022`  | `gpt-4o-mini` |
-| `claude-3-opus-20240229`     | `o1-preview`  |
-
-You can also use GitHub Copilot model names directly (e.g., `gpt-4o`,
-`gpt-4o-mini`).
+The model `auto` lets Modmux choose. It is off by default: set
+[`autoRouting.enabled`](../settings.md) to `true` to use it.
 
 ## Error Responses
 
@@ -341,24 +337,33 @@ You can also use GitHub Copilot model names directly (e.g., `gpt-4o`,
 
 ### Service Errors
 
+For example, when nobody is signed in. The HTTP status is 503. With
+`stream: true`, it is 200, and the error comes as an `error` event.
+
 ```json
 {
   "type": "error",
   "error": {
     "type": "service_error",
-    "message": "Copilot unavailable",
+    "message": "Nobody is signed in to modmux. Run 'modmux auth login'.",
     "param": null
   }
 }
 ```
+
+### Errors from Copilot
+
+If Copilot refuses the request, the HTTP status is 200, and the text of the
+answer starts with `Error:`. The `stop_reason` is `null`, or `end_turn` with
+`stream: true`. An answer that Copilot filtered can also have `null`.
 
 ## cURL Examples
 
 ### Simple Request
 
 ```bash
-curl -X POST http://localhost:11435/v1/messages \\
-  -H "Content-Type: application/json" \\
+curl -X POST http://127.0.0.1:11435/v1/messages \
+  -H "Content-Type: application/json" \
   -d '{
     "model": "claude-3-5-sonnet-20241022",
     "messages": [
@@ -374,8 +379,8 @@ curl -X POST http://localhost:11435/v1/messages \\
 ### Streaming Request
 
 ```bash
-curl -X POST http://localhost:11435/v1/messages \\
-  -H "Content-Type: application/json" \\
+curl -X POST http://127.0.0.1:11435/v1/messages \
+  -H "Content-Type: application/json" \
   -d '{
     "model": "claude-3-5-sonnet-20241022",
     "messages": [
@@ -386,7 +391,7 @@ curl -X POST http://localhost:11435/v1/messages \\
     ],
     "max_tokens": 1500,
     "stream": true
-  }' \\
+  }' \
   --no-buffer
 ```
 

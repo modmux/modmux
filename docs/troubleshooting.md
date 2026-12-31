@@ -2,6 +2,10 @@
 
 Start here when Modmux is installed but not behaving as expected.
 
+> These pages are for Modmux 0.9.0 and for installs from source. For the 0.8.0
+> release, see
+> [its own docs](https://github.com/modmux/modmux/tree/v0.8.0/docs).
+
 ## Quick diagnostics
 
 These commands answer most first questions:
@@ -21,8 +25,14 @@ which modmux
 echo "$PATH"
 ```
 
-If you installed from source, make sure the install directory is on your shell
-path. If needed, reinstall:
+If you downloaded a release, check that the file is named `modmux` (`modmux.exe`
+on Windows), that you ran `chmod +x` on it on macOS or Linux, and that its
+folder is in `PATH`.
+
+To add the folder, see
+[Check the install](./getting-started.md#check-the-install).
+
+If you installed from source and the file is missing, install again:
 
 ```bash
 git clone https://github.com/modmux/modmux.git && cd modmux
@@ -97,7 +107,8 @@ modmux doctor
 ```
 
 If port `11435` is busy, Modmux scans upward for another available port. Use the
-port shown by `modmux status`.
+port shown by `modmux status`. Modmux then keeps that port. To go back, set
+`port` in `~/.modmux/config.json` and run `modmux restart`.
 
 The service from `modmux install-service` always uses the port in
 `~/.modmux/config.json`. If another program has that port, `modmux start` says
@@ -124,7 +135,9 @@ Check detection first:
 modmux doctor
 ```
 
-Then re-run the agent setup:
+Then re-run the agent setup. `modmux unconfigure` puts back the agent's config
+file as it was before `modmux configure`, or deletes the file if there was none.
+Copy any other changes that you made to it since then:
 
 ```bash
 modmux unconfigure claude-code
@@ -133,9 +146,14 @@ modmux configure claude-code
 
 If the agent is still missing or misconfigured:
 
-- confirm the agent is installed and on your system
+- confirm the agent is installed
 - close the agent before rewriting its config
 - make sure Modmux is running before configuring the agent
+
+## `"auto" model selection is not enabled`
+
+Codex shows this after `modmux configure codex`, until you
+[turn on the model `auto`](./getting-started.md#codex).
 
 ## Cline
 
@@ -183,31 +201,19 @@ curl -X POST http://127.0.0.1:11435/v1/chat/completions \
 
 If `modmux status` shows a different port, use that port instead.
 
-## `Usage: Not available (error)`
+If the answer's text starts with `Error:`, Copilot refused the request, and the
+text says why. `/v1/messages` and `/v1/chat/completions` send such an answer
+with the HTTP status 200.
 
-This usually means the GitHub quota backend is disabled, the quota backend is
-unsupported in your runtime, or quota lookup failed.
+## `Usage: Not available`
 
-Confirm `~/.modmux/config.json` includes:
+This is only about the quota display. The word in brackets says what is wrong:
 
-```json
-{
-  "copilotSdk": {
-    "backend": "sdk-direct"
-  }
-}
-```
-
-Then restart Modmux and inspect the log:
-
-```bash
-modmux stop
-modmux start
-tail -50 ~/.modmux/modmux.log
-```
-
-If the backend remains unavailable, inspect `~/.modmux/modmux.log` for quota
-lookup failures.
+- **`unauthenticated`:** you are not signed in, or GitHub refused your sign-in.
+  Run `modmux auth login`.
+- **`error`:** GitHub could not be reached or sent no quota for your account, or
+  Modmux could not read your sign-in. For the reason, run
+  `tail -50 ~/.modmux/modmux.log`.
 
 ## Modmux does not start at login
 

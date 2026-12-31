@@ -3,6 +3,10 @@
 [Mise](https://mise.jdx.dev/) is a polyglot tool manager. Use it to install
 modmux globally and keep it updated.
 
+> These pages are for Modmux 0.9.0 and for installs from source. For the 0.8.0
+> release, see
+> [its own docs](https://github.com/modmux/modmux/tree/v0.8.0/docs).
+
 ## Install
 
 ```bash
