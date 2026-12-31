@@ -29,10 +29,25 @@ const rounds = Number(process.argv[3] ?? 3);
 const SITE = 9911,
   PROXY = 9912,
   IDLE_MS = 4_000,
+  TIME_LIMIT_MS = 30_000,
   CONCURRENT = 8;
 const HOSTS = ["github.com", "api.github.com", "api.githubcopilot.com"];
 const EVENTS = { paced: 6, burst: 5000 };
 const now = () => performance.now();
+async function withTimeLimit(what, work) {
+  let timer;
+  const tooLate = new Promise((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`${what}: no end after ${TIME_LIMIT_MS} ms`)),
+      TIME_LIMIT_MS,
+    );
+  });
+  try {
+    return await Promise.race([work, tooLate]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const dir = mkdtempSync("/tmp/measure-");
 const cert = `${dir}/cert.pem`,
   key = `${dir}/key.pem`;
@@ -92,9 +107,11 @@ const json = (r, b) => {
 const site = createHttps(
   { cert: readFileSync(cert), key: readFileSync(key) },
   async (request, response) => {
-    const received = now();
     const parts = [];
     for await (const p of request) parts.push(p);
+    // Not when the headers arrive: a program that sends those before the body
+    // would hide the time it takes to send the body.
+    const received = now();
     const body = Buffer.concat(parts).toString();
     if (request.url === "/copilot_internal/v2/token")
       return json(response, {
@@ -142,7 +159,12 @@ const history = Array.from({ length: 200 }, (_, i) => ({
   role: i % 2 ? "assistant" : "user",
   content: `${i} ` + "Some code or tool output. ".repeat(80),
 }));
-async function ask(port, { pace = "paced", large = false } = {}) {
+const ask = (port, options = {}) =>
+  withTimeLimit(
+    `${port === SITE ? "Direct" : "Program"}, request ${JSON.stringify(options)}`,
+    timeRequest(port, options),
+  );
+async function timeRequest(port, { pace = "paced", large = false }) {
   const id = nextId++;
   const path = port === SITE ? "/chat/completions" : "/v1/messages";
   const messages = [
@@ -226,7 +248,7 @@ const memory = (pid, f) =>
   ) / 1024;
 const running = new Set();
 process.on("exit", () => {
-  for (const daemon of running) daemon.kill();
+  for (const daemon of running) daemon.kill("SIGKILL");
 });
 const results = new Map();
 const record = (metric, ...v) =>
@@ -251,7 +273,7 @@ for (let i = 0; i < 23; i++) {
     env: env(dir, 1),
     stdio: "ignore",
   });
-  const [code] = await once(child, "exit");
+  const [code] = await withTimeLimit("--version", once(child, "exit"));
   if (code !== 0) throw new Error(`--version: exit ${code}`);
   if (i > 2) record("startup: --version, ms", now() - started);
 }
@@ -276,7 +298,7 @@ async function startDaemon(port) {
   });
   running.add(daemon);
   daemon.once("exit", () => running.delete(daemon));
-  while (!(await healthy(port))) {
+  while (!(await withTimeLimit("/health", healthy(port)))) {
     if (now() - started > 10_000) throw new Error("did not start");
     await sleep(1);
   }
@@ -285,7 +307,7 @@ async function startDaemon(port) {
 async function stopDaemon(daemon) {
   const exited = once(daemon, "exit");
   daemon.kill();
-  await exited;
+  await withTimeLimit("Stopping", exited);
 }
 
 for (let i = 0; i < 15; i++) {
