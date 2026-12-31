@@ -14,6 +14,7 @@ import type {
 } from "./types.ts";
 import type {
   ContentBlock,
+  ImageContentBlock,
   Message,
   ProxyRequest,
   ProxyResponse,
@@ -33,7 +34,7 @@ import { generateMessageId } from "./types.ts";
 /**
  * Convert an OpenAI /v1/chat/completions request to an Anthropic ProxyRequest.
  * System and developer messages are extracted and joined as the `system` field.
- * Parts that have no text, such as images, are left out.
+ * Parts other than text and images are left out.
  * The model name is passed through as-is (caller resolves aliases before here).
  */
 export function openAIToAnthropic(req: OpenAIChatRequest): ProxyRequest {
@@ -46,7 +47,7 @@ export function openAIToAnthropic(req: OpenAIChatRequest): ProxyRequest {
     } else if (msg.role === "user") {
       messages.push({
         role: "user",
-        content: toAnthropicTextContent(msg.content),
+        content: toAnthropicContent(msg.content),
       });
     } else if (msg.role === "assistant") {
       messages.push({
@@ -60,7 +61,7 @@ export function openAIToAnthropic(req: OpenAIChatRequest): ProxyRequest {
           {
             type: "tool_result",
             tool_use_id: msg.tool_call_id,
-            content: toAnthropicTextContent(msg.content),
+            content: toAnthropicContent(msg.content),
           },
         ],
       });
@@ -70,7 +71,9 @@ export function openAIToAnthropic(req: OpenAIChatRequest): ProxyRequest {
   return {
     model: req.model,
     messages,
-    max_tokens: req.max_tokens ?? 4096,
+    max_tokens: req.max_tokens,
+    max_completion_tokens: req.max_completion_tokens,
+    reasoning_effort: req.reasoning_effort,
     system: systemParts.length > 0 ? systemParts.join("\n") : undefined,
     stream: req.stream ?? false,
     temperature: req.temperature,
@@ -344,12 +347,25 @@ export function anthropicStreamEventToOpenAI(
   }
 }
 
-function toAnthropicTextContent(
+function toAnthropicContent(
   content: OpenAIChatRequestMessage["content"],
-): string | TextContentBlock[] {
-  return Array.isArray(content)
-    ? textsOf(content).map(toTextBlock)
-    : (content ?? "");
+): string | (TextContentBlock | ImageContentBlock)[] {
+  if (!Array.isArray(content)) return content ?? "";
+  return content.flatMap((part): (TextContentBlock | ImageContentBlock)[] => {
+    if (part.type === "image_url") {
+      const url = part.image_url?.url;
+      return url ? [toImageBlock(url)] : [];
+    }
+    return textsOf([part]).map(toTextBlock);
+  });
+}
+
+function toImageBlock(url: string): ImageContentBlock {
+  const inline = url.match(/^data:([^;,]+);base64,/);
+  if (!inline) return { type: "image", source: { type: "url", url } };
+  const [prefix, media_type] = inline;
+  const data = url.slice(prefix.length);
+  return { type: "image", source: { type: "base64", media_type, data } };
 }
 
 function textsOf(content: OpenAIChatRequestMessage["content"]): string[] {
@@ -453,6 +469,8 @@ function stopReasonToFinishReason(
       return "length";
     case "tool_use":
       return "tool_calls";
+    case "refusal":
+      return "content_filter";
     default:
       return null;
   }

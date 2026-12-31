@@ -70,10 +70,7 @@ export interface ModmuxConfig {
   port: number;
   /** Log level for ~/.modmux/modmux.log. Default: "info". */
   logLevel: LogLevel;
-  /**
-   * User-defined model alias overrides.
-   * Merged over DEFAULT_MODEL_MAP at runtime. User entries win.
-   */
+  /** The user's own names for models. */
   modelMap: Record<string, string>;
   /** Per-agent configuration records. */
   agents: ConfigEntry[];

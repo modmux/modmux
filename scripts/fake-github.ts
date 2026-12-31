@@ -11,7 +11,7 @@ export const GITHUB_TOKEN = "ghp_made_up_for_smoke_tests";
 export const ANSWER = ["Hello", " from Copilot"] as const;
 const COPILOT_TOKEN = "tid=made-up-for-smoke-tests";
 const HOSTS = ["github.com", "api.github.com", "api.githubcopilot.com"];
-const HOUR_MS = 3_600_000;
+const DAY_S = 86_400;
 
 export interface FakeRelease {
   tag: string;
@@ -91,8 +91,8 @@ export async function startFakeGitHub(dir: string): Promise<FakeGitHub> {
         if (!known.some((token) => authorization === `token ${token}`)) break;
         return sendJson(response, {
           token: COPILOT_TOKEN,
-          expires_at: new Date(Date.now() + HOUR_MS).toISOString(),
-          refresh_in: 3000,
+          expires_at: Math.floor(Date.now() / 1000) + DAY_S,
+          refresh_in: DAY_S - 60,
         });
       }
       case "https://api.githubcopilot.com/models":

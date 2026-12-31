@@ -11,16 +11,13 @@ export const VSCODE_VERSION = "1.104.3";
 export const COPILOT_PLUGIN_VERSION = "0.26.7";
 export const COPILOT_API_VERSION = "2025-04-01";
 
-/** Default Copilot model used when the /models endpoint is unreachable. */
-export const DEFAULT_COPILOT_MODEL = "claude-sonnet-4-6";
-
 export interface CopilotToken {
   /** Bearer token value (e.g. "tid=abc123;...") */
   token: string;
-  /** Expiry as milliseconds since epoch (parsed from expires_at ISO string) */
-  expiresAt: number;
-  /** Seconds until refresh is recommended (from refresh_in field) */
-  refreshIn: number;
+  /** When it arrived, in milliseconds since epoch on this computer's clock */
+  receivedAt: number;
+  /** How long to use it before asking for a new one, in milliseconds */
+  keepForMs: number;
 }
 
 export interface OpenAIToolFunction {
@@ -141,6 +138,14 @@ export interface TextContentBlock {
   text: string;
 }
 
+export interface ImageContentBlock {
+  type: "image";
+  source:
+    | { type: "base64"; media_type: string; data: string }
+    | { type: "url"; url: string }
+    | { type: "file" };
+}
+
 export interface ToolUseContentBlock {
   type: "tool_use";
   id: string;
@@ -151,12 +156,13 @@ export interface ToolUseContentBlock {
 export interface ToolResultContentBlock {
   type: "tool_result";
   tool_use_id: string;
-  content: string | TextContentBlock[];
+  content: string | (TextContentBlock | ImageContentBlock)[];
   is_error?: boolean;
 }
 
 export type ContentBlock =
   | TextContentBlock
+  | ImageContentBlock
   | ToolUseContentBlock
   | ToolResultContentBlock;
 
@@ -189,6 +195,10 @@ export interface ProxyRequest {
   messages: Message[];
   system?: string;
   max_tokens?: number;
+  /** Counts reasoning too. Only for models that Copilot has on /responses alone. */
+  max_completion_tokens?: number;
+  /** Only for models that Copilot has on /responses alone. */
+  reasoning_effort?: string;
   temperature?: number;
   top_p?: number;
   tools?: Tool[];
@@ -202,7 +212,7 @@ export interface ProxyResponse {
   role: "assistant";
   content: ContentBlock[];
   model: string;
-  stop_reason: "end_turn" | "max_tokens" | "tool_use" | null;
+  stop_reason: "end_turn" | "max_tokens" | "tool_use" | "refusal" | null;
   stop_sequence: string | null;
   usage: {
     input_tokens: number;

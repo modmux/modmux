@@ -28,6 +28,8 @@ POST /v1/chat/completions
 
 Modmux ignores all other fields. Of a message, it passes on only the text and
 tool calls: it leaves out images without saying so.
+[Newer OpenAI models](#newer-openai-models) also get images and some more
+fields.
 
 ### Message Format
 
@@ -243,12 +245,13 @@ Unlike OpenAI, Modmux doesn't add `"usage": null` to the other chunks.
 
 ### Finish Reasons
 
-| Value        | Description            |
-| ------------ | ---------------------- |
-| `stop`       | Natural completion     |
-| `length`     | Hit max_tokens limit   |
-| `tool_calls` | Function call required |
-| `null`       | No reason, see below   |
+| Value            | Description                 |
+| ---------------- | --------------------------- |
+| `stop`           | Natural completion          |
+| `length`         | Hit max_tokens limit        |
+| `tool_calls`     | Function call required      |
+| `content_filter` | Copilot filtered the answer |
+| `null`           | No reason, see below        |
 
 ## Models
 
@@ -283,17 +286,47 @@ GET /v1/models
 ```
 
 The list has the models that Copilot offers your account. It also has `auto` if
-you [turned that on](../settings.md). If Modmux cannot get Copilot's list, those
-models are missing.
+you [turned that on](../settings.md). If Modmux cannot get Copilot's list, it
+uses the last one it got. Before it has one, those models are missing.
 
 ## Model Support
 
-If Copilot does not have the model you ask for, Modmux uses a similar one. The
-`model` in the answer usually says which one, but not always: Modmux can still
-change to another model when Copilot refuses the first or is not available.
+You can write a Claude name with a dot, with a dash or with a date:
+`claude-haiku-4.5`, `claude-haiku-4-5` and `claude-haiku-4-5-20251001` are the
+same model. The policy `strict` needs the name exactly as Copilot writes it.
+
+If Copilot has the model you ask for, Modmux uses it. Otherwise it chooses one
+from Copilot's list:
+
+| You ask for                                                    | You get                                              |
+| -------------------------------------------------------------- | ---------------------------------------------------- |
+| A Claude Haiku, Sonnet, Opus or Fable, such as `claude-3-opus` | The newest of the same kind                          |
+| Another Claude name                                            | The newest Sonnet                                    |
+| A small OpenAI model: mini, nano or Luna                       | The newest small model                               |
+| An OpenAI model with another kind in its name, such as Sol     | The newest of the same kind                          |
+| Another OpenAI name, such as `gpt-4o` or a Codex model         | The newest OpenAI model that Copilot calls versatile |
+| `default`                                                      | The same                                             |
+| Any other name                                                 | No replacement: Copilot decides                      |
+
+If there is no model of that kind, you get the newest Sonnet or versatile OpenAI
+model. Modmux chooses a preview model only if there is no finished model of that
+kind.
+
+If Copilot refuses a model or is not available, Modmux tries the others of the
+same kind, and then a cheaper kind or the newest Sonnet or versatile model. It
+does not change to an Opus, a Fable or an OpenAI model that Copilot calls
+powerful, unless you asked for that kind or there is nothing else.
+
+The `model` in the answer usually says which model was used, but not after
+Copilot refused the first one.
 
 To get an error for a model that is not in Copilot's list, run
 `modmux model-policy strict`.
+
+If Modmux has not been able to get Copilot's list yet, it sends the model you
+ask for, also with `strict`, and Copilot decides. It only changes Claude names
+to Copilot's spelling, such as `claude-sonnet-4-5-20250929` to
+`claude-sonnet-4.5`.
 
 To give models your own names, use [`modelMap`](../settings.md). It does not
 work together with `strict`.
@@ -302,6 +335,28 @@ The model `auto` lets Modmux choose, by the length of the request, its tools and
 some words in it. It is off by default: set
 [`autoRouting.enabled`](../settings.md) to `true` to use it. Until then, `auto`
 gets an error with HTTP status 400.
+
+## Newer OpenAI models
+
+Copilot has some models, such as its newer OpenAI ones, only on its Responses
+API. You can use them on `/v1/chat/completions` and
+[`/v1/messages`](./anthropic-proxy.md) too: Modmux translates the request and
+the answer. For these models:
+
+- **Token limit:** it includes the model's reasoning. An answer can stop with
+  `length` before it has any text, so set it high or leave it out. There is no
+  default. A limit below 16 becomes 16, the lowest that OpenAI accepts.
+- **More fields:** Modmux passes on `max_completion_tokens`, which replaces
+  `max_tokens`, and `reasoning_effort`. It leaves out the effort if it had to
+  choose another model, which can have other values.
+- **`temperature` and `top_p`:** Modmux leaves them out, because OpenAI can
+  refuse them when a model reasons.
+- **Images:** Modmux passes them on. Audio and files are left out.
+- **Reasoning:** it is not in the answer, and the model does not get it back
+  with the result of a tool.
+- **Refusals:** they are normal text in the answer.
+- **Errors:** they have Copilot's HTTP status, see
+  [below](#errors-from-copilot).
 
 ## Error Responses
 
@@ -338,6 +393,10 @@ For example, when nobody is signed in. The HTTP status is 503. With
 If Copilot refuses the request, the HTTP status is 200, and the text of the
 answer starts with `Error:`. The `finish_reason` is `null`, or `stop` with
 `stream: true`. An answer that Copilot filtered can also have `null`.
+
+For [newer OpenAI models](#newer-openai-models), you get Copilot's HTTP status
+and an error in the format above. With `stream: true`, the status is 200, and
+the error comes as a `data:` line without `[DONE]` after it.
 
 ## cURL Examples
 

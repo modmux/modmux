@@ -81,7 +81,9 @@ OpenAI-compatible endpoints return:
 
 If Copilot refuses a request to `/v1/messages` or `/v1/chat/completions`, Modmux
 does not use these shapes. It sends a normal answer with HTTP status 200, whose
-text starts with `Error:` and says why.
+text starts with `Error:` and says why. For
+[newer OpenAI models](./openai-proxy.md#newer-openai-models), it does use these
+shapes, with Copilot's HTTP status.
 
 ## Related docs
 

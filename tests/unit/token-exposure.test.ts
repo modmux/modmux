@@ -8,6 +8,7 @@ import {
   MacOSKeychainStore,
   WindowsCredentialManagerStore,
 } from "../../gateway/src/token.ts";
+import { handleForgetSignIn } from "../../gateway/src/forget-sign-in.ts";
 import {
   winCredDelete,
   winCredRead,
@@ -133,6 +134,14 @@ describe.skipIf(process.platform === "win32")("Credential Manager", () => {
     expect(await winCredRead("modmux")).toBe("saved");
     await installPowerShell("NOT_FOUND");
     vi.setSystemTime(Date.now() + 30_000);
+    expect(await winCredRead("modmux")).toBeNull();
+  });
+
+  test("reads again after the sign-in was forgotten", async () => {
+    await installPowerShell(stored);
+    expect(await winCredRead("modmux")).toBe("saved");
+    await installPowerShell("NOT_FOUND");
+    handleForgetSignIn(new Request("http://127.0.0.1", { method: "POST" }));
     expect(await winCredRead("modmux")).toBeNull();
   });
 

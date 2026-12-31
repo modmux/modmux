@@ -41,8 +41,13 @@ export interface FakeCopilot {
   models?: Partial<CopilotModel>[];
   /** Answers each chat or Responses request. Without it, they fail. */
   answer?: (request: Request) => Response | Promise<Response>;
-  /** Runs before it answers a request for a token or the list of models. */
-  beforeSetup?: (request: Request) => void | Promise<void>;
+  /**
+   * Runs before it answers a request for a token or the list of models. A
+   * response that it returns is sent instead of the usual answer.
+   */
+  beforeSetup?: (
+    request: Request,
+  ) => void | Response | Promise<void | Response>;
 }
 
 /**
@@ -61,7 +66,8 @@ export function stubCopilot({
   const answerCopilot = async (request: Request): Promise<Response> => {
     const { url } = request;
     if (url === TOKEN_URL || url === MODELS_URL) {
-      await beforeSetup?.(request);
+      const otherAnswer = await beforeSetup?.(request);
+      if (otherAnswer) return otherAnswer;
       return url === TOKEN_URL
         ? tokenResponse()
         : Response.json({ data: models });
@@ -97,12 +103,13 @@ function rejectOnAbort(signal: AbortSignal): Promise<never> {
   });
 }
 
-/** Copilot's answer to a valid GitHub token. */
-export function tokenResponse(): Response {
+/** Copilot's answer to a valid GitHub token, with other `fields` if given. */
+export function tokenResponse(fields: Record<string, unknown> = {}): Response {
   return Response.json({
     token: "tid=mock-copilot-token",
-    expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
-    refresh_in: 1500,
+    expires_at: Math.floor(Date.now() / 1000) + 24 * 60 * 60,
+    refresh_in: 86_340,
+    ...fields,
   });
 }
 

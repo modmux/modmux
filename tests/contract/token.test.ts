@@ -45,20 +45,17 @@ test("getToken() - with getGitHubToken option → uses provided token", async ()
 // ---------------------------------------------------------------------------
 
 test("getToken() - valid cache → returns cached token, zero fetch calls", async () => {
+  vi.stubEnv("MODMUX_GITHUB_TOKEN", FAKE_GITHUB_TOKEN);
   let callCount = 0;
   vi.stubGlobal("fetch", () => {
     callCount++;
     return Promise.resolve(tokenResponse());
   });
 
-  await getToken({
-    getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
-  });
+  await getToken();
   callCount = 0;
 
-  const token = await getToken({
-    getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
-  });
+  const token = await getToken();
   assertEquals(callCount, 0, "fetch should not be called when cache is valid");
   assertEquals(typeof token.token, "string");
 });

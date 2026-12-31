@@ -38,7 +38,8 @@ For the model, use a name from `modmux models`. If Copilot does not have the
 model that a request asks for, Modmux uses a similar one.
 
 On `/v1/chat/completions` and `/v1/messages`, Modmux leaves out images without
-saying so.
+saying so, except for
+[newer OpenAI models](./api/openai-proxy.md#newer-openai-models).
 
 ## 3. Configure your client or tool
 

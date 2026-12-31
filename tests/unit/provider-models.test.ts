@@ -1,7 +1,16 @@
 import { test } from "vitest";
 import { assertEquals } from "@std/assert";
 import { clearTokenCache } from "@modmux/providers";
-import { resolveModelCandidates } from "../../providers/src/models.ts";
+import {
+  inCopilotSpelling,
+  resolveModelCandidates,
+} from "../../providers/src/models.ts";
+
+async function modelsToTry(
+  ...args: Parameters<typeof resolveModelCandidates>
+): Promise<string[]> {
+  return (await resolveModelCandidates(...args)).map(({ id }) => id);
+}
 
 function makeModelsResponse(ids: string[]): Response {
   return new Response(
@@ -37,7 +46,7 @@ function withModelsStub(ids: string[], fn: () => Promise<void>): Promise<void> {
 
 test("resolveModelCandidates normalizes dashed Claude ids to live dotted ids", async () => {
   await withModelsStub(["claude-sonnet-4.6", "claude-sonnet-4.5"], async () => {
-    const candidates = await resolveModelCandidates("claude-sonnet-4-6", {
+    const candidates = await modelsToTry("claude-sonnet-4-6", {
       token: "tid=test-copilot-token",
     });
 
@@ -47,7 +56,7 @@ test("resolveModelCandidates normalizes dashed Claude ids to live dotted ids", a
 
 test("resolveModelCandidates maps legacy Claude family aliases to live dotted ids", async () => {
   await withModelsStub(["claude-haiku-4.5", "claude-sonnet-4.5"], async () => {
-    const candidates = await resolveModelCandidates("claude-3-5-haiku", {
+    const candidates = await modelsToTry("claude-3-5-haiku", {
       token: "tid=test-copilot-token",
     });
 
@@ -59,7 +68,7 @@ test("resolveModelCandidates maps generic opus alias to latest live Opus model",
   await withModelsStub(
     ["claude-opus-4.7", "claude-opus-4.8", "claude-sonnet-4.6"],
     async () => {
-      const candidates = await resolveModelCandidates("opus", {
+      const candidates = await modelsToTry("opus", {
         token: "tid=test-copilot-token",
       });
 
@@ -76,11 +85,47 @@ test("resolveModelCandidates falls back from generic opus alias to latest live S
   await withModelsStub(
     ["claude-sonnet-4.5", "claude-sonnet-4.6", "claude-haiku-4.5"],
     async () => {
-      const candidates = await resolveModelCandidates("opus", {
+      const candidates = await modelsToTry("opus", {
         token: "tid=test-copilot-token",
       });
 
-      assertEquals(candidates, ["claude-sonnet-4.6", "claude-sonnet-4.5"]);
+      assertEquals(candidates, [
+        "claude-sonnet-4.6",
+        "claude-sonnet-4.5",
+        "claude-haiku-4.5",
+      ]);
+    },
+  );
+});
+
+test.each([
+  ["claude-sonnet-4-5-20250929", "claude-sonnet-4.5"],
+  ["claude-opus-4-6", "claude-opus-4.6"],
+  ["claude-sonnet-4.5", "claude-sonnet-4.5"],
+  ["claude-sonnet-4-20250514", "claude-sonnet-4"],
+  ["claude-sonnet-4-0", "claude-sonnet-4"],
+  ["claude-sonnet-4.5-20250929", "claude-sonnet-4.5"],
+  ["claude-opus-4-6-fast", "claude-opus-4.6-fast"],
+  ["claude-3-5-haiku-20241022", "claude-3-5-haiku-20241022"],
+  ["sonnet", "sonnet"],
+  ["gpt-4o-2024-11-20", "gpt-4o-2024-11-20"],
+])("inCopilotSpelling writes %s as %s", (requested, expected) => {
+  assertEquals(inCopilotSpelling(requested), expected);
+});
+
+test.each([
+  ["claude-3-5-sonnet-20241022", "claude-sonnet-4.6"],
+  ["claude-3-7-sonnet-20250219", "claude-sonnet-4.6"],
+  ["claude-3-haiku-20240307", "claude-sonnet-4.6"],
+  ["claude-3-opus-20240229", "claude-opus-4.5"],
+])("the retired %s becomes %s", async (requested, expected) => {
+  await withModelsStub(
+    ["claude-sonnet-4.6", "claude-sonnet-4.5", "claude-opus-4.5"],
+    async () => {
+      const [first] = await modelsToTry(requested, {
+        token: "tid=test-copilot-token",
+      });
+      assertEquals(first, expected);
     },
   );
 });

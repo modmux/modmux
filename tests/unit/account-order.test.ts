@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { SubscriptionRequiredError, TokenInvalidError } from "@modmux/gateway";
 import { ensureAuthenticated } from "@modmux/cli";
 import { resolveModelForEndpoint } from "@modmux/gateway";
-import { getToken } from "@modmux/providers";
+import { fetchModelList, getToken } from "@modmux/providers";
 import type { AuthToken } from "../../gateway/src/token.ts";
 import { hideSavedSignIn, tokenResponse } from "../support/copilot.ts";
 import { useTempHome } from "../support/temp-dir.ts";
@@ -98,6 +98,16 @@ describe("with a modmux sign-in", () => {
     },
   );
 
+  test("needs no second token if another request got one meanwhile", async () => {
+    const slowRead = Promise.withResolvers<AuthToken>();
+    fakes.load.mockReturnValueOnce(slowRead.promise);
+    const slow = getToken();
+    const token = await getToken();
+    slowRead.resolve(savedSignIn());
+    expect(await slow).toBe(token);
+    expectOnlySent(SAVED);
+  });
+
   test("uses no other account if it cannot be read", async () => {
     fakes.load.mockRejectedValue(new Error("Your keyring is locked"));
     await expect(getToken()).rejects.toThrow("Your keyring is locked");
@@ -148,7 +158,7 @@ test("models work at once after the credential store is unlocked", async () => {
       .strategy;
   fakes.load.mockRejectedValue(new Error("The Keychain is locked."));
   await expect(getToken()).rejects.toThrow("The Keychain is locked.");
-  expect(await strategy()).toBe("strict-reject");
+  expect(await strategy()).toBe("passthrough");
 
   fakes.load.mockResolvedValue(savedSignIn());
   vi.stubGlobal("fetch", (url: string) =>
@@ -159,4 +169,28 @@ test("models work at once after the credential store is unlocked", async () => {
     ),
   );
   expect(await strategy()).toBe("exact");
+});
+
+test("a locked credential store does not hold up requests that have a token", async () => {
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    if (!url.endsWith("/models")) {
+      return Promise.resolve(tokenResponse({ token: `copilot-${++tokens}` }));
+    }
+    const authorization = new Headers(init.headers).get("Authorization");
+    return Promise.resolve(
+      authorization === "Bearer copilot-1"
+        ? new Response(null, { status: 401 })
+        : Response.json({ data: [{ id: "gpt-4o" }] }),
+    );
+  });
+  let tokens = 0;
+  await getToken();
+  const unlocked = Promise.withResolvers<AuthToken>();
+  fakes.load.mockReturnValueOnce(unlocked.promise);
+  const waiting = fetchModelList();
+  await vi.waitFor(() => expect(fakes.load).toHaveBeenCalledTimes(2));
+
+  expect(await fetchModelList()).toEqual(["gpt-4o"]);
+  unlocked.resolve(savedSignIn());
+  expect(await waiting).toEqual(["gpt-4o"]);
 });

@@ -32,6 +32,8 @@ modmux/
 ├── providers/             # GitHub Copilot API client
 │   └── src/
 │       ├── client.ts      # API client + fetchWithRetry (429 exponential backoff)
+│       ├── model-choice.ts # Which model to use instead of a missing one
+│       ├── responses-translate.ts # Chats for models that are only on /responses
 │       ├── models.ts      # Model ID resolution + fetchModelList()
 │       └── token.ts       # Token management
 ├── docs/                  # User documentation
@@ -43,7 +45,7 @@ modmux/
 │   ├── contract/          # External interface and API contract tests
 │   ├── integration/       # Component interaction tests (file I/O, config round-trips)
 │   ├── support/           # Shared Vitest helpers (temp directories, fake Copilot)
-│   └── unit/              # Module tests (detector, translate, model-map)
+│   └── unit/              # Module tests (detector, translate, model-choice)
 ├── site/                  # The website, modmux.dev
 └── site-redirect/         # Sends visitors of the old address to modmux.dev
 ```

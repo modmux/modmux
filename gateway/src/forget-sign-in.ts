@@ -12,6 +12,7 @@ import {
 } from "./response-utils.ts";
 import { loadConfig, loadServicePort } from "./store.ts";
 import { tokenFromVariable } from "./token.ts";
+import { forgetCredentialRead } from "./windows-credential.ts";
 
 export const FORGET_SIGN_IN_PATH = "/auth/forget";
 
@@ -30,6 +31,7 @@ export function handleForgetSignIn(request: Request): Response {
   if (request.headers.has("origin")) {
     return errorResponse(403, "permission_error", "Not allowed", null);
   }
+  forgetCredentialRead();
   clearTokenCache();
   clearQuotaCache();
   // The next account can have other models.
