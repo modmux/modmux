@@ -19,15 +19,13 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      # Must run before pnpm: people who install from source may have only Deno.
-      - name: Install from source with only Deno
+      - uses: ./.github/actions/setup
+      - name: Install from source
         env:
           MODMUX_INSTALL_DIR: ${{ runner.temp }}/modmux
         run: |
-          deno task install
+          pnpm install-from-source
           "$MODMUX_INSTALL_DIR/modmux" --version
-      - uses: ./.github/actions/setup
-      # Type-checks with both Deno and tsc: installing from source still uses Deno.
       - name: Run quality checks
         run: pnpm quality
       # Also compiles modmux with Bun and runs the result.
@@ -48,3 +46,10 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/test
+      - name: Install from source
+        shell: bash
+        env:
+          MODMUX_INSTALL_DIR: ${{ runner.temp }}\modmux
+        run: |
+          pnpm install-from-source
+          "$MODMUX_INSTALL_DIR/modmux.exe" --version

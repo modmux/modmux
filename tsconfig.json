@@ -5,6 +5,7 @@
     "gateway/src",
     "platform/src",
     "providers/src",
+    "scripts",
     "tests",
     "vitest.config.ts"
   ]

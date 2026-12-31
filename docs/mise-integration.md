@@ -10,7 +10,7 @@ mise use -g github:modmux/modmux@latest
 ```
 
 Mise downloads the latest release binary for your platform and puts it in your
-PATH. No Deno or manual download required.
+PATH. No manual download required.
 
 To pin a version:
 

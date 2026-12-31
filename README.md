@@ -20,9 +20,12 @@ Website: https://modmux.dev/
 <details>
 <summary>📖 Recommended: from source</summary>
 
+You need [pnpm](https://pnpm.io/installation) and
+[Bun](https://bun.com/docs/installation) 1.5.0 or later.
+
 ```bash
 git clone https://github.com/modmux/modmux.git && cd modmux
-deno task install
+pnpm install-from-source
 ```
 
 If the install location is not already in your `PATH`, add it first.
@@ -167,7 +170,7 @@ Common development commands:
 
 ```bash
 pnpm dev
-pnpm compile
+pnpm compile:bun
 ```
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for project structure, commands, and

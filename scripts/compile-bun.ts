@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { isNewerVersion } from "../cli/src/update-check.ts";
 
 /** The names that release files and `modmux upgrade` use. */
 const PLATFORMS = [
@@ -21,6 +22,9 @@ const PLATFORMS = [
   "windows-x64",
 ] as const;
 type Platform = (typeof PLATFORMS)[number];
+
+/** Older versions ignore options they don't know, such as those for crash reports. */
+const OLDEST_BUN = "1.5.0";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -43,20 +47,32 @@ function isPlatform(name: string): name is Platform {
   return (PLATFORMS as readonly string[]).includes(name);
 }
 
-function currentPlatform(): string {
+function currentPlatform(): Platform {
   const os = process.platform === "win32" ? "windows" : process.platform;
-  return `${os}-${process.arch}`;
+  return toPlatform(`${os}-${process.arch}`);
+}
+
+function toPlatform(name: string): Platform {
+  if (isPlatform(name)) return name;
+  throw new Error(
+    `Unknown platform "${name}". Use "all" or: ${PLATFORMS.join(", ")}`,
+  );
 }
 
 function toPlatforms(names: string[]): Platform[] {
-  if (names.length === 0) return toPlatforms([currentPlatform()]);
+  if (names.length === 0) return [currentPlatform()];
   if (names.length === 1 && names[0] === "all") return [...PLATFORMS];
-  return names.map((name) => {
-    if (isPlatform(name)) return name;
+  return names.map(toPlatform);
+}
+
+function requireBun(): void {
+  const { bun } = process.versions;
+  if (!bun) throw new Error("Run this script with Bun");
+  if (isNewerVersion(OLDEST_BUN, bun)) {
     throw new Error(
-      `Unknown platform "${name}". Use "all" or: ${PLATFORMS.join(", ")}`,
+      `Compiling modmux needs Bun ${OLDEST_BUN} or later, but this is Bun ${bun}. Update it, for example with "bun upgrade".`,
     );
-  });
+  }
 }
 
 function run(command: string, args: string[]): void {
@@ -73,9 +89,7 @@ function needsSigning(platform: Platform): boolean {
   return platform === "darwin-x64";
 }
 
-function compile(platform: Platform): void {
-  const extension = platform.startsWith("windows-") ? ".exe" : "";
-  const output = join(REPO_ROOT, "bin", `modmux-${platform}${extension}`);
+function compile(platform: Platform, output: string): void {
   run(process.execPath, [
     "build",
     ...COMPILE_OPTIONS,
@@ -88,9 +102,22 @@ function compile(platform: Platform): void {
   }
 }
 
-if (!process.versions.bun) throw new Error("Run this script with Bun");
-const platforms = toPlatforms(process.argv.slice(2));
-if (platforms.some(needsSigning) && process.platform !== "darwin") {
-  throw new Error("darwin-x64 can only be compiled on macOS, which signs it");
+/** Compiles modmux for this computer into the file `output`. */
+export function compileForThisComputer(output: string): void {
+  requireBun();
+  compile(currentPlatform(), output);
 }
-for (const platform of platforms) compile(platform);
+
+function compileIntoBin(platform: Platform): void {
+  const extension = platform.startsWith("windows-") ? ".exe" : "";
+  compile(platform, join(REPO_ROOT, "bin", `modmux-${platform}${extension}`));
+}
+
+if (import.meta.main) {
+  requireBun();
+  const platforms = toPlatforms(process.argv.slice(2));
+  if (platforms.some(needsSigning) && process.platform !== "darwin") {
+    throw new Error("darwin-x64 can only be compiled on macOS, which signs it");
+  }
+  platforms.forEach(compileIntoBin);
+}
