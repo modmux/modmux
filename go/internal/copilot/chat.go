@@ -117,8 +117,8 @@ func (c *Client) Stream(ctx context.Context, request Request) iter.Seq2[Event, e
 }
 
 func (c *Client) postChat(ctx context.Context, request Request, stream bool) (*http.Response, error) {
-	token, err := c.copilotToken(ctx)
-	if err != nil {
+	// A problem with the sign-in must not look like one with the list of models.
+	if _, err := c.copilotToken(ctx); err != nil {
 		return nil, err
 	}
 	available, err := c.availableModelIDs(ctx)
@@ -127,7 +127,7 @@ func (c *Client) postChat(ctx context.Context, request Request, stream bool) (*h
 	}
 	isAgentCall := slices.ContainsFunc(request.Messages, func(m Message) bool { return m.Role == "assistant" })
 	body := toChatRequest(request, stream)
-	return c.postToFirstModel(ctx, chatURL, token, isAgentCall,
+	return c.postToFirstModel(ctx, chatURL, isAgentCall,
 		modelCandidates(request.Model, available),
 		func(model string) any {
 			body.Model = model

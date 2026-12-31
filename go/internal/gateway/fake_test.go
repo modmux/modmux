@@ -33,7 +33,7 @@ func (f *fakeCopilot) RoundTrip(r *http.Request) (*http.Response, error) {
 	recorder := httptest.NewRecorder()
 	switch r.URL.Path {
 	case "/copilot_internal/v2/token":
-		reply(recorder, map[string]any{"token": "tid=made-up", "expires_at": time.Now().Add(time.Hour)})
+		reply(recorder, map[string]any{"token": "tid=made-up", "expires_at": time.Now().Add(time.Hour).Unix()})
 	case "/copilot_internal/user":
 		f.quotaRequests++
 		status, body := f.quota()

@@ -33,7 +33,8 @@ type Client struct {
 
 	mu       sync.Mutex
 	token    *copilotToken
-	modelIDs []string // nil until they are known
+	exchange *exchange // the latest, while it runs
+	modelIDs []string  // nil until they are known
 	// generation changes whenever the caches are cleared.
 	generation int
 }
@@ -157,7 +158,7 @@ var noAccessTexts = []string{
 // model works, the error is a *refusal.
 func (c *Client) postToFirstModel(
 	ctx context.Context,
-	url, copilotToken string,
+	url string,
 	isAgentCall bool,
 	models []string,
 	bodyFor func(model string) any,
@@ -168,7 +169,9 @@ func (c *Client) postToFirstModel(
 		if err != nil {
 			return nil, err
 		}
-		response, err := c.postWithRetry(ctx, url, copilotToken, isAgentCall, body)
+		response, err := c.sendWithToken(ctx, func(token string) (*http.Response, error) {
+			return c.postWithRetry(ctx, url, token, isAgentCall, body)
+		})
 		if err != nil {
 			return nil, err
 		}

@@ -116,8 +116,8 @@ const site = createHttps(
     if (request.url === "/copilot_internal/v2/token")
       return json(response, {
         token: "tid=made-up",
-        expires_at: new Date(Date.now() + 3.6e6).toISOString(),
-        refresh_in: 3000,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        refresh_in: 3540,
       });
     if (request.url === "/models")
       return json(response, { data: [{ id: "gpt-4o" }] });
