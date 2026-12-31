@@ -1,0 +1,179 @@
+package copilot
+
+import (
+	"encoding/json"
+	"math/rand/v2"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf16"
+)
+
+// Request is a request in the format of Anthropic's Messages API.
+type Request struct {
+	Model    string    `json:"model"`
+	Messages []Message `json:"messages"`
+	// System is text or a list of blocks. Copilot gets it unchanged.
+	System      json.RawMessage `json:"system,omitempty"`
+	MaxTokens   *int            `json:"max_tokens,omitempty"`
+	Temperature *float64        `json:"temperature,omitempty"`
+	TopP        *float64        `json:"top_p,omitempty"`
+	Tools       []Tool          `json:"tools,omitempty"`
+	ToolChoice  *ToolChoice     `json:"tool_choice,omitempty"`
+	Stream      bool            `json:"stream,omitempty"`
+}
+
+type Message struct {
+	Role    string `json:"role"`
+	Content Blocks `json:"content"`
+}
+
+// Blocks is the content of a message. Content that is only text becomes one block.
+type Blocks []Block
+
+func (b *Blocks) UnmarshalJSON(data []byte) error {
+	var text string
+	if len(data) > 0 && data[0] == '"' {
+		if err := json.Unmarshal(data, &text); err != nil {
+			return err
+		}
+		*b = Blocks{{Type: "text", Text: text}}
+		return nil
+	}
+	return json.Unmarshal(data, (*[]Block)(b))
+}
+
+// Block is a part of a message. Its type says which other fields it has.
+type Block struct {
+	Type string `json:"type"`
+
+	Text string `json:"text,omitempty"` // text
+
+	ID    string          `json:"id,omitempty"` // tool_use
+	Name  string          `json:"name,omitempty"`
+	Input json.RawMessage `json:"input,omitempty"`
+
+	ToolUseID string `json:"tool_use_id,omitempty"` // tool_result
+	Content   Blocks `json:"content,omitempty"`
+}
+
+func (b Blocks) texts() []string {
+	var texts []string
+	for _, block := range b {
+		if block.Type == "text" {
+			texts = append(texts, block.Text)
+		}
+	}
+	return texts
+}
+
+type Tool struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	InputSchema json.RawMessage `json:"input_schema,omitempty"`
+}
+
+type ToolChoice struct {
+	Type string `json:"type"` // auto, any, none or tool
+	Name string `json:"name,omitempty"`
+}
+
+// Response is an answer in the format of Anthropic's Messages API.
+type Response struct {
+	ID           string  `json:"id"`
+	Type         string  `json:"type"`
+	Role         string  `json:"role"`
+	Content      []Block `json:"content"`
+	Model        string  `json:"model"`
+	StopReason   *string `json:"stop_reason"`
+	StopSequence *string `json:"stop_sequence"`
+	Usage        Usage   `json:"usage"`
+}
+
+type Usage struct {
+	InputTokens              int `json:"input_tokens"`
+	OutputTokens             int `json:"output_tokens"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+}
+
+// Event is a part of a streamed answer. Its type says which other fields it has.
+type Event struct {
+	Type         string        `json:"type"`
+	Message      *EventMessage `json:"message,omitempty"`       // message_start
+	Index        *int          `json:"index,omitempty"`         // content_block_…
+	ContentBlock *Block        `json:"content_block,omitempty"` // content_block_start
+	Usage        *Usage        `json:"usage,omitempty"`         // message_delta
+	Delta        *Delta        `json:"delta,omitempty"`         // …_delta
+}
+
+type EventMessage struct {
+	ID    string `json:"id"`
+	Type  string `json:"type"`
+	Role  string `json:"role"`
+	Model string `json:"model"`
+	Usage Usage  `json:"usage"`
+}
+
+type Delta struct {
+	Type        string `json:"type"`
+	Text        string `json:"text,omitempty"`         // text_delta
+	PartialJSON string `json:"partial_json,omitempty"` // input_json_delta
+	StopReason  string `json:"stop_reason,omitempty"`  // stop_reason
+}
+
+func newMessageID() string {
+	random := make([]byte, 9)
+	for i := range random {
+		random[i] = "0123456789abcdefghijklmnopqrstuvwxyz"[rand.IntN(36)]
+	}
+	return "msg_" + strconv.FormatInt(time.Now().UnixMilli(), 10) + "_" + string(random)
+}
+
+// CountTokens estimates how many tokens the request has, without asking Copilot.
+func CountTokens(request Request) int {
+	var parts []string
+	if system := systemText(request.System); system != "" {
+		parts = append(parts, "System: "+system)
+	}
+	for _, message := range request.Messages {
+		label := "Assistant"
+		if message.Role == "user" {
+			label = "User"
+		}
+		if text := strings.Join(message.Content.texts(), " "); text != "" {
+			parts = append(parts, label+": "+text)
+		}
+	}
+	return estimateTokens(strings.Join(parts, "\n\n"))
+}
+
+// estimateInputTokens gives the number for the start of a stream, before Copilot
+// sends the real one.
+func estimateInputTokens(request Request) int {
+	var parts []string
+	if system := systemText(request.System); system != "" {
+		parts = append(parts, system)
+	}
+	for _, message := range request.Messages {
+		parts = append(parts, message.Content.texts()...)
+	}
+	return estimateTokens(strings.Join(parts, "\n\n"))
+}
+
+func systemText(system json.RawMessage) string {
+	var blocks Blocks
+	if len(system) == 0 || json.Unmarshal(system, &blocks) != nil {
+		return ""
+	}
+	return strings.Join(blocks.texts(), "\n")
+}
+
+func estimateTokens(text string) int {
+	const charactersPerToken = 4
+	characters := 0
+	for _, r := range text {
+		characters += max(utf16.RuneLen(r), 1)
+	}
+	return (characters + charactersPerToken - 1) / charactersPerToken
+}
