@@ -130,10 +130,18 @@ jobs:
           ./second read probe-direct
       - name: Read a locked Keychain (macOS)
         if: runner.os == 'macOS'
+        timeout-minutes: 2
         run: |
           security add-generic-password -s modmux -a copilot -w '{"accessToken":"made-up","expiresAt":4102444800000,"createdAt":1}'
           security lock-keychain
           for program in "$OLD" "$NEW"; do
-            echo "$program"
-            perl -e 'alarm 20; exec @ARGV' "$program" auth || echo "exit $?"
+            # `security` waits for a password in a window. It outlives modmux, and
+            # would hold this step open if it wrote to the log itself.
+            "$program" auth > locked.txt 2>&1 < /dev/null &
+            sleep 15
+            echo "$program: still waiting: $(kill -0 $! 2>/dev/null && echo yes || echo no)"
+            pgrep -lf 'security find-generic-password' || true
+            pkill -x security || true
+            wait $! || echo "exit $?"
+            cat locked.txt
           done
