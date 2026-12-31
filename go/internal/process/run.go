@@ -50,7 +50,7 @@ func Run(ctx context.Context, options Options, name string, args ...string) (Res
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdin = strings.NewReader(options.Input)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	// Programs it started can keep its output open after it was killed.
+	// Programs it started can keep its output open after it ended.
 	cmd.WaitDelay = 100 * time.Millisecond
 
 	err := cmd.Run()
@@ -58,7 +58,8 @@ func Run(ctx context.Context, options Options, name string, args ...string) (Res
 		return Result{}, fmt.Errorf("%s did not finish within %g seconds", name, options.Timeout.Seconds())
 	}
 	var exit *exec.ExitError
-	if err != nil && !errors.As(err, &exit) {
+	hasEnded := err == nil || errors.As(err, &exit) || errors.Is(err, exec.ErrWaitDelay)
+	if !hasEnded {
 		return Result{}, err
 	}
 	return Result{Code: cmd.ProcessState.ExitCode(), Stdout: stdout.String(), Stderr: stderr.String()}, nil
