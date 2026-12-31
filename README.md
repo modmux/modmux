@@ -61,16 +61,13 @@ mise use -g github:modmux/modmux@latest
 # Start the local proxy and complete GitHub auth on first run
 modmux start
 
-# Point an agent at Modmux (Codex needs one more step, see below)
+# Point an agent at Modmux
 modmux configure claude-code
 
 # Check service state, auth, and configured agents
 modmux status
 modmux doctor
 ```
-
-Codex works only after you
-[turn on the model `auto`](./docs/getting-started.md#codex).
 
 Modmux binds to localhost and starts at port `11435`. If that port is already in
 use, it scans upward for an available port. Use `modmux status` to confirm the
@@ -144,12 +141,12 @@ Recently shipped features and improvements:
 
 Next phase of development:
 
-| Feature                  | Specs | Impact                                                  |
-| ------------------------ | ----- | ------------------------------------------------------- |
-| **Ollama Fallback**      | 027   | Graceful degradation when Copilot is down               |
-| **Auto Model Selection** | 028   | Request `auto` and Modmux chooses; off by default today |
-| **Smart Classification** | 029   | Use local models to refine Auto tier selection          |
-| **Cost Visibility**      | 030   | Estimate usage and cost in `modmux status`              |
+| Feature                  | Specs | Impact                                            |
+| ------------------------ | ----- | ------------------------------------------------- |
+| **Ollama Fallback**      | 027   | Graceful degradation when Copilot is down         |
+| **Auto Model Selection** | 028   | Request `auto` and Modmux chooses; off by default |
+| **Smart Classification** | 029   | Use local models to refine Auto tier selection    |
+| **Cost Visibility**      | 030   | Estimate usage and cost in `modmux status`        |
 
 For more detail, see the [specs folder](./specs) and
 [contribution guide](./CONTRIBUTING.md).

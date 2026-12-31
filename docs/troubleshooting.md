@@ -152,8 +152,13 @@ If the agent is still missing or misconfigured:
 
 ## `"auto" model selection is not enabled`
 
-Codex shows this after `modmux configure codex`, until you
-[turn on the model `auto`](./getting-started.md#codex).
+Up to version 0.8.0, `modmux configure codex` made Codex ask for the model
+`auto`, which is off by default. To correct that,
+[update Modmux](./getting-started.md#update), run `modmux restart`, and open
+Codex again.
+
+In other programs, choose a model from `modmux models`. To use `auto` instead,
+set [`autoRouting.enabled`](./settings.md) to `true`.
 
 ## Cline
 

@@ -40,6 +40,7 @@ import type { ModmuxConfig } from "../../gateway/src/store.ts";
 import {
   configureAgent,
   isAgentConfigured,
+  replaceRefusedAuto,
   unconfigureAgent,
   verifyAgentConfig,
 } from "../../gateway/src/config.ts";
@@ -66,6 +67,8 @@ export { VERSION };
 
 const APP_NAME = "Modmux";
 const CANONICAL_CLI_NAME = "modmux";
+const HOW_CODEX_CHOOSES_A_MODEL =
+  "Codex uses the model you choose with /model in Codex, or else its own default. Prices differ between models.";
 const HOW_TO_SIGN_IN_AND_START = `Run '${CANONICAL_CLI_NAME} auth login', then '${CANONICAL_CLI_NAME} start'.`;
 
 function showHelp() {
@@ -378,6 +381,10 @@ async function cmdConfigure(agentName: string | undefined): Promise<void> {
     const verified = await verifyAgentConfig(existingEntry);
     if (verified) {
       console.log(`${agentName} is already configured.`);
+      if (agentName === "codex" && (await replaceRefusedAuto(config))) {
+        console.log('It no longer asks for the model "auto", which is off.');
+        console.log(HOW_CODEX_CHOOSES_A_MODEL);
+      }
       exit(0);
     }
     // Config file is missing or broken — unconfigure and re-apply below
@@ -394,13 +401,14 @@ async function cmdConfigure(agentName: string | undefined): Promise<void> {
     exit(1);
   }
 
-  if (entry.validatedAt === null) {
-    console.log(
-      `${agentName} configured, but validation failed: proxy may not be running.`,
-    );
-    exit(2);
-  }
-  console.log(`${agentName} configured.`);
+  const isValid = entry.validatedAt !== null;
+  console.log(
+    isValid
+      ? `${agentName} configured.`
+      : `${agentName} configured, but validation failed: proxy may not be running.`,
+  );
+  if (agentName === "codex") console.log(HOW_CODEX_CHOOSES_A_MODEL);
+  if (!isValid) exit(2);
 }
 
 async function cmdUnconfigure(agentName: string | undefined): Promise<void> {
@@ -772,6 +780,7 @@ async function runTUI(updateVersion: string | null): Promise<void> {
             }
             await configureAgent(row.name, await activePort(updated), updated);
             console.log(`${row.name} configured.`);
+            if (row.name === "codex") console.log(HOW_CODEX_CHOOSES_A_MODEL);
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             console.error(`Error configuring ${row.name}: ${msg}`);
@@ -842,6 +851,15 @@ async function endUnlessSignedIn(): Promise<void> {
   exit(0);
 }
 
+/** Codex setups from Modmux 0.8.0 and earlier ask for the model "auto". */
+async function repairCodexModel(): Promise<void> {
+  try {
+    await replaceRefusedAuto(await loadConfig());
+  } catch (error) {
+    await log("warn", `Could not check the model of Codex: ${String(error)}`);
+  }
+}
+
 /** Runs the command in `args`. */
 export async function main(): Promise<void> {
   requireTrustedCertificates();
@@ -869,6 +887,7 @@ export async function main(): Promise<void> {
       }
     }
     await endUnlessSignedIn();
+    await repairCodexModel();
     try {
       const srv = await startServer();
       // Daemon stays alive until the server stops (e.g. on SIGTERM / shutdown).

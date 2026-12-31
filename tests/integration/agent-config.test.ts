@@ -2,6 +2,7 @@
 
 import * as fs from "node:fs/promises";
 import { serveHttp } from "@modmux/platform";
+import { parse as parseToml } from "@std/toml";
 import { beforeEach, onTestFinished, test } from "vitest";
 import { useTempHome } from "../support/temp-dir.ts";
 import { assertEquals, assertStringIncludes } from "@std/assert";
@@ -9,6 +10,7 @@ import {
   configureAgent,
   isAgentConfigured,
   type ModmuxConfig,
+  replaceRefusedAuto,
   syncConfiguredAgentsToPort,
   unconfigureAgent,
   validateConfig,
@@ -46,7 +48,7 @@ test("configureAgent(codex) — creates config file when none exists", async () 
   assertStringIncludes(content, "base_url");
   assertStringIncludes(content, "http://127.0.0.1:11434");
   assertStringIncludes(content, "modmux");
-  assertStringIncludes(content, 'model = "auto"');
+  assertEquals(/^model\s*=/m.test(content), false);
   assertEquals(content.includes('wire_api = "responses"'), false);
   assertEquals(content.includes("auth_method"), false);
   assertEquals(content.includes("api_key"), false);
@@ -132,6 +134,177 @@ test("unconfigureAgent(codex) — restores backup when one exists", async () => 
     backupGone = true;
   }
   assertEquals(backupGone, true);
+});
+
+// ---------------------------------------------------------------------------
+// Codex — the model stays the user's choice, unless modmux would refuse it
+// ---------------------------------------------------------------------------
+
+const AUTO_ON = { ...DEFAULT_CONFIG.autoRouting, enabled: true };
+
+/** Sets Codex up as modmux 0.8.0 did, which always saved the model "auto". */
+async function configureCodexAsBefore(
+  original: string | null,
+): Promise<{ configPath: string; config: ModmuxConfig }> {
+  const configPath = `${homeDir}/.codex/config.toml`;
+  const backupPath = `${configPath}.modmux-backup`;
+  await fs.mkdir(`${homeDir}/.codex`, { recursive: true });
+  if (original !== null) await fs.writeFile(backupPath, original);
+  await fs.writeFile(
+    configPath,
+    [
+      'model = "auto"',
+      'model_provider = "modmux"',
+      'model_reasoning_effort = "high"',
+      "[model_providers.modmux]",
+      'name = "Modmux"',
+      'base_url = "http://127.0.0.1:11435/v1/"',
+    ].join("\n"),
+  );
+  const entry = {
+    agentName: "codex",
+    configPath,
+    backupPath: original === null ? null : backupPath,
+    endpoint: "http://127.0.0.1:11435",
+    appliedAt: "2026-12-01T00:00:00.000Z",
+    validatedAt: null,
+  };
+  return { configPath, config: { ...DEFAULT_CONFIG, agents: [entry] } };
+}
+
+async function readCodexConfig(path: string): Promise<Record<string, unknown>> {
+  return parseToml(await fs.readFile(path, "utf8"));
+}
+
+test("configureAgent(codex) — keeps the model the user chose", async () => {
+  const configPath = `${homeDir}/.codex/config.toml`;
+  await fs.mkdir(`${homeDir}/.codex`, { recursive: true });
+  await fs.writeFile(configPath, 'model = "gpt-6.2-sol"\n');
+
+  await configureAgent("codex", 11435, DEFAULT_CONFIG, {
+    homeDir,
+    skipValidation: true,
+  });
+
+  const { model, model_provider } = await readCodexConfig(configPath);
+  assertEquals([model, model_provider], ["gpt-6.2-sol", "modmux"]);
+});
+
+test.each([
+  { autoRouting: DEFAULT_CONFIG.autoRouting, expected: undefined },
+  { autoRouting: AUTO_ON, expected: "auto" },
+])(
+  'configureAgent(codex) — with auto enabled: $autoRouting.enabled, "auto" becomes $expected',
+  async ({ autoRouting, expected }) => {
+    const configPath = `${homeDir}/.codex/config.toml`;
+    await fs.mkdir(`${homeDir}/.codex`, { recursive: true });
+    await fs.writeFile(configPath, 'model = "auto"\n');
+
+    await configureAgent(
+      "codex",
+      11435,
+      { ...DEFAULT_CONFIG, autoRouting },
+      { homeDir, skipValidation: true },
+    );
+
+    assertEquals((await readCodexConfig(configPath)).model, expected);
+  },
+);
+
+test("configureAgent(codex) — drops the model of another provider", async () => {
+  const configPath = `${homeDir}/.codex/config.toml`;
+  await fs.mkdir(`${homeDir}/.codex`, { recursive: true });
+  await fs.writeFile(
+    configPath,
+    'model = "llama3.3"\nmodel_provider = "ollama"\n',
+  );
+
+  await configureAgent("codex", 11435, DEFAULT_CONFIG, {
+    homeDir,
+    skipValidation: true,
+  });
+
+  const { model, model_provider } = await readCodexConfig(configPath);
+  assertEquals([model, model_provider], [undefined, "modmux"]);
+});
+
+test("syncConfiguredAgentsToPort keeps the model the user chose for Codex", async () => {
+  const { configPath, config } = await configureCodexAsBefore(null);
+  const content = await fs.readFile(configPath, "utf8");
+  await fs.writeFile(configPath, content.replace("auto", "gpt-6.2-sol"));
+
+  await syncConfiguredAgentsToPort(11436, config, { homeDir });
+
+  const { model, model_providers } = await readCodexConfig(configPath);
+  assertEquals(model, "gpt-6.2-sol");
+  assertEquals(model_providers, {
+    modmux: { name: "Modmux", base_url: "http://127.0.0.1:11436/v1/" },
+  });
+});
+
+test.each([
+  { original: null, expected: undefined },
+  { original: 'approval_policy = "never"\n', expected: undefined },
+  { original: 'model = "auto"\n', expected: undefined },
+  { original: "not TOML", expected: undefined },
+  {
+    original: 'model = "llama3.3"\nmodel_provider = "ollama"\n',
+    expected: undefined,
+  },
+  { original: 'model = "gpt-5.5"\n', expected: "gpt-5.5" },
+  {
+    original: 'model = "gpt-5.5"\nmodel_provider = "openai"\n',
+    expected: "gpt-5.5",
+  },
+])(
+  "replaceRefusedAuto sets the model to $expected if the original file was $original",
+  async ({ original, expected }) => {
+    const { configPath, config } = await configureCodexAsBefore(original);
+
+    assertEquals(await replaceRefusedAuto(config), true);
+
+    const saved = await readCodexConfig(configPath);
+    assertEquals(saved.model, expected);
+    assertEquals(saved.model_provider, "modmux");
+    assertEquals(saved.model_reasoning_effort, "high");
+    assertEquals(await replaceRefusedAuto(config), false);
+  },
+);
+
+test("replaceRefusedAuto leaves Codex alone while auto is on", async () => {
+  const { configPath, config } = await configureCodexAsBefore(null);
+  const before = await fs.readFile(configPath, "utf8");
+
+  const changed = await replaceRefusedAuto({ ...config, autoRouting: AUTO_ON });
+
+  assertEquals(changed, false);
+  assertEquals(await fs.readFile(configPath, "utf8"), before);
+});
+
+test("replaceRefusedAuto replaces auto if it is off for the endpoint that Codex uses", async () => {
+  const { configPath, config } = await configureCodexAsBefore(null);
+  const endpoints = { ...AUTO_ON.endpoints, responses: false };
+
+  await replaceRefusedAuto({
+    ...config,
+    autoRouting: { ...AUTO_ON, endpoints },
+  });
+
+  assertEquals((await readCodexConfig(configPath)).model, undefined);
+});
+
+test("replaceRefusedAuto ignores a Codex that uses another provider", async () => {
+  const { configPath, config } = await configureCodexAsBefore(null);
+  await fs.writeFile(configPath, 'model = "auto"\n');
+
+  assertEquals(await replaceRefusedAuto(config), false);
+  assertEquals(await fs.readFile(configPath, "utf8"), 'model = "auto"\n');
+});
+
+test("replaceRefusedAuto ignores a missing Codex config", async () => {
+  const { configPath, config } = await configureCodexAsBefore(null);
+  await fs.rm(configPath);
+  assertEquals(await replaceRefusedAuto(config), false);
 });
 
 // ---------------------------------------------------------------------------

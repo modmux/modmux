@@ -116,6 +116,39 @@ describe.runIf(process.platform === "linux")("modmux start", () => {
   );
 
   test(
+    'replaces a refused "auto" in an earlier Codex setup',
+    { timeout: START_TIMEOUT_MS },
+    async () => {
+      const { port: takenPort } = await occupyPort();
+      vi.stubEnv("MODMUX_PORT", String(takenPort));
+      const codexConfigPath = join(configDir, "codex.toml");
+      await writeFile(
+        codexConfigPath,
+        'model = "auto"\nmodel_provider = "modmux"\n',
+      );
+      // An up-to-date endpoint, so that only the model needs a change.
+      const entry = {
+        agentName: "codex",
+        configPath: codexConfigPath,
+        backupPath: null,
+        endpoint: `http://${HOST}:${takenPort + 1}`,
+        appliedAt: "2026-12-01T00:00:00.000Z",
+        validatedAt: null,
+      };
+      await writeFile(
+        join(configDir, "config.json"),
+        JSON.stringify({ agents: [entry] }),
+      );
+
+      const { port } = await startModmux();
+      await waitUntilHealthy(port);
+
+      const saved = await readFile(codexConfigPath, "utf8");
+      assertEquals(saved.includes("auto"), false);
+    },
+  );
+
+  test(
     "does not start a second daemon",
     { timeout: START_TIMEOUT_MS },
     async () => {

@@ -571,6 +571,7 @@ test("OpenAI /v1/responses — model:auto disabled returns 400", async () => {
   assertEquals(res.status, 400);
   const body = (await res.json()) as { error?: { message?: string } };
   assertStringIncludes(body.error?.message ?? "", "not enabled");
+  assertStringIncludes(body.error?.message ?? "", "autoRouting.enabled");
 });
 
 test("OpenAI /v1/responses — malformed text parts only returns 400", async () => {
@@ -953,7 +954,7 @@ test("GET /v1/models — returns only live Copilot ids", async () => {
   const body = (await res.json()) as Record<string, unknown>;
   const ids = (body.data as Array<{ id: string }>).map((model) => model.id);
 
-  assertEquals(ids, ["claude-sonnet-4.6", "gpt-5.4", "auto"]);
+  assertEquals(ids, ["claude-sonnet-4.6", "gpt-5.4"]);
 });
 
 // ---------------------------------------------------------------------------

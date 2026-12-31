@@ -4,7 +4,7 @@ import {
 } from "../../providers/src/model-family.ts";
 import { getModelCatalog } from "./model-catalog.ts";
 import type { AgentHint } from "./agent-hint.ts";
-import type { AutoRoutingConfig } from "./store.ts";
+import { type AutoRoutingConfig, configPath } from "./store.ts";
 
 type AutoTier = "haiku" | "sonnet" | "opus";
 
@@ -187,8 +187,7 @@ export async function resolveAutoModel(
       reasons: [...reasons, "reject:auto_disabled"],
       tier: "sonnet",
       rejected: true,
-      rejectReason:
-        '"auto" model selection is not enabled. Set MODMUX_AUTO_ROUTING_ENABLED=true to activate.',
+      rejectReason: `"auto" model selection is not enabled. Choose another model ('modmux models' lists them), or set autoRouting.enabled to true in ${configPath()}.`,
     };
   }
 

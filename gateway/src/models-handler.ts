@@ -8,7 +8,7 @@ export async function handleModels(): Promise<Response> {
   const config = await loadConfig().catch(() => DEFAULT_CONFIG);
   const catalog = await getModelCatalog(config.autoRouting);
   const advertisedModelIds = [...new Set(catalog.modelIds)];
-  if (!advertisedModelIds.includes("auto")) {
+  if (config.autoRouting.enabled && !advertisedModelIds.includes("auto")) {
     advertisedModelIds.push("auto");
   }
 

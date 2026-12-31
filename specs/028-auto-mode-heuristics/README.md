@@ -36,7 +36,7 @@ This keeps Auto selection centralized and deterministic without rewriting tool o
 - [ ] Define and enforce catalog staleness behavior (TTL + stale-on-error fallback).
 - [ ] Define exact failure behavior when Auto cannot resolve a model (stable 4xx/5xx mapping and messages).
 - [ ] Add diagnostics/logging that include requested model, selected model, strategy, and decision reason codes.
-- [ ] Update configure defaults so Codex prefers `model = "auto"`; only add Claude default-model config when client field is confirmed stable/supported.
+- [ ] Leave the model in the Codex config to the user, because `auto` is off by default; only add Claude default-model config when client field is confirmed stable/supported.
 
 ## Non-Goals
 
@@ -72,7 +72,7 @@ Then execute through existing endpoint-specific handlers:
 
 ## Acceptance Criteria
 
-- [ ] `GET /v1/models` includes live Copilot models and a synthetic `auto` entry.
+- [ ] `GET /v1/models` includes live Copilot models, and a synthetic `auto` entry while Auto is enabled.
 - [ ] `model: "auto"` works on `/v1/responses`, `/v1/chat/completions`, and `/v1/messages` per endpoint support rules.
 - [ ] Explicit model requests are unchanged versus baseline behavior.
 - [ ] Under `model: "auto"`, tool payloads/stream events remain endpoint-native (OpenAI vs Anthropic unchanged).
@@ -95,7 +95,7 @@ Then execute through existing endpoint-specific handlers:
 - [ ] Unit tests: ACP-boundary behavior (model selection only, no tool-shape mutation).
 - [ ] Contract tests: `model: "auto"` on `/v1/responses`, `/v1/chat/completions`, `/v1/messages`.
 - [ ] Contract tests: `GET /v1/models` includes synthetic `auto` plus live models.
-- [ ] Integration tests: `configureAgent(codex)` defaults to `model = "auto"`.
+- [ ] Integration tests: `configureAgent(codex)` keeps the model the user chose.
 - [ ] Integration tests: Claude config writer preserves existing settings and only applies supported Auto default fields.
 - [ ] `deno task quality`
 

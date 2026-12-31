@@ -70,11 +70,11 @@ test("handleModels returns only live Copilot model ids", async () => {
     "claude-sonnet-4.6",
     "claude-opus-4.8",
     "gpt-5.4",
-    "auto",
   ]);
 });
 
-test("handleModels appends synthetic auto to refreshed live model list", async () => {
+test("handleModels appends auto to each new live model list while it is on", async () => {
+  vi.stubEnv("MODMUX_AUTO_ROUTING_ENABLED", "true");
   stubLiveModels(
     ["claude-sonnet-4.6"],
     ["claude-sonnet-4.6", "claude-opus-4.8"],

@@ -277,19 +277,14 @@ GET /v1/models
       "object": "model",
       "created": 1677652288,
       "owned_by": "github-copilot"
-    },
-    {
-      "id": "auto",
-      "object": "model",
-      "created": 1677652288,
-      "owned_by": "github-copilot"
     }
   ]
 }
 ```
 
-The list has the models that Copilot offers your account, and `auto`. If Modmux
-cannot get Copilot's list, only `auto` is left.
+The list has the models that Copilot offers your account. It also has `auto` if
+you [turned that on](../settings.md). If Modmux cannot get Copilot's list, those
+models are missing.
 
 ## Model Support
 
