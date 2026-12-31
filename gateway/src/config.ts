@@ -129,8 +129,10 @@ async function writeCodex(
 
   const existingProviders =
     (existing.model_providers as Record<string, unknown>) ?? {};
+  const { model: _, ...otherSettings } = existing;
   const updated = {
-    ...existing,
+    ...reusableModel(existing),
+    ...otherSettings,
     model_provider: "modmux",
     model_providers: {
       ...existingProviders,
@@ -176,9 +178,8 @@ export async function replaceRefusedAuto(
   }
 
   const { model: _, ...otherSettings } = settings;
-  const earlierModel = await readModel(entry.backupPath);
-  const model =
-    earlierModel && earlierModel !== "auto" ? { model: earlierModel } : {};
+  const earlierModel = await readReusableModel(entry.backupPath);
+  const model = earlierModel.model === "auto" ? {} : earlierModel;
   await writeCodexToml(entry.configPath, { ...model, ...otherSettings });
   await log(
     "info",
@@ -188,14 +189,22 @@ export async function replaceRefusedAuto(
   return true;
 }
 
-/** The model that a Codex config names. Null if it cannot be read. */
-async function readModel(path: string | null): Promise<string | null> {
-  if (path === null) return null;
+/** The model in Codex's `settings`, unless it belongs to a provider with other models. */
+function reusableModel(settings: Record<string, unknown>): { model?: string } {
+  const { model, model_provider: provider = "openai" } = settings;
+  const hasSameModels = provider === "openai" || provider === "modmux";
+  return hasSameModels && typeof model === "string" ? { model } : {};
+}
+
+/** Like `reusableModel`, and empty if the config at `path` cannot be read. */
+async function readReusableModel(
+  path: string | null,
+): Promise<{ model?: string }> {
+  if (path === null) return {};
   try {
-    const { model } = parseToml(await readTextFile(path));
-    return typeof model === "string" ? model : null;
+    return reusableModel(parseToml(await readTextFile(path)));
   } catch {
-    return null;
+    return {};
   }
 }
 

@@ -143,7 +143,7 @@ modmux configure codex
 
 This changes `~/.codex/config.toml`. Restart Codex if it is open.
 
-Codex keeps the model you chose, or uses its own default. That can be an
+Codex keeps the OpenAI model you chose, or uses its own default. That can be an
 expensive one: see
 [GitHub's prices](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing).
 To choose another, use `/model` in Codex.

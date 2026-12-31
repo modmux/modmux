@@ -211,6 +211,23 @@ test.each([
   },
 );
 
+test("configureAgent(codex) — drops the model of another provider", async () => {
+  const configPath = `${homeDir}/.codex/config.toml`;
+  await fs.mkdir(`${homeDir}/.codex`, { recursive: true });
+  await fs.writeFile(
+    configPath,
+    'model = "llama3.3"\nmodel_provider = "ollama"\n',
+  );
+
+  await configureAgent("codex", 11435, DEFAULT_CONFIG, {
+    homeDir,
+    skipValidation: true,
+  });
+
+  const { model, model_provider } = await readCodexConfig(configPath);
+  assertEquals([model, model_provider], [undefined, "modmux"]);
+});
+
 test("syncConfiguredAgentsToPort keeps the model the user chose for Codex", async () => {
   const { configPath, config } = await configureCodexAsBefore(null);
   const content = await fs.readFile(configPath, "utf8");
@@ -230,7 +247,15 @@ test.each([
   { original: 'approval_policy = "never"\n', expected: undefined },
   { original: 'model = "auto"\n', expected: undefined },
   { original: "not TOML", expected: undefined },
+  {
+    original: 'model = "llama3.3"\nmodel_provider = "ollama"\n',
+    expected: undefined,
+  },
   { original: 'model = "gpt-5.5"\n', expected: "gpt-5.5" },
+  {
+    original: 'model = "gpt-5.5"\nmodel_provider = "openai"\n',
+    expected: "gpt-5.5",
+  },
 ])(
   "replaceRefusedAuto sets the model to $expected if the original file was $original",
   async ({ original, expected }) => {
