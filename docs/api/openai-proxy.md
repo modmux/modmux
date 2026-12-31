@@ -292,8 +292,8 @@ You can write a Claude name with a dot, with a dash or with a date:
 `claude-haiku-4.5`, `claude-haiku-4-5` and `claude-haiku-4-5-20251001` are the
 same model. The policy `strict` needs the name exactly as Copilot writes it.
 
-If Copilot has the model you ask for, Modmux uses it. Otherwise it chooses one
-from Copilot's list:
+If Copilot has the model you ask for on this endpoint, Modmux uses it. Otherwise
+it chooses one from Copilot's list:
 
 | You ask for                                                    | You get                                              |
 | -------------------------------------------------------------- | ---------------------------------------------------- |
@@ -304,6 +304,10 @@ from Copilot's list:
 | Another OpenAI name, such as `gpt-4o` or a Codex model         | The newest OpenAI model that Copilot calls versatile |
 | `default`                                                      | The same                                             |
 | Any other name                                                 | No replacement: Copilot decides                      |
+
+Copilot has its newer OpenAI models only on `/v1/responses`. If you ask for one
+on `/v1/chat/completions` or `/v1/messages`, you get an older model, such as
+`gpt-4.1`.
 
 If there is no model of that kind, you get the newest Sonnet or versatile OpenAI
 model. Modmux chooses a preview model only if there is no finished model of that
