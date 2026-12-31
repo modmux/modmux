@@ -159,7 +159,8 @@ type Delta struct {
 	StopReason  string `json:"stop_reason,omitempty"`  // stop_reason
 }
 
-func newMessageID() string {
+// NewMessageID returns a made-up ID in the form that Anthropic uses.
+func NewMessageID() string {
 	random := make([]byte, 9)
 	for i := range random {
 		random[i] = "0123456789abcdefghijklmnopqrstuvwxyz"[rand.IntN(36)]

@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -13,16 +13,16 @@ import (
 	"time"
 
 	"github.com/modmux/modmux/go/internal/config"
+	"github.com/modmux/modmux/go/internal/copilot"
 	"github.com/modmux/modmux/go/internal/credentials"
 	"github.com/modmux/modmux/go/internal/files"
+	"github.com/modmux/modmux/go/internal/gateway"
 	"github.com/modmux/modmux/go/internal/logfile"
-	"github.com/modmux/modmux/go/internal/service"
 )
 
 const howToSignInAndStart = "Run 'modmux auth login', then 'modmux start'."
 
-// runDaemon is the background process. It stands in for the gateway: it answers
-// only what the commands of this program ask it.
+// runDaemon is the background process, which runs the gateway.
 func runDaemon(args []string) error {
 	// A service manager that cannot end its own processes needs the PID.
 	if i := slices.Index(args, "--pid-file"); i >= 0 && i+1 < len(args) {
@@ -62,45 +62,35 @@ func serve(ctx context.Context) error {
 		return err
 	}
 
-	server := &http.Server{
-		Addr:              fmt.Sprintf("127.0.0.1:%d", settings.Port),
-		Handler:           newHandler(),
-		ReadHeaderTimeout: 10 * time.Second,
+	signIns := credentials.NewStore()
+	handler := gateway.New(newDaemonClient(signIns), signIns, version)
+	defer handler.KeepUsage(settings.UsageMetrics)()
+
+	address := fmt.Sprintf("127.0.0.1:%d", settings.Port)
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		return err
 	}
+	logfile.WriteDetails(logfile.Info, "Server started", map[string]any{"address": address})
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: time.Minute}
 	go func() {
 		<-ctx.Done()
 		logfile.Write(logfile.Info, "Server shutting down")
-		server.Close()
+		server.Close() // also ends answers that are not finished, as 0.9.0 does
 	}()
-	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
 }
 
-func newHandler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
-		answer(w, http.StatusOK, service.Health{Status: "ok", PID: os.Getpid(), Version: version})
-	})
-	mux.HandleFunc("POST "+service.ForgetPath, func(w http.ResponseWriter, r *http.Request) {
-		// Browsers add this header, and no web page may cause new token requests.
-		if r.Header.Get("Origin") != "" {
-			w.WriteHeader(http.StatusForbidden)
-			return
+// newDaemonClient also uses a sign-in past its date, because GitHub decides that.
+func newDaemonClient(signIns credentials.Store) *copilot.Client {
+	return copilot.NewClient(copilot.NewTransport(), func(ctx context.Context) (string, error) {
+		token, err := signIns.Load(ctx)
+		if err != nil || token == nil {
+			return "", err
 		}
-		usesVariable := credentials.TokenFromVariable() != ""
-		answer(w, http.StatusOK, service.ForgetAnswer{Status: "forgotten", UsesTokenVariable: usesVariable})
+		return token.AccessToken, nil
 	})
-	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
-		answer(w, http.StatusNotFound, json.RawMessage(service.UnknownPathAnswer))
-	})
-	return mux
-}
-
-func answer(w http.ResponseWriter, status int, body any) {
-	encoded, _ := json.Marshal(body)
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	w.Write(encoded)
 }
