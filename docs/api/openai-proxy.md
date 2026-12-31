@@ -18,13 +18,16 @@ POST /v1/chat/completions
 | ---------------- | ------------- | ------------ | ------------------------------ |
 | `model`          | string        | **required** | Model identifier               |
 | `messages`       | array         | **required** | Chat messages                  |
-| `max_tokens`     | number        | -            | Maximum tokens to generate     |
+| `max_tokens`     | number        | 4096         | Maximum tokens to generate     |
 | `temperature`    | number        | -            | Sampling temperature (0.0-2.0) |
 | `top_p`          | number        | -            | Top-p sampling parameter       |
 | `stream`         | boolean       | false        | Enable streaming               |
 | `tools`          | array         | -            | Available functions            |
 | `tool_choice`    | string/object | "auto"       | Tool selection strategy        |
 | `stream_options` | object        | -            | Streaming configuration        |
+
+Modmux ignores all other fields, and `"tool_choice": "none"`. Of a message, it
+passes on only the text and tool calls: it leaves out images without saying so.
 
 ### Message Format
 
@@ -159,7 +162,7 @@ POST /v1/chat/completions
       "index": 0,
       "message": {
         "role": "assistant",
-        "content": "Here's a Python function to reverse a string:\\n\\n```python\\ndef reverse_string(s):\\n    return s[::-1]\\n```"
+        "content": "Here's a Python function to reverse a string:\n\n```python\ndef reverse_string(s):\n    return s[::-1]\n```"
       },
       "finish_reason": "stop"
     }
@@ -240,12 +243,12 @@ Unlike OpenAI, Modmux doesn't add `"usage": null` to the other chunks.
 
 ### Finish Reasons
 
-| Value            | Description            |
-| ---------------- | ---------------------- |
-| `stop`           | Natural completion     |
-| `length`         | Hit max_tokens limit   |
-| `tool_calls`     | Function call required |
-| `content_filter` | Content filtered       |
+| Value        | Description            |
+| ------------ | ---------------------- |
+| `stop`       | Natural completion     |
+| `length`     | Hit max_tokens limit   |
+| `tool_calls` | Function call required |
+| `null`       | Copilot refused        |
 
 ## Models
 
@@ -276,7 +279,7 @@ GET /v1/models
       "owned_by": "github-copilot"
     },
     {
-      "id": "o1-preview",
+      "id": "auto",
       "object": "model",
       "created": 1677652288,
       "owned_by": "github-copilot"
@@ -285,41 +288,21 @@ GET /v1/models
 }
 ```
 
-The response includes:
-
-- **Live models** from GitHub Copilot
-- **Synthetic `auto`** for server-side model arbitration
-- **Model aliases** from the default mapping
-- **Resolved model names**
-
-All models are marked as owned by "github-copilot".
-
-When `model: "auto"` is sent to `/v1/chat/completions` or `/v1/responses`,
-Modmux performs deterministic model arbitration and forwards the request with a
-concrete compatible model.
+The list has the models that Copilot offers your account, and `auto`. If Modmux
+cannot get Copilot's list, only `auto` is left.
 
 ## Model Support
 
-### Available Models
+If Copilot does not have the model you ask for, Modmux uses a similar one. The
+`model` in the answer says which one it chose. To get an error instead, run
+`modmux model-policy strict`.
 
-The actual models depend on your GitHub Copilot subscription, but commonly
-include:
+To give models your own names, use [`modelMap`](../settings.md).
 
-| Model ID      | Description              | Use Case                           |
-| ------------- | ------------------------ | ---------------------------------- |
-| `gpt-4o`      | Latest GPT-4 Omni        | General purpose, complex reasoning |
-| `gpt-4o-mini` | Faster, smaller GPT-4    | Quick responses, simple tasks      |
-| `o1-preview`  | Advanced reasoning model | Complex problem solving            |
-
-### Model Aliases
-
-For compatibility with Anthropic-expecting agents, these aliases are supported:
-
-| Alias                        | Maps To       |
-| ---------------------------- | ------------- |
-| `claude-3-5-sonnet-20241022` | `gpt-4o`      |
-| `claude-3-5-haiku-20241022`  | `gpt-4o-mini` |
-| `claude-3-opus-20240229`     | `o1-preview`  |
+The model `auto` lets Modmux choose, by the length of the request, its tools and
+some words in it. It is off by default: set
+[`autoRouting.enabled`](../settings.md) to `true` to use it. Until then, `auto`
+gets an error with HTTP status 400.
 
 ## Error Responses
 
@@ -330,7 +313,6 @@ For compatibility with Anthropic-expecting agents, these aliases are supported:
   "error": {
     "message": "messages is required and must be non-empty",
     "type": "invalid_request_error",
-    "param": "messages",
     "code": "invalid_value"
   }
 }
@@ -338,24 +320,30 @@ For compatibility with Anthropic-expecting agents, these aliases are supported:
 
 ### Service Error
 
+With HTTP status 503, for example when nobody is signed in:
+
 ```json
 {
   "error": {
-    "message": "Service unavailable",
+    "message": "Nobody is signed in to modmux. Run 'modmux auth login'.",
     "type": "api_error",
-    "param": null,
     "code": "service_unavailable"
   }
 }
 ```
+
+### Errors from Copilot
+
+If Copilot refuses the request, the HTTP status is 200, and the text of the
+answer starts with `Error:`.
 
 ## cURL Examples
 
 ### Chat Completion
 
 ```bash
-curl -X POST http://localhost:11435/v1/chat/completions \\
-  -H "Content-Type: application/json" \\
+curl -X POST http://127.0.0.1:11435/v1/chat/completions \
+  -H "Content-Type: application/json" \
   -d '{
     "model": "gpt-4o",
     "messages": [
@@ -371,8 +359,8 @@ curl -X POST http://localhost:11435/v1/chat/completions \\
 ### Streaming Chat
 
 ```bash
-curl -X POST http://localhost:11435/v1/chat/completions \\
-  -H "Content-Type: application/json" \\
+curl -X POST http://127.0.0.1:11435/v1/chat/completions \
+  -H "Content-Type: application/json" \
   -d '{
     "model": "gpt-4o",
     "messages": [
@@ -383,22 +371,22 @@ curl -X POST http://localhost:11435/v1/chat/completions \\
     ],
     "max_tokens": 1500,
     "stream": true
-  }' \\
+  }' \
   --no-buffer
 ```
 
 ### List Models
 
 ```bash
-curl http://localhost:11435/v1/models
+curl http://127.0.0.1:11435/v1/models
 ```
 
 ### Function Calling with Tool Response
 
 ```bash
 # First request with function call
-curl -X POST http://localhost:11435/v1/chat/completions \\
-  -H "Content-Type: application/json" \\
+curl -X POST http://127.0.0.1:11435/v1/chat/completions \
+  -H "Content-Type: application/json" \
   -d '{
     "model": "gpt-4o",
     "messages": [
@@ -455,7 +443,7 @@ curl -X POST http://localhost:11435/v1/chat/completions \\
 from openai import OpenAI
 
 client = OpenAI(
-    base_url="http://localhost:11435/v1",
+    base_url="http://127.0.0.1:11435/v1",
     api_key="not-needed"  # Modmux handles auth
 )
 
@@ -476,7 +464,7 @@ print(response.choices[0].message.content)
 import OpenAI from "openai";
 
 const openai = new OpenAI({
-  baseURL: "http://localhost:11435/v1",
+  baseURL: "http://127.0.0.1:11435/v1",
   apiKey: "not-needed", // Modmux handles auth
 });
 

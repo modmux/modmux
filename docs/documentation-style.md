@@ -8,6 +8,9 @@ Use this file to keep Modmux docs short, direct, and consistent.
   go next
 - **docs/getting-started.md** — shortest path from install to first working
   request
+- **docs/settings.md** — the settings file and environment variables
+- **docs/custom-llm.md** — how to connect other clients and SDKs
+- **docs/mise-integration.md** — installing and updating with Mise
 - **docs/troubleshooting.md** — fix-oriented commands and common recovery steps
 - **docs/api/\*.md** — endpoint reference, request and response details,
   practical examples

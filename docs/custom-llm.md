@@ -6,7 +6,7 @@ or tool to it as a model provider.
 ## Prerequisites
 
 - Modmux installed
-- GitHub account with Copilot access
+- GitHub account that can use Copilot
 - Terminal access
 
 ## 1. Start Modmux and authenticate
@@ -33,6 +33,12 @@ Base URL format:
 ```text
 http://127.0.0.1:<port>
 ```
+
+For the model, use a name from `modmux models`. If Copilot does not have the
+model that a request asks for, Modmux uses a similar one.
+
+On `/v1/chat/completions` and `/v1/messages`, Modmux leaves out images without
+saying so.
 
 ## 3. Configure your client or tool
 
@@ -82,6 +88,8 @@ modmux configure codex
 modmux doctor
 ```
 
+Codex needs [one more step](./getting-started.md#codex).
+
 ## 4. Validate the endpoint
 
 ```bash
@@ -118,8 +126,8 @@ If your running port is not `11435`, replace it with the port from
 
 ## 5. Troubleshooting
 
-- If requests fail, check `modmux status` and `curl /health` first.
-- If auth expired, run `modmux stop` then `modmux start`.
+- If requests fail, check `modmux status` first.
+- If your sign-in expired, run `modmux auth login`.
 - If your tool cannot connect, verify it is using `127.0.0.1` and the active
   port from `modmux status`.
 

@@ -3,10 +3,13 @@
 Use this guide to go from install to a working local request as quickly as
 possible.
 
+> These pages are for Modmux 0.9.0 and for installs from source. For the 0.8.0
+> release, see
+> [its own docs](https://github.com/modmux/modmux/tree/v0.8.0/docs).
+
 ## Prerequisites
 
-- GitHub Copilot subscription
-- GitHub account with Copilot access
+- GitHub account that can use Copilot
 - Terminal access
 
 ## 1. Install
@@ -21,10 +24,30 @@ git clone https://github.com/modmux/modmux.git && cd modmux
 pnpm install-from-source
 ```
 
+This puts Modmux in `~/.local/bin`, or in `%LOCALAPPDATA%\modmux\bin` on
+Windows. To use another folder, set `MODMUX_INSTALL_DIR`.
+
 ### Direct binary
 
-Download a platform build from
-[GitHub Releases](https://github.com/modmux/modmux/releases).
+Find the file for your computer:
+
+| System  | ARM64, such as Apple silicon | x64, such as Intel or AMD |
+| ------- | ---------------------------- | ------------------------- |
+| macOS   | `modmux-darwin-arm64`        | `modmux-darwin-x64`       |
+| Linux   | `modmux-linux-arm64`         | `modmux-linux-x64`        |
+| Windows | `modmux-windows-arm64.exe`   | `modmux-windows-x64.exe`  |
+
+On macOS and Linux, put its name at the end of the address:
+
+```bash
+mkdir -p ~/.local/bin
+curl -fL -o ~/.local/bin/modmux https://github.com/modmux/modmux/releases/latest/download/modmux-darwin-arm64
+chmod +x ~/.local/bin/modmux
+```
+
+On Windows, download the file from
+[GitHub Releases](https://github.com/modmux/modmux/releases), rename it to
+`modmux.exe`, and put it in a folder that is in your `PATH`.
 
 Releases after 0.8.0 need at least:
 
@@ -39,13 +62,22 @@ Releases after 0.8.0 need at least:
 mise use -g github:modmux/modmux@latest
 ```
 
+See [Mise integration](./mise-integration.md) for updates and pinned versions.
+
 ### Check the install
 
 ```bash
 modmux --version
 ```
 
-If this fails, the install location is probably not in your `PATH`.
+If this fails, open a new terminal and try again. If it still fails, the folder
+is not in your `PATH`. On macOS, this adds `~/.local/bin` for new terminals:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zprofile
+```
+
+On Linux, add the same `export` line to `~/.profile`, then log out and in again.
 
 ## 2. Start Modmux
 
@@ -53,29 +85,12 @@ If this fails, the install location is probably not in your `PATH`.
 modmux start
 ```
 
-On first run, Modmux starts the GitHub device flow. Complete the login in your
-browser, then return to the terminal.
+On first run, Modmux shows a code and opens GitHub in your browser. Enter the
+code there, then return to the terminal. A sign-in lasts 30 days.
 
 Modmux uses only the GitHub account that you sign in with here. It never uses
 the GitHub CLI's account, `GH_TOKEN` or `GITHUB_TOKEN`. To change the account,
 run `modmux auth login`. To see which one is in use, run `modmux auth status`.
-
-Where nobody can sign in, such as on a server or in a container, set
-`MODMUX_GITHUB_TOKEN` to a GitHub token that can use Copilot. Modmux then uses
-that token instead of a saved sign-in. Set it wherever you run `modmux`,
-including for `modmux restart` and `modmux upgrade`.
-
-The login service from `modmux install-service` does not get variables from your
-terminal, so it needs a saved sign-in.
-
-Modmux keeps your sign-in in the macOS Keychain, Windows Credential Manager, or
-GNOME Keyring on Linux. If Windows or Linux cannot save it there, or your Linux
-system uses another keyring, Modmux uses `~/.modmux/tokens.json`. On Linux, only
-you can read that file, and a sign-in already in it stays there until you sign
-in again.
-
-To use GNOME Keyring, Modmux needs systemd and `secret-tool` (`libsecret-tools`
-on Debian and Ubuntu, `libsecret` on Fedora).
 
 Use this to confirm the service is running:
 
@@ -86,6 +101,24 @@ modmux status
 If port `11435` is already in use, Modmux scans upward for another available
 port. Use the port shown by `modmux status`.
 
+### Without a sign-in
+
+Where nobody can sign in, such as on a server or in a container, set
+`MODMUX_GITHUB_TOKEN` to a GitHub token that can use Copilot. Modmux then uses
+that token instead of a saved sign-in. Set it wherever you run `modmux`,
+including for `modmux restart` and `modmux upgrade`.
+
+### Where the sign-in is saved
+
+Modmux keeps your sign-in in the macOS Keychain, Windows Credential Manager, or
+GNOME Keyring on Linux. If Windows or Linux cannot save it there, or your Linux
+system uses another keyring, Modmux uses `~/.modmux/tokens.json`. On Linux, only
+you can read that file, and a sign-in already in it stays there until you sign
+in again.
+
+To use GNOME Keyring, Modmux needs systemd and `secret-tool` (`libsecret-tools`
+on Debian and Ubuntu, `libsecret` on Fedora).
+
 ## 3. Configure an agent
 
 Check which supported agents are installed:
@@ -94,19 +127,38 @@ Check which supported agents are installed:
 modmux doctor
 ```
 
-Configure one of them:
+### Claude Code
 
 ```bash
 modmux configure claude-code
 ```
 
-You can also configure:
+This changes `~/.claude/settings.json`.
+
+### Codex
 
 ```bash
 modmux configure codex
 ```
 
-Run `modmux doctor` again to confirm the agent is configured.
+This changes `~/.codex/config.toml`, and makes Codex ask for the model `auto`.
+Modmux refuses that model until you turn it on:
+
+1. In `~/.modmux/config.json`, find `autoRouting` and set its first `enabled` to
+   `true`.
+2. Run `modmux restart`.
+
+Or put another model from `modmux models` in `~/.codex/config.toml`.
+
+### Undo it
+
+```bash
+modmux unconfigure claude-code
+```
+
+This puts back the agent's config file as it was before `modmux configure`, or
+deletes the file if there was none. Other changes that you made to it since then
+are lost, so copy those first.
 
 ## 4. Test the local endpoint
 
@@ -122,47 +174,41 @@ curl -X POST http://127.0.0.1:11435/v1/chat/completions \
 
 If `modmux status` shows a different port, use that port instead.
 
-You can also verify health and metrics directly:
+`modmux status` also shows how much of your Copilot quota you have used.
+
+## Start Modmux at login
 
 ```bash
-curl http://127.0.0.1:11435/health
-curl http://127.0.0.1:11435/v1/usage
+modmux install-service
 ```
 
-## GitHub quota usage
+Sign in with `modmux auth login` first: the service needs a saved sign-in, and
+does not get variables from your terminal. On Linux, it needs systemd. To remove
+it, run `modmux uninstall-service`.
 
-Real GitHub Copilot quota usage is enabled by default through
-`copilotSdk.backend = "sdk-direct"`.
+## Update
 
-To keep quota usage enabled, add this to `~/.modmux/config.json`:
-
-```json
-{
-  "copilotSdk": {
-    "backend": "sdk-direct"
-  }
-}
-```
-
-Restart Modmux and re-run:
+For a direct binary or a Mise install:
 
 ```bash
-modmux stop
-modmux start
-modmux status
+modmux upgrade
 ```
 
-If the quota backend is unsupported in your runtime, usage status will show
-`Not available (error)`.
+This also restarts Modmux if it was running. **From 0.8.0**, the old version
+keeps running instead. Wait until `modmux --version` shows the new version, then
+run `modmux restart`.
 
-To turn the feature off completely, run `modmux set copilot off` or set
-`copilotSdk.backend` to `disabled`.
+For an install from source, run this in the `modmux` folder:
+
+```bash
+git pull
+pnpm install-from-source
+```
 
 ## Next steps
 
 - [Use Modmux as a custom LLM endpoint](./custom-llm.md) for SDK and custom
   provider setup patterns
+- [Settings](./settings.md) for the port, log level and models
 - [Troubleshooting](./troubleshooting.md) if setup fails
 - [API reference](./api/README.md) for endpoint details
-- `modmux models` to see available Copilot-backed models
-- `modmux install-service` if you want Modmux to start with your OS login

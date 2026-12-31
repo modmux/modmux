@@ -3,6 +3,10 @@
 Use this section for endpoint details. Product overview and setup live in the
 README and getting-started guide.
 
+> These pages are for Modmux 0.9.0 and for installs from source. For the 0.8.0
+> release, see
+> [its own docs](https://github.com/modmux/modmux/tree/v0.8.0/docs).
+
 ## Base URL
 
 ```text
@@ -12,10 +16,12 @@ http://127.0.0.1:11435
 Modmux starts at port `11435`. If that port is busy, it scans upward for an
 available port. Use `modmux status` to confirm the active port.
 
+Modmux accepts requests only from the same computer.
+
 ## Authentication
 
-Modmux manages GitHub Copilot auth itself. Start the service with `modmux start`
-before calling the local endpoints.
+Modmux signs in to GitHub Copilot itself, so requests need no API key. Start the
+service with `modmux start` before calling the local endpoints.
 
 ## Endpoints
 
@@ -68,11 +74,14 @@ OpenAI-compatible endpoints return:
   "error": {
     "message": "Error description",
     "type": "invalid_request_error",
-    "param": "field_name",
     "code": "invalid_value"
   }
 }
 ```
+
+If Copilot refuses a request to `/v1/messages` or `/v1/chat/completions`, Modmux
+does not use these shapes. It sends a normal answer with HTTP status 200, whose
+text starts with `Error:` and says why.
 
 ## Related docs
 
