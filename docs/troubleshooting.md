@@ -208,7 +208,8 @@ If `modmux status` shows a different port, use that port instead.
 
 If the answer's text starts with `Error:`, Copilot refused the request, and the
 text says why. `/v1/messages` and `/v1/chat/completions` send such an answer
-with the HTTP status 200.
+with the HTTP status 200, except for
+[newer OpenAI models](./api/openai-proxy.md#newer-openai-models).
 
 ## `Usage: Not available`
 

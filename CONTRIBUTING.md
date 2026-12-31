@@ -33,6 +33,7 @@ modmux/
 │   └── src/
 │       ├── client.ts      # API client + fetchWithRetry (429 exponential backoff)
 │       ├── model-choice.ts # Which model to use instead of a missing one
+│       ├── responses-translate.ts # Chats for models that are only on /responses
 │       ├── models.ts      # Model ID resolution + fetchModelList()
 │       └── token.ts       # Token management
 ├── docs/                  # User documentation

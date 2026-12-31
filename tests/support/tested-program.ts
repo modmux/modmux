@@ -20,6 +20,7 @@ if (testedProgram && process.versions.bun) {
  * source, so they would pass whatever the program does.
  */
 export const PROGRAM_TESTS = [
+  "tests/contract/chat-over-responses.test.ts",
   "tests/contract/chat-request.test.ts",
   "tests/contract/cli-install-service.test.ts",
   "tests/contract/cli-interface.test.ts",

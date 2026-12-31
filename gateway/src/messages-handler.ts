@@ -1,4 +1,10 @@
-import { chat, chatStream, countTokens } from "../../providers/src/mod.ts";
+import {
+  chat,
+  chatStream,
+  CopilotError,
+  countTokens,
+  statusToAnthropicError,
+} from "../../providers/src/mod.ts";
 import {
   isNonEmptyArray,
   isNonEmptyString,
@@ -82,6 +88,14 @@ export async function handleMessages(req: Request): Promise<Response> {
     if (!req.signal.aborted) {
       console.error("Request Chat Error:", "400", err);
     }
+    if (err instanceof CopilotError) {
+      return errorResponse(
+        err.status,
+        anthropicErrorType(err),
+        err.message,
+        null,
+      );
+    }
     return errorResponse(
       503,
       "service_error",
@@ -89,6 +103,12 @@ export async function handleMessages(req: Request): Promise<Response> {
       null,
     );
   }
+}
+
+function anthropicErrorType(err: unknown): string {
+  return err instanceof CopilotError
+    ? statusToAnthropicError(err.status)
+    : "service_error";
 }
 
 async function* streamEvents(
@@ -103,7 +123,7 @@ async function* streamEvents(
     const errorEvent = {
       type: "error",
       error: {
-        type: "service_error",
+        type: anthropicErrorType(err),
         message: err instanceof Error ? err.message : "Internal server error",
         param: null,
       },

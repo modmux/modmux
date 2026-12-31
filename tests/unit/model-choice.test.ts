@@ -30,14 +30,20 @@ const MODELS: ListedModel[] = Object.entries({
   ids.map((id) => ({ id, model_picker_category: category })),
 );
 
+async function chatModels(
+  ...args: Parameters<typeof resolveModelCandidates>
+): Promise<string[]> {
+  return (await resolveModelCandidates(...args)).map(({ id }) => id);
+}
+
 const ENDPOINTS = {
-  "/v1/messages": (name: string) => resolveModelCandidates(name),
+  "/v1/messages": (name: string) => chatModels(name),
   "/v1/chat/completions": async (name: string) => {
     const { resolvedModel } = await resolveModelForEndpoint(
       name,
       "chat_completions",
     );
-    return resolveModelCandidates(resolvedModel, { passUnknownNames: true });
+    return chatModels(resolvedModel, { passUnknownNames: true });
   },
   "/v1/responses": async (name: string) =>
     (await resolveModelForEndpoint(name, "responses")).candidateModels,
@@ -247,7 +253,7 @@ test("a user's own name can stand for the default", async () => {
     "chat_completions",
     { mine: "default" },
   );
-  const [first] = await resolveModelCandidates(resolvedModel, {
+  const [first] = await chatModels(resolvedModel, {
     passUnknownNames: true,
   });
   expect(first).toBe("gpt-6.1-terra");

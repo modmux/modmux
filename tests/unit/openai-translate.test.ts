@@ -52,12 +52,12 @@ test("openAIToAnthropic — multiple system messages joined", () => {
   assertEquals(req.messages.length, 1);
 });
 
-test("openAIToAnthropic — max_tokens defaults to 4096 when absent", () => {
+test("openAIToAnthropic — has no max_tokens when the client sets none", () => {
   const req = openAIToAnthropic({
     model: "gpt-4o",
     messages: [{ role: "user", content: "Hi" }],
   });
-  assertEquals(req.max_tokens, 4096);
+  assertEquals(req.max_tokens, undefined);
 });
 
 test("openAIToAnthropic — max_tokens passed through when provided", () => {

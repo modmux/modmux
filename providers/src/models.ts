@@ -250,6 +250,14 @@ export interface ResolveModelOptions {
   passUnknownNames?: boolean;
 }
 
+/** A model to try, and where Copilot offers it. */
+export interface ModelCandidate {
+  id: string;
+  endpoint: "/chat/completions" | "/responses";
+  /** Whether it is another model than the requested one. */
+  isReplacement: boolean;
+}
+
 /**
  * The Copilot models to try for a chat, best first: the requested model if
  * Copilot has it, and then similar ones. Without a list, it is only the
@@ -258,18 +266,39 @@ export interface ResolveModelOptions {
 export async function resolveModelCandidates(
   requestedModel: string,
   { token, passUnknownNames = false }: ResolveModelOptions = {},
-): Promise<string[]> {
+): Promise<ModelCandidate[]> {
   const models = await getAvailableModels({ token });
-  if (!models) return [inCopilotSpelling(requestedModel)];
+  if (!models) {
+    const id = inCopilotSpelling(requestedModel);
+    return [{ id, endpoint: "/chat/completions", isReplacement: false }];
+  }
 
-  const { chat } = toEndpointSets(models);
-  const chatModels = models.filter(({ id }) => chat.has(id));
-  const offered = chatModels.length > 0 ? chatModels : models;
-
+  const { chat, responses } = toEndpointSets(models);
+  const isResponsesOnly = (id: string) => responses.has(id) && !chat.has(id);
   const listedModel = findListedModelId(
     requestedModel,
     new Set(models.map(({ id }) => id)),
   );
+  const chatModels = models.filter(({ id }) => chat.has(id));
+  const offered = chatModels.length > 0 ? chatModels : models;
+  return chooseModels(
+    requestedModel,
+    listedModel,
+    offered,
+    passUnknownNames,
+  ).map((id) => ({
+    id,
+    endpoint: isResponsesOnly(id) ? "/responses" : "/chat/completions",
+    isReplacement: id !== (listedModel ?? requestedModel),
+  }));
+}
+
+function chooseModels(
+  requestedModel: string,
+  listedModel: string | null,
+  offered: CopilotModel[],
+  passUnknownNames: boolean,
+): string[] {
   const similar = similarModels(requestedModel, offered, listedModel);
   if (listedModel) return [listedModel, ...similar];
   if (similar.length > 0) return similar;
@@ -288,5 +317,5 @@ export async function resolveModel(
   opts?: ResolveModelOptions,
 ): Promise<string> {
   const [candidate] = await resolveModelCandidates(requestedModel, opts);
-  return candidate;
+  return candidate.id;
 }
