@@ -2,6 +2,7 @@ import { DEFAULT_MODEL_MAP } from "./models.ts";
 import {
   fetchModelEndpointSets,
   inCopilotSpelling,
+  lastModelEndpointSets,
   type ModelEndpointSets,
 } from "../../providers/src/models.ts";
 import {
@@ -77,7 +78,7 @@ async function getModelEndpointSets(): Promise<ModelEndpointSets | null> {
     }
     return sets;
   } catch {
-    return cachedSets;
+    return lastModelEndpointSets();
   }
 }
 

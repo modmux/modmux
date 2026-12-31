@@ -94,6 +94,8 @@ test.each([
   ["claude-sonnet-4.5", "claude-sonnet-4.5"],
   ["claude-sonnet-4-20250514", "claude-sonnet-4"],
   ["claude-sonnet-4-0", "claude-sonnet-4"],
+  ["claude-sonnet-4.5-20250929", "claude-sonnet-4.5"],
+  ["claude-opus-4-6-fast", "claude-opus-4.6-fast"],
   ["claude-3-5-haiku-20241022", "claude-3-5-haiku-20241022"],
   ["sonnet", "sonnet"],
   ["gpt-4o-2024-11-20", "gpt-4o-2024-11-20"],

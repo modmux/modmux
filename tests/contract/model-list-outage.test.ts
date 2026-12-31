@@ -1,5 +1,6 @@
 /** What clients and Copilot get while Copilot does not give its list of models. */
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { fetchModelList } from "@modmux/providers";
 import { eventStream, stubCopilot } from "../support/copilot.ts";
 import { type Gateway, startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
@@ -177,4 +178,41 @@ describe.skipIf(testedProgram)("later", () => {
     expect((await ask(REQUESTS[4], "gpt-99")).status).toBe(400);
     expect(listRequests).toBe(1);
   });
+
+  test.each([
+    ["/v1/messages", () => ask(REQUESTS[0], "gpt-4o")],
+    ["/v1/models", listedModels],
+    ["/v1/responses", () => ask(REQUESTS[4], "gpt-4o")],
+  ])("every endpoint uses the list that %s got", async (_, getList) => {
+    vi.stubEnv("MODMUX_MODEL_MAPPING_POLICY", "strict");
+    failModelList(0);
+    gateway = await startGateway();
+    await getList();
+    pass(61_000);
+    failures = Infinity;
+    usedModels = [];
+
+    expect((await ask(REQUESTS[2], "gpt-99")).status).toBe(400);
+    expect((await ask(REQUESTS[4], "gpt-99")).status).toBe(400);
+    expect(usedModels).toEqual([]);
+    expect(await listedModels()).toEqual(MODELS.map(({ id }) => id));
+  });
 });
+
+test.skipIf(testedProgram)(
+  "a stalled sign-in does not block retries",
+  async () => {
+    let tokenRequests = 0;
+    stubCopilot({
+      models: MODELS,
+      beforeSetup: ({ url }) => {
+        if (url.endsWith("/token") && ++tokenRequests === 1) {
+          return new Promise<Response>(() => {});
+        }
+      },
+    });
+    void fetchModelList();
+    await vi.waitFor(() => expect(tokenRequests).toBe(1));
+    expect(await fetchModelList()).toHaveLength(MODELS.length);
+  },
+);

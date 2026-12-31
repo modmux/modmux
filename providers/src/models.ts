@@ -43,7 +43,8 @@ export interface ModelEndpointSets {
 // In-memory cache
 // ---------------------------------------------------------------------------
 
-let cachedModelIds: Set<string> | null = null;
+/** The latest list that Copilot gave for this account. */
+let lastModels: CopilotModel[] | null = null;
 /** Requests that arrive while the list is on its way wait for the same list. */
 let pendingModels: Promise<CopilotModel[]> | null = null;
 let recentFailure: { error: unknown; retryAt: number } | null = null;
@@ -55,7 +56,7 @@ const LIST_TIMEOUT_MS = 5_000;
 const RETRY_LIST_AFTER_MS = 10_000;
 
 export function clearModelIdsCache(): void {
-  cachedModelIds = null;
+  lastModels = null;
   pendingModels = null;
   recentFailure = null;
   cacheGeneration++;
@@ -87,11 +88,12 @@ function modelIdVariants(modelId: string): string[] {
  */
 export function inCopilotSpelling(modelId: string): string {
   const match = modelId.match(
-    /^(claude-[a-z]+-\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?$/,
+    /^(claude-[a-z]+-\d{1,2})(?:[-.](\d{1,2}))?(?:-\d{8})?(-.+)?$/,
   );
   if (!match) return modelId;
-  const [, major, minor] = match;
-  return minor && minor !== "0" ? `${major}.${minor}` : major;
+  const [, major, minor, suffix = ""] = match;
+  const version = minor && minor !== "0" ? `${major}.${minor}` : major;
+  return version + suffix;
 }
 
 function resolveAvailableModelId(
@@ -194,13 +196,24 @@ async function requestModels(token: string): Promise<CopilotModel[]> {
   return data;
 }
 
-async function requestModelsForAccount(): Promise<CopilotModel[]> {
+/** Rejects at once for a short time after a failure. */
+async function fetchModels(opts?: { token?: string }): Promise<CopilotModel[]> {
+  if (opts?.token) return requestModels(opts.token);
+  if (recentFailure && Date.now() < recentFailure.retryAt) {
+    throw recentFailure.error;
+  }
+
   const generation = cacheGeneration;
   const isCurrent = () => generation === cacheGeneration;
   try {
+    // Not shared: it has no time limit, so one that stalls would block retries.
     const { token } = await getToken();
-    const models = await requestModels(token);
-    if (isCurrent()) cachedModelIds = new Set(models.map(({ id }) => id));
+    if (!isCurrent()) return await requestModels(token);
+    pendingModels ??= requestModels(token).finally(() => {
+      if (isCurrent()) pendingModels = null;
+    });
+    const models = await pendingModels;
+    if (isCurrent()) lastModels = models;
     return models;
   } catch (error) {
     // Signing in, or unlocking the credential store, must work at once.
@@ -211,19 +224,7 @@ async function requestModelsForAccount(): Promise<CopilotModel[]> {
       recentFailure = { error, retryAt: Date.now() + RETRY_LIST_AFTER_MS };
     }
     throw error;
-  } finally {
-    if (isCurrent()) pendingModels = null;
   }
-}
-
-/** Rejects at once for a short time after a failure. */
-function fetchModels(opts?: { token?: string }): Promise<CopilotModel[]> {
-  if (opts?.token) return requestModels(opts.token);
-  if (recentFailure && Date.now() < recentFailure.retryAt) {
-    return Promise.reject(recentFailure.error);
-  }
-  pendingModels ??= requestModelsForAccount();
-  return pendingModels;
 }
 
 /**
@@ -251,7 +252,15 @@ export async function fetchModelList(opts?: {
 export async function fetchModelEndpointSets(opts?: {
   token?: string;
 }): Promise<ModelEndpointSets> {
-  const all = await fetchModels(opts);
+  return toEndpointSets(await fetchModels(opts));
+}
+
+/** The latest list that any request got, or null if there is none yet. */
+export function lastModelEndpointSets(): ModelEndpointSets | null {
+  return lastModels && toEndpointSets(lastModels);
+}
+
+function toEndpointSets(all: CopilotModel[]): ModelEndpointSets {
   const chat = new Set<string>();
   const responses = new Set<string>();
 
@@ -268,16 +277,17 @@ export async function fetchModelEndpointSets(opts?: {
   return { chat, responses, all };
 }
 
-/** Returns the cached set of Copilot model IDs, fetching once if needed, or null
+/** Returns the latest known Copilot model IDs, fetching once if needed, or null
  *  if Copilot does not give its list.
  *  When a token is provided, bypasses the cache and fetches directly.
  */
 async function getAvailableModelIds(opts?: {
   token?: string;
 }): Promise<Set<string> | null> {
-  if (!opts?.token && cachedModelIds) return cachedModelIds;
   try {
-    return new Set(await fetchModelList(opts));
+    const models =
+      (opts?.token ? null : lastModels) ?? (await fetchModels(opts));
+    return new Set(models.map(({ id }) => id));
   } catch {
     return null;
   }
