@@ -119,7 +119,8 @@ async function signIn(token: string): Promise<void> {
   const child = spawn(program, ["auth", "login", "--with-token"], {
     env,
     stdio: ["pipe", "inherit", "inherit"],
-    timeout: 60_000,
+    // 0.9.0 starts PowerShell twice, which took 60 seconds on a Windows runner.
+    timeout: 180_000,
   });
   child.stdin.end(`${token}\n`);
   const [code] = await once(child, "exit");
