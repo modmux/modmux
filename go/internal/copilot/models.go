@@ -34,10 +34,7 @@ func (m Model) Answers(endpoint string) bool {
 // cancelled.
 func (c *Client) Models(ctx context.Context) ([]Model, error) {
 	ctx = context.WithoutCancel(ctx)
-	c.mu.Lock()
-	generation := c.generation
-	c.mu.Unlock()
-
+	generation := c.currentGeneration()
 	response, err := c.sendWithToken(ctx, func(token string) (*http.Response, error) {
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, modelsURL, nil)
 		if err != nil {

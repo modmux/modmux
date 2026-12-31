@@ -80,77 +80,51 @@ func limitKeepTime(seconds float64) time.Duration {
 	return time.Duration(limited * float64(time.Second))
 }
 
-// exchange is a request to GitHub for a Copilot token. Everybody who needs the token
-// meanwhile waits for it.
-type exchange struct {
+// exchangeKey says who can share a request to GitHub for a Copilot token.
+type exchangeKey struct {
 	githubToken string
 	generation  int
-	done        chan struct{} // is closed when token and err are known
-	token       *copilotToken
-	err         error
 }
 
 // copilotToken returns a token that is still good for a while. It ignores that ctx is
 // cancelled, because other requests can use the token too.
 func (c *Client) copilotToken(ctx context.Context) (string, error) {
 	ctx = context.WithoutCancel(ctx)
-	c.mu.Lock()
-	generation := c.generation
-	kept := c.freshToken(generation)
-	c.mu.Unlock()
-	if kept != nil {
-		return kept.value, nil
+	generation := c.currentGeneration()
+	if token := c.freshToken(generation); token != nil {
+		return token.value, nil
 	}
 	// Not shared: it can wait for the user to unlock the credential store.
 	signIn, err := c.githubTokenInUse(ctx)
 	if err != nil {
 		return "", err
 	}
-	token, err := c.shareExchange(ctx, signIn, generation)
+	token, err := c.exchanges.do(exchangeKey{signIn.value, generation}, func() (*copilotToken, error) {
+		// Another request can have finished while this one read the sign-in.
+		if token := c.freshToken(generation); token != nil {
+			return token, nil
+		}
+		token, err := c.exchangeToken(ctx, signIn)
+		if err == nil {
+			// It can belong to a sign-in that was deleted while GitHub answered.
+			c.keepIfCurrent(generation, func() { c.token = token })
+		}
+		return token, err
+	})
 	if err != nil {
 		return "", err
 	}
 	return token.value, nil
 }
 
-// freshToken returns nil if a new token is needed. The caller must hold c.mu.
+// freshToken returns nil if a request of that generation needs a new token.
 func (c *Client) freshToken(generation int) *copilotToken {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if generation == c.generation && c.token != nil && c.token.isFresh() {
 		return c.token
 	}
 	return nil
-}
-
-// shareExchange joins an exchange that is already running for the same GitHub token.
-// generation is from before the GitHub token was read.
-func (c *Client) shareExchange(ctx context.Context, signIn githubToken, generation int) (*copilotToken, error) {
-	c.mu.Lock()
-	// Another request can have finished while this one read the sign-in.
-	if token := c.freshToken(generation); token != nil {
-		c.mu.Unlock()
-		return token, nil
-	}
-	if running := c.exchange; running != nil && running.githubToken == signIn.value && running.generation == generation {
-		c.mu.Unlock()
-		<-running.done
-		return running.token, running.err
-	}
-	started := &exchange{githubToken: signIn.value, generation: generation, done: make(chan struct{})}
-	c.exchange = started
-	c.mu.Unlock()
-
-	started.token, started.err = c.exchangeToken(ctx, signIn)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	// The token can belong to a sign-in that was deleted while GitHub answered.
-	if started.err == nil && generation == c.generation {
-		c.token = started.token
-	}
-	if c.exchange == started {
-		c.exchange = nil
-	}
-	close(started.done)
-	return started.token, started.err
 }
 
 // sendWithToken calls send with a Copilot token. If Copilot refuses that token, it

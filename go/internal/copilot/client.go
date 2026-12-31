@@ -30,11 +30,11 @@ const (
 type Client struct {
 	http       *http.Client
 	loadSignIn func(context.Context) (string, error)
+	exchanges  sharedCalls[exchangeKey, *copilotToken]
 
 	mu       sync.Mutex
 	token    *copilotToken
-	exchange *exchange // the latest, while it runs
-	modelIDs []string  // nil until they are known
+	modelIDs []string // nil until they are known
 	// generation changes whenever the caches are cleared.
 	generation int
 }
@@ -54,6 +54,12 @@ func (c *Client) Forget() {
 	c.token = nil
 	c.modelIDs = nil
 	c.generation++
+}
+
+func (c *Client) currentGeneration() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.generation
 }
 
 // keepIfCurrent runs update unless the caches were cleared since generation.
