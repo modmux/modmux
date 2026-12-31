@@ -75,8 +75,9 @@ Go does it better, because copying a JavaScript error made no sense:
   says what Copilot wrote.
 
 A limit that is not in modmux's code: Bun ends a request after 5 minutes without
-any data. Go has no such limit, so it was added (60 lines). Go's own limit of 10
-seconds for a TLS handshake was removed, because 0.9.0 waits longer.
+any data. Go has no such limit, so it was added (60 lines). Go's
+own limit of 10 seconds for a TLS handshake is now also 5 minutes, because 0.9.0
+waits longer.
 
 ## Proxies and Certificates (Criterion 3)
 
@@ -124,9 +125,9 @@ certificate was in the System keychain, on Windows in the computer's "Root" stor
 
 | | TypeScript | Go |
 | - | ---------- | -- |
-| Lines of source | 1,721 | 1,545 |
-| Without comments and empty lines | 1,358 | 1,315 |
-| Lines of tests | 1,116 in the five closest files | 1,070 |
+| Lines of source | 1,721 | 1,547 |
+| Without comments and empty lines | 1,358 | 1,317 |
+| Lines of tests | 1,116 in the five closest files | 1,071 |
 | Packages | None for this part | None. One for the list of certificates and one for the proxy variables, if they are added |
 | Workarounds | `--use-system-ca` when compiling | The line in `go.mod`, and signing darwin-x64 on a Mac |
 | Tools | Node, pnpm, Bun | Go, which includes formatter, checks, tests and builds for other platforms |
