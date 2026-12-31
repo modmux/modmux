@@ -59,7 +59,7 @@ func (g *Gateway) chooseModel(c *call, at endpoint, settings config.AutoRouting)
 		family = copilot.OpenAIFamily
 	}
 	effort := effortOf(c.body, at)
-	model := bestOfTier(g.catalog.forRouting(c.ctx, settings), at, family, effort.tier().preferences(settings))
+	model := bestOfTier(g.routing.forRouting(c.ctx, settings), at, family, effort.tier().preferences(settings))
 	if model == "" {
 		return "", fmt.Errorf("No compatible live %s models available for endpoint %s.", family, at)
 	}

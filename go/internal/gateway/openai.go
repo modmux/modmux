@@ -265,10 +265,14 @@ func toChatCompletion(response *copilot.Response) chatCompletion {
 		case "text":
 			text.WriteString(block.Text)
 		case "tool_use":
+			arguments := string(encode(block.Input))
+			if arguments == "null" {
+				arguments = "{}"
+			}
 			message.ToolCalls = append(message.ToolCalls, toolCall{
 				ID:       block.ID,
 				Type:     "function",
-				Function: &toolCallFunction{Name: block.Name, Arguments: string(encode(block.Input))},
+				Function: &toolCallFunction{Name: block.Name, Arguments: arguments},
 			})
 		}
 	}

@@ -86,7 +86,7 @@ func (g *Gateway) modelsFor(c *call, at endpoint) ([]string, error) {
 
 func (g *Gateway) resolveModel(c *call, requested string, at endpoint, settings *config.Config) (models []string, reason string, err error) {
 	return resolver{
-		models:   g.catalog.forResolving(c.ctx),
+		models:   g.resolving.forResolving(c.ctx),
 		endpoint: at,
 		aliases:  settings.ModelMap,
 		isStrict: settings.ModelMappingPolicy == "strict",

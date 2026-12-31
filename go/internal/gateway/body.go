@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 )
 
 // body is the JSON object that a client sent.
@@ -18,15 +20,23 @@ type body struct {
 	problem string
 }
 
+// maxReserved limits the memory for a body that has not arrived, because its length
+// is only what the client says.
+const maxReserved = 1 << 20
+
 func readBody(r *http.Request) body {
-	raw := bytes.NewBuffer(make([]byte, 0, max(r.ContentLength, 0)+bytes.MinRead))
+	raw := bytes.NewBuffer(make([]byte, 0, min(max(r.ContentLength, 0), maxReserved)+bytes.MinRead))
 	_, err := io.Copy(raw, r.Body)
 	read := body{raw: bytes.TrimPrefix(raw.Bytes(), []byte("\ufeff"))}
 	switch trimmed := bytes.TrimSpace(read.raw); {
-	case err != nil || !json.Valid(trimmed) || string(trimmed) == "null":
+	case err != nil || len(trimmed) == 0 || string(trimmed) == "null":
 		read.problem = "Invalid JSON body"
 	case trimmed[0] == '{':
-		_ = json.Unmarshal(trimmed, &read.fields)
+		if json.Unmarshal(trimmed, &read.fields) != nil {
+			read.problem = "Invalid JSON body"
+		}
+	case !json.Valid(trimmed):
+		read.problem = "Invalid JSON body"
 	case trimmed[0] != '[': // A list counts as an object without fields.
 		read.problem = "Request body is required"
 	}
@@ -35,10 +45,11 @@ func readBody(r *http.Request) body {
 
 // decode fails with a message for the user if a field has the wrong type.
 func (b body) decode(request any) error {
-	err := json.Unmarshal(b.raw, request)
+	// As in JavaScript, names in other capitals are other fields.
+	err := jsonv2.Unmarshal(b.raw, request, json.DefaultOptionsV1(), jsonv2.MatchCaseInsensitiveNames(false))
 	if wrong := new(json.UnmarshalTypeError); errors.As(err, &wrong) {
-		return fmt.Errorf("The request has a %s where it needs something else: %s",
-			wrong.Value, cmp.Or(wrong.Field, "in messages"))
+		field := cmp.Or(strings.TrimPrefix(wrong.Field, "."), "messages")
+		return fmt.Errorf("The request has a value of the wrong type (%s) in %s", wrong.Value, field)
 	}
 	return err
 }

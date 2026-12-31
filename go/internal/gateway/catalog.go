@@ -122,7 +122,7 @@ type listedModel struct {
 func (g *Gateway) models(c *call) answer {
 	routing := currentSettings().AutoRouting
 	var ids []string
-	for _, model := range g.catalog.forRouting(c.ctx, routing) {
+	for _, model := range g.routing.forRouting(c.ctx, routing) {
 		if !slices.Contains(ids, model.ID) {
 			ids = append(ids, model.ID)
 		}

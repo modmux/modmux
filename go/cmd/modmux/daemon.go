@@ -64,13 +64,14 @@ func serve(ctx context.Context) error {
 
 	signIns := credentials.NewStore()
 	handler := gateway.New(newDaemonClient(signIns), signIns, version)
-	defer handler.KeepUsage(settings.UsageMetrics)()
 
 	address := fmt.Sprintf("127.0.0.1:%d", settings.Port)
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return err
 	}
+	// Not before listening: a second daemon must not touch the numbers of the first.
+	defer handler.KeepUsage(settings.UsageMetrics)()
 	logfile.WriteDetails(logfile.Info, "Server started", map[string]any{"address": address})
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: time.Minute}
 	go func() {

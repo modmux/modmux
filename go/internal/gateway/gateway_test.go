@@ -30,6 +30,7 @@ func TestAutoChoosesByEffort(t *testing.T) {
 		{"/v1/messages", `{"model":"auto","max_tokens":5,"messages":[{"role":"user","content":"Refactor this"}]}`, "claude-sonnet-4-6"},
 		{"/v1/chat/completions", `{"model":"auto","messages":[{"role":"user","content":"` + strings.Repeat("Plan. ", 900) + `"}]}`, "claude-opus-4-6"},
 		{"/v1/responses", `{"model":"auto","input":"Hi"}`, "gpt-5-mini"},
+		{"/v1/responses", `{"model":"auto","input":"Hi","tools":[{"type":"image_generation"}]}`, "gpt-5-mini"},
 	} {
 		expect(t, ask(g, "POST", test.path, test.body), http.StatusOK)
 		if got := fake.asked[len(fake.asked)-1]["model"]; got != test.want {
@@ -66,7 +67,8 @@ func TestSettingsApplyWithoutRestart(t *testing.T) {
 
 func TestChatCompletionKeepsToolCalls(t *testing.T) {
 	fake := &fakeCopilot{models: offers("gpt-4o"), answer: func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"choices":[{"message":{"tool_calls":[{"id":"t1","function":{"name":"f","arguments":"{ \"a\": \"<\" }"}}]},
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"tool_calls":[{"id":"t1","function":{"name":"f","arguments":"{ \"a\": \"<\" }"}},
+			{"id":"t2","function":{"name":"g","arguments":"null"}}]},
 			"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":1,"completion_tokens":2}}`)
 	}}
 	g := newTestGateway(t, fake, validSignIn, "")
@@ -74,7 +76,7 @@ func TestChatCompletionKeepsToolCalls(t *testing.T) {
 		"tools":[{"type":"function","function":{"name":"f","parameters":{"a":{"type":"string"}}}}],
 		"messages":[{"role":"system","content":"One"},{"role":"developer","content":[{"type":"text","text":"Two"}]},
 			{"role":"user","content":"Hi"}]}`),
-		http.StatusOK, `"content":null`, `"arguments":"{\"a\":\"<\"}"`, `"finish_reason":"tool_calls"`, `"total_tokens":3`)
+		http.StatusOK, `"content":null`, `"arguments":"{\"a\":\"<\"}"`, `"arguments":"{}"`, `"finish_reason":"tool_calls"`, `"total_tokens":3`)
 
 	sent, _ := json.Marshal(fake.asked[0])
 	for _, want := range []string{
@@ -102,6 +104,25 @@ func TestWrongTypesAreTheClientsMistake(t *testing.T) {
 		if strings.Contains(answer.Body.String(), "struct") {
 			t.Errorf("the message is not for users: %s", answer.Body)
 		}
+	}
+}
+
+func TestDeclaredLengthReservesNoMemory(t *testing.T) {
+	g := newTestGateway(t, &fakeCopilot{}, validSignIn, "")
+	request := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(""))
+	request.ContentLength = 1<<63 - 1
+	recorder := httptest.NewRecorder()
+	g.ServeHTTP(recorder, request)
+	expect(t, recorder, http.StatusBadRequest, "Invalid JSON body")
+}
+
+func TestFieldNamesHaveCapitals(t *testing.T) {
+	fake := &fakeCopilot{models: offers("gpt-4o"), answer: replyHello}
+	g := newTestGateway(t, fake, validSignIn, "")
+	expect(t, ask(g, "POST", "/v1/messages",
+		`{"model":"gpt-4o","max_tokens":5,"messages":[{"role":"user","content":"Hi","CONTENT":"No"}],"MESSAGES":[]}`), http.StatusOK)
+	if sent := string(encode(fake.asked[0]["messages"])); sent != `[{"content":"Hi","role":"user"}]` {
+		t.Errorf("Copilot got %s", sent)
 	}
 }
 
@@ -167,18 +188,19 @@ func TestModelListWhileCopilotIsDown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ids := func() []string {
 			var ids []string
-			for _, model := range g.catalog.forResolving(t.Context()) {
+			for _, model := range g.resolving.forResolving(t.Context()) {
 				ids = append(ids, model.ID)
 			}
 			return ids
 		}
 		ids()
+		g.routing.forRouting(t.Context(), config.Default().AutoRouting)
 		fake.isDown = true
 		time.Sleep(resolvingTTL + time.Second)
 		if got := ids(); got != nil {
 			t.Errorf("resolves with an old list: %v", got)
 		}
-		if got := g.catalog.forRouting(t.Context(), config.Default().AutoRouting); len(got) != 1 {
+		if got := g.routing.forRouting(t.Context(), config.Default().AutoRouting); len(got) != 1 {
 			t.Errorf("routes without the old list: %v", got)
 		}
 		requests := fake.listRequests

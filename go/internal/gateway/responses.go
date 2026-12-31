@@ -29,6 +29,7 @@ func (g *Gateway) responses(c *call) answer {
 	if isList(request["tools"]) {
 		request["tools"] = withoutUnsupportedTools(request["tools"])
 	}
+	c.body.fields = request
 	models, err := g.modelsFor(c, responsesEndpoint)
 	if err != nil {
 		return invalidForOpenAI(err.Error())
