@@ -2,7 +2,10 @@ import type {
   CopilotModel,
   ModelEndpointSets,
 } from "../../providers/src/models.ts";
-import { fetchModelEndpointSets } from "../../providers/src/models.ts";
+import {
+  fetchModelEndpointSets,
+  lastModelEndpointSets,
+} from "../../providers/src/models.ts";
 import type { AutoRoutingConfig } from "./store.ts";
 
 export type ModelCatalogSource = "live" | "stale" | "empty";
@@ -11,7 +14,6 @@ export interface ModelCatalogSnapshot {
   sets: ModelEndpointSets;
   modelIds: string[];
   source: ModelCatalogSource;
-  fetchedAt: number;
   stale: boolean;
 }
 
@@ -49,7 +51,6 @@ export async function getModelCatalog(
       sets: cachedLiveCatalog.sets,
       modelIds: toModelIds(cachedLiveCatalog.sets.all),
       source: "live",
-      fetchedAt: cachedLiveCatalog.fetchedAt,
       stale: false,
     };
   }
@@ -64,16 +65,15 @@ export async function getModelCatalog(
       sets,
       modelIds: toModelIds(sets.all),
       source: "live",
-      fetchedAt: now,
       stale: false,
     };
   } catch {
-    if ((autoRouting?.allowStaleCatalog ?? true) && cachedLiveCatalog) {
+    const lastSets = lastModelEndpointSets();
+    if ((autoRouting?.allowStaleCatalog ?? true) && lastSets) {
       return {
-        sets: cachedLiveCatalog.sets,
-        modelIds: toModelIds(cachedLiveCatalog.sets.all),
+        sets: lastSets,
+        modelIds: toModelIds(lastSets.all),
         source: "stale",
-        fetchedAt: cachedLiveCatalog.fetchedAt,
         stale: true,
       };
     }
@@ -81,7 +81,6 @@ export async function getModelCatalog(
       sets: emptySets(),
       modelIds: [],
       source: "empty",
-      fetchedAt: now,
       stale: true,
     };
   }

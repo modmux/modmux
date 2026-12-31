@@ -41,8 +41,13 @@ export interface FakeCopilot {
   models?: Partial<CopilotModel>[];
   /** Answers each chat or Responses request. Without it, they fail. */
   answer?: (request: Request) => Response | Promise<Response>;
-  /** Runs before it answers a request for a token or the list of models. */
-  beforeSetup?: (request: Request) => void | Promise<void>;
+  /**
+   * Runs before it answers a request for a token or the list of models. A
+   * response that it returns is sent instead of the usual answer.
+   */
+  beforeSetup?: (
+    request: Request,
+  ) => void | Response | Promise<void | Response>;
 }
 
 /**
@@ -61,7 +66,8 @@ export function stubCopilot({
   const answerCopilot = async (request: Request): Promise<Response> => {
     const { url } = request;
     if (url === TOKEN_URL || url === MODELS_URL) {
-      await beforeSetup?.(request);
+      const otherAnswer = await beforeSetup?.(request);
+      if (otherAnswer) return otherAnswer;
       return url === TOKEN_URL
         ? tokenResponse()
         : Response.json({ data: models });

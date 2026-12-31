@@ -283,8 +283,8 @@ GET /v1/models
 ```
 
 The list has the models that Copilot offers your account. It also has `auto` if
-you [turned that on](../settings.md). If Modmux cannot get Copilot's list, those
-models are missing.
+you [turned that on](../settings.md). If Modmux cannot get Copilot's list, it
+uses the last one it got. Before it has one, those models are missing.
 
 ## Model Support
 
@@ -294,6 +294,11 @@ change to another model when Copilot refuses the first or is not available.
 
 To get an error for a model that is not in Copilot's list, run
 `modmux model-policy strict`.
+
+If Modmux has not been able to get Copilot's list yet, it sends the model you
+ask for, also with `strict`, and Copilot decides. It only changes Claude names
+to Copilot's spelling, such as `claude-sonnet-4-5-20250929` to
+`claude-sonnet-4.5`.
 
 To give models your own names, use [`modelMap`](../settings.md). It does not
 work together with `strict`.

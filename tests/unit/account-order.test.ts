@@ -148,7 +148,7 @@ test("models work at once after the credential store is unlocked", async () => {
       .strategy;
   fakes.load.mockRejectedValue(new Error("The Keychain is locked."));
   await expect(getToken()).rejects.toThrow("The Keychain is locked.");
-  expect(await strategy()).toBe("strict-reject");
+  expect(await strategy()).toBe("passthrough");
 
   fakes.load.mockResolvedValue(savedSignIn());
   vi.stubGlobal("fetch", (url: string) =>

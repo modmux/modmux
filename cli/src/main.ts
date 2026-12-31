@@ -576,11 +576,6 @@ async function cmdModels(): Promise<void> {
   if (!authenticated) exit(1);
 
   const models = await fetchModelList();
-  if (models.length === 0) {
-    console.error("Error: Could not fetch model list from GitHub Copilot.");
-    exit(1);
-  }
-
   console.log("Available models (via GitHub Copilot):\n");
   for (const id of models) {
     console.log(`  ${id}`);

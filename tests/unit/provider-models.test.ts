@@ -1,7 +1,10 @@
 import { test } from "vitest";
 import { assertEquals } from "@std/assert";
 import { clearTokenCache } from "@modmux/providers";
-import { resolveModelCandidates } from "../../providers/src/models.ts";
+import {
+  inCopilotSpelling,
+  resolveModelCandidates,
+} from "../../providers/src/models.ts";
 
 function makeModelsResponse(ids: string[]): Response {
   return new Response(
@@ -83,4 +86,19 @@ test("resolveModelCandidates falls back from generic opus alias to latest live S
       assertEquals(candidates, ["claude-sonnet-4.6", "claude-sonnet-4.5"]);
     },
   );
+});
+
+test.each([
+  ["claude-sonnet-4-5-20250929", "claude-sonnet-4.5"],
+  ["claude-opus-4-6", "claude-opus-4.6"],
+  ["claude-sonnet-4.5", "claude-sonnet-4.5"],
+  ["claude-sonnet-4-20250514", "claude-sonnet-4"],
+  ["claude-sonnet-4-0", "claude-sonnet-4"],
+  ["claude-sonnet-4.5-20250929", "claude-sonnet-4.5"],
+  ["claude-opus-4-6-fast", "claude-opus-4.6-fast"],
+  ["claude-3-5-haiku-20241022", "claude-3-5-haiku-20241022"],
+  ["sonnet", "sonnet"],
+  ["gpt-4o-2024-11-20", "gpt-4o-2024-11-20"],
+])("inCopilotSpelling writes %s as %s", (requested, expected) => {
+  assertEquals(inCopilotSpelling(requested), expected);
 });

@@ -130,7 +130,7 @@ test("models of the old account that arrive late are not kept", async () => {
     ]);
 
   const late = listModels();
-  await vi.waitFor(() => expect(waiting).toBe(3));
+  await vi.waitFor(() => expect(waiting).toBe(1));
   await forgetSignInInRunningModmux();
   answer();
   expect(await late).toEqual([old, old, old]);
