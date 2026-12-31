@@ -247,6 +247,11 @@ signed in, but the Keychain is locked or refused access.
 - **On the Mac itself:** unlock the login Keychain in Keychain Access, and allow
   access if macOS asks. Then run `modmux start`.
 - **Over SSH:** run `security unlock-keychain`, then `modmux start`.
+- **Over SSH, with the service from `modmux install-service`:** run
+  `security unlock-keychain`, and also unlock the Keychain on the Mac's desktop,
+  where the service runs. Then run `modmux start`. While the Keychain is locked
+  on the desktop, the service waits until someone enters the password in the
+  dialog there.
 
 ## "Your keyring is locked" on Linux
 
