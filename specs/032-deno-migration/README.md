@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: complete
 created: 2026-12-28
 priority: high
 tags:
@@ -9,7 +9,11 @@ tags:
   - pnpm
   - bun
 created_at: 2026-12-28T00:00:00.000000Z
-updated_at: 2026-12-28T00:00:00.000000Z
+updated_at: 2026-12-31T04:40:46.000000Z
+completed_at: 2026-12-31T04:40:46.000000Z
+transitions:
+  - status: complete
+    at: 2026-12-31T04:40:46.000000Z
 ---
 
 # Migrate Off the Deno Runtime
@@ -20,8 +24,8 @@ Deno's runtime is being wound down following its acquisition by Cloudflare: the
 Deno team announced the end of runtime development, with a limited period of
 bug-fix and security releases continuing afterward (see the
 [announcement](https://deno.com/blog/cloudflare) for the exact dates). Deno is
-not unsupported today, but it has no long-term future, so Modmux should be off
-it before maintenance ends. Up to 0.8.0, Modmux
+not unsupported today, but it has no long-term future, so Modmux moved off it
+before maintenance ends. Up to 0.8.0, Modmux
 depended on Deno for its runtime, test runner, linter, formatter, type checker,
 workspace management, and single-binary compilation (`deno compile`). This spec
 tracks the migration to a runtime-neutral TypeScript codebase, with Bun used
@@ -33,11 +37,9 @@ durable decisions and measurements.
 
 ## Status
 
-- Done: nothing in the repository runs on Deno any more. Its configuration and
-  the last code that needed it were deleted on 2026-12-30.
-- Still open: 0.9.0, the first release without Deno. Until then, the latest
-  release (0.8.0) is still a Deno program. This spec is complete once 0.9.0 is
-  out.
+Complete. Nothing in the repository runs on Deno any more, and
+[0.9.0](https://github.com/modmux/modmux/releases/tag/v0.9.0), released on
+2026-12-31, is the first release built without it.
 
 ## Target Stack
 
