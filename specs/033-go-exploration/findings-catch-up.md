@@ -85,7 +85,7 @@ The [differences found in #53](findings-53.md#differences-from-090) remain, exce
 | Go asks for the list of models less often, because all requests share one list | Nobody should |
 | If Copilot's list has the same model twice, TypeScript can try it twice after a refusal. Go does not | Nobody |
 | `max_completion_tokens` or `reasoning_effort` of a wrong type gets a 400 | Clients that send that |
-| On Windows, if the recorded process ID now belongs to another program that runs on Node, Bun or Deno, Go starts normally. TypeScript says that it could not check. Read from the code, not tried on Windows | Users of a Node or Bun installation, for the better |
+| On Windows, a recorded process ID can now belong to another program that runs on Node, Bun or Deno and whose command line Windows hides. If the recorded start command does not name that runtime, Go starts normally. TypeScript says that it could not check. Read from the code, not tried on Windows | Users of the compiled program, for the better |
 
 ## For the Measurements
 
@@ -103,4 +103,8 @@ findings were measured with `expires_at` as text and do not have this problem.
 
 ## Still Missing in Go
 
-`configure`, `doctor`, `model-policy`, `upgrade` and the help texts.
+This work added nothing to the lists of what is missing, and removed nothing from them:
+[#53](findings-53.md#remaining-work-criterion-8) and
+[#55](findings-55.md#criterion-8-remaining-work). Only the gateway, which is in the second list, exists now.
+The largest parts are signing in with GitHub's device code, `configure`, `unconfigure`, `doctor`,
+`model-policy`, `upgrade` and the interactive screen.
