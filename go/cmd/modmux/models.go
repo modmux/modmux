@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/modmux/modmux/go/internal/copilot"
+	"github.com/modmux/modmux/go/internal/credentials"
 )
 
 func runModels([]string) error {
@@ -25,7 +26,13 @@ func runModels([]string) error {
 }
 
 func newCopilotClient() *copilot.Client {
-	// Saved sign-ins come with the credential stores (#55).
-	noSignIn := func(context.Context) (string, error) { return "", nil }
-	return copilot.NewClient(copilot.NewTransport(), noSignIn)
+	return copilot.NewClient(copilot.NewTransport(), savedGitHubToken)
+}
+
+func savedGitHubToken(ctx context.Context) (string, error) {
+	token, err := credentials.NewStore().Load(ctx)
+	if err != nil || !token.IsValid() {
+		return "", err
+	}
+	return token.AccessToken, nil
 }
