@@ -26,7 +26,6 @@ export { formatStatus, getServiceState } from "./status.ts";
 export { getDaemonManager, getServiceManager } from "./managers/mod.ts";
 export { log, setLogLevel, summarizeLogText } from "./log.ts";
 export { handleRequest } from "./router.ts";
-export { DEFAULT_MODEL_MAP, resolveModel } from "./models.ts";
 export {
   anthropicStreamEventToOpenAI,
   anthropicToOpenAI,

@@ -6,9 +6,13 @@ import { getToken } from "./token.ts";
 import {
   COPILOT_API_VERSION,
   COPILOT_PLUGIN_VERSION,
-  DEFAULT_COPILOT_MODEL,
   VSCODE_VERSION,
 } from "./types.ts";
+import {
+  defaultModels,
+  similarModels,
+  withoutRelease,
+} from "./model-choice.ts";
 import { modelFamily } from "./model-family.ts";
 
 // ---------------------------------------------------------------------------
@@ -21,6 +25,9 @@ export interface CopilotModel {
   vendor: string;
   supported_endpoints?: string[];
   model_picker_category?: string;
+  /** False for models that Copilot doesn't show in its own menus. */
+  model_picker_enabled?: boolean;
+  preview?: boolean;
 }
 
 interface CopilotModelsResponse {
@@ -62,16 +69,14 @@ export function clearModelIdsCache(): void {
   cacheGeneration++;
 }
 
-function uniq(values: string[]): string[] {
-  return values.filter((value, index, array) => array.indexOf(value) === index);
-}
-
 /** The ways to write the name of this model, starting with the name as given. */
 function modelIdVariants(modelId: string): string[] {
   const dashed = (name: string) => name.replaceAll(".", "-");
-  if (modelFamily(modelId) !== "claude") return [modelId, dashed(modelId)];
+  const undated = withoutRelease(modelId.replace(/-\d{8}(?=-)/, ""));
+  if (modelFamily(modelId) !== "claude") {
+    return [modelId, undated, dashed(undated)];
+  }
 
-  const undated = modelId.replace(/-\d{8}(?=-|$)/, "");
   const dotted = undated.replace(/-(\d{1,2})-(\d{1,2})(?=-|$)/, "-$1.$2");
   return [modelId, inCopilotSpelling(modelId), dotted, dashed(undated)];
 }
@@ -103,65 +108,6 @@ export function findListedModelId(
     if (available.has(candidate)) return candidate;
   }
   return null;
-}
-
-function prefixMatchedModelIds(
-  requestedModel: string,
-  available: Set<string>,
-): string[] {
-  const matches: string[] = [];
-  for (const requestedVariant of modelIdVariants(requestedModel)) {
-    for (const availableModel of available) {
-      if (requestedVariant.startsWith(availableModel)) {
-        matches.push(availableModel);
-      }
-    }
-  }
-  return uniq(matches);
-}
-
-function sortModelIdsDescending(modelIds: string[]): string[] {
-  return [...modelIds].sort((a, b) =>
-    b.localeCompare(a, undefined, { numeric: true, sensitivity: "base" }),
-  );
-}
-
-function resolveClaudeTierAliasCandidates(
-  requestedModel: string,
-  available: Set<string>,
-): string[] {
-  const normalized = requestedModel.toLowerCase();
-  const requestedTier =
-    normalized === "opus" || normalized === "claude-opus"
-      ? "opus"
-      : normalized === "sonnet" || normalized === "claude-sonnet"
-        ? "sonnet"
-        : normalized === "haiku" || normalized === "claude-haiku"
-          ? "haiku"
-          : null;
-
-  if (requestedTier === null) return [];
-
-  const availableClaudeIds = Array.from(available).filter((id) =>
-    id.startsWith("claude-"),
-  );
-  const sameTier = sortModelIdsDescending(
-    availableClaudeIds.filter((id) => id.includes(`-${requestedTier}-`)),
-  );
-  const sonnetFallback = sortModelIdsDescending(
-    availableClaudeIds.filter((id) => id.includes("-sonnet-")),
-  );
-
-  if (sameTier.length > 0) {
-    return requestedTier === "opus"
-      ? uniq([...sameTier, ...sonnetFallback])
-      : sameTier;
-  }
-  if (requestedTier === "opus") {
-    return sonnetFallback;
-  }
-
-  return [];
 }
 
 // ---------------------------------------------------------------------------
@@ -276,143 +222,71 @@ function toEndpointSets(all: CopilotModel[]): ModelEndpointSets {
   return { chat, responses, all };
 }
 
-/** Returns the latest known Copilot model IDs, fetching once if needed, or null
- *  if Copilot does not give its list.
+/** Returns the latest known models, fetching once if needed, or null if Copilot
+ *  does not give its list.
  *  When a token is provided, bypasses the cache and fetches directly.
  */
-async function getAvailableModelIds(opts?: {
+async function getAvailableModels(opts?: {
   token?: string;
-}): Promise<Set<string> | null> {
+}): Promise<CopilotModel[] | null> {
   try {
-    const models =
-      (opts?.token ? null : lastModels) ?? (await fetchModels(opts));
-    return new Set(models.map(({ id }) => id));
+    return (opts?.token ? null : lastModels) ?? (await fetchModels(opts));
   } catch {
     return null;
   }
 }
 
 // ---------------------------------------------------------------------------
-// Prefix-based static fallback map
+// Model resolution
 // ---------------------------------------------------------------------------
 
-/**
- * Ordered list of Copilot model IDs to try as fallbacks, from most to least capable.
- * Used when the requested model isn't in Copilot's catalog.
- */
-const CLAUDE_FALLBACK_PREFERENCE: string[] = [
-  "claude-sonnet-4-6",
-  "claude-sonnet-4-5",
-  "claude-sonnet-4",
-  "claude-opus-4-6",
-  "claude-opus-4-5",
-  "claude-haiku-4-5",
-];
-
-const OPENAI_FALLBACK_PREFERENCE: string[] = [
-  "gpt-41-copilot",
-  "gpt-4.1",
-  "gpt-4o",
-  "gpt-4o-mini",
-];
-
-export async function resolveModelCandidates(
-  anthropicModel: string,
-  opts?: { token?: string },
-): Promise<string[]> {
-  const available = await getAvailableModelIds({ token: opts?.token });
-  if (!available) return [inCopilotSpelling(anthropicModel)];
-
-  const candidates: string[] = [];
-  const family = modelFamily(anthropicModel);
-
-  const exactMatch = findListedModelId(anthropicModel, available);
-  if (exactMatch) {
-    candidates.push(exactMatch);
-  }
-
-  candidates.push(...prefixMatchedModelIds(anthropicModel, available));
-  candidates.push(
-    ...resolveClaudeTierAliasCandidates(anthropicModel, available),
-  );
-
-  const familyMap: Array<[RegExp, string]> = [
-    [/^claude-(opus|sonnet|haiku)-4-6/, "claude-$1-4-6"],
-    [/^claude-(opus|sonnet|haiku)-4-5/, "claude-$1-4-5"],
-    [/^claude-(opus|sonnet)-4(-0)?$/, "claude-$1-4"],
-    [/^claude-3-7-sonnet/, "claude-sonnet-4-5"],
-    [/^claude-3-5-haiku/, "claude-haiku-4-5"],
-    [/^claude-3-5-sonnet/, "claude-sonnet-4-5"],
-    [/^claude-3-opus/, "claude-opus-4-5"],
-    [/^claude-3-(sonnet|haiku)/, "claude-sonnet-4-5"],
-  ];
-
-  // A retired model with a date has no fixed successor. It gets the first
-  // available model of CLAUDE_FALLBACK_PREFERENCE.
-  const hasDate = /-\d{8}$/.test(anthropicModel);
-  for (const [pattern, template] of familyMap) {
-    if (hasDate || !pattern.test(anthropicModel)) continue;
-
-    const candidate = anthropicModel.replace(pattern, template);
-    const availableCandidate = findListedModelId(candidate, available);
-    if (availableCandidate) {
-      candidates.push(availableCandidate);
-    }
-  }
-
-  const fallbackPreference =
-    family === "openai"
-      ? OPENAI_FALLBACK_PREFERENCE
-      : family === "claude"
-        ? CLAUDE_FALLBACK_PREFERENCE
-        : [];
-
-  for (const preferred of fallbackPreference) {
-    const availableCandidate = findListedModelId(preferred, available);
-    if (availableCandidate) {
-      candidates.push(availableCandidate);
-    }
-  }
-
-  if (candidates.length === 0) {
-    const defaultCandidate = findListedModelId(
-      DEFAULT_COPILOT_MODEL,
-      available,
-    );
-    if (defaultCandidate) {
-      candidates.push(defaultCandidate);
-    }
-  }
-
-  if (candidates.length === 0) {
-    const familyMatch = Array.from(available).find(
-      (id) => modelFamily(id) === family,
-    );
-    candidates.push(familyMatch ?? Array.from(available)[0]);
-  }
-
-  return uniq(candidates);
+export interface ResolveModelOptions {
+  /** Fetches the list with this token instead of using the cache, for tests. */
+  token?: string;
+  /**
+   * Sends a name that Modmux cannot replace with a similar model to Copilot,
+   * instead of choosing a Claude model. "default" then means an OpenAI model.
+   */
+  passUnknownNames?: boolean;
 }
 
 /**
- * Maps an Anthropic model ID to a supported Copilot model ID.
- *
- * Resolution order:
- * 1. Exact match in Copilot's /models list
- * 2. Prefix match (e.g., "claude-sonnet-4-5-20250929" → "claude-sonnet-4-5")
- * 3. Family match (e.g., "claude-3-5-sonnet-*" → "claude-sonnet-*")
- * 4. DEFAULT_COPILOT_MODEL, or else another model in the list
- *
- * Without a list, it only changes the spelling of the requested model.
- *
- * @param anthropicModel - The Anthropic model ID to resolve
- * @param opts.token - Optional token. When provided, fetches model list directly
- *                    instead of using cache. Useful for tests.
+ * The Copilot models to try for a chat, best first: the requested model if
+ * Copilot has it, and then similar ones. Without a list, it is only the
+ * requested model, in Copilot's spelling.
  */
+export async function resolveModelCandidates(
+  requestedModel: string,
+  { token, passUnknownNames = false }: ResolveModelOptions = {},
+): Promise<string[]> {
+  const models = await getAvailableModels({ token });
+  if (!models) return [inCopilotSpelling(requestedModel)];
+
+  const { chat } = toEndpointSets(models);
+  const chatModels = models.filter(({ id }) => chat.has(id));
+  const offered = chatModels.length > 0 ? chatModels : models;
+
+  const listedModel = findListedModelId(
+    requestedModel,
+    new Set(models.map(({ id }) => id)),
+  );
+  const similar = similarModels(requestedModel, offered, listedModel);
+  if (listedModel) return [listedModel, ...similar];
+  if (similar.length > 0) return similar;
+  if (passUnknownNames && requestedModel !== "default") return [requestedModel];
+
+  const defaults = defaultModels(
+    passUnknownNames ? ["openai", "claude"] : ["claude", "openai"],
+    offered,
+  );
+  return defaults.length > 0 ? defaults : [offered[0].id];
+}
+
+/** The first of the models that {@link resolveModelCandidates} finds. */
 export async function resolveModel(
-  anthropicModel: string,
-  opts?: { token?: string },
+  requestedModel: string,
+  opts?: ResolveModelOptions,
 ): Promise<string> {
-  const [candidate] = await resolveModelCandidates(anthropicModel, opts);
+  const [candidate] = await resolveModelCandidates(requestedModel, opts);
   return candidate;
 }

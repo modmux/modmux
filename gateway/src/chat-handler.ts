@@ -66,7 +66,10 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
   }
 
   try {
-    const anthropicResp = await chat(anthropicReq, { signal: req.signal });
+    const anthropicResp = await chat(anthropicReq, {
+      signal: req.signal,
+      passUnknownNames: true,
+    });
     const openAIResp = anthropicToOpenAI(anthropicResp, resolvedModel);
     return jsonResponse(openAIResp);
   } catch (err) {
@@ -81,7 +84,10 @@ async function* streamChunks(
 ): AsyncGenerator<string, void> {
   const state = makeStreamState(request.model, { includeUsage });
   try {
-    for await (const event of chatStream(request, { signal })) {
+    for await (const event of chatStream(request, {
+      signal,
+      passUnknownNames: true,
+    })) {
       const chunk = anthropicStreamEventToOpenAI(event, state);
       if (chunk) yield chunk;
     }

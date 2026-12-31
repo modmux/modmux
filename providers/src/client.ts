@@ -19,7 +19,7 @@ import {
   type ToolChoice,
   VSCODE_VERSION,
 } from "./types.ts";
-import { resolveModelCandidates } from "./models.ts";
+import { type ResolveModelOptions, resolveModelCandidates } from "./models.ts";
 import { getToken } from "./token.ts";
 
 // ---------------------------------------------------------------------------
@@ -264,6 +264,7 @@ async function postWithModelFallback(
 ): Promise<ModelAttemptResult> {
   const candidates = await resolveModelCandidates(request.model, {
     token: opts?.token,
+    passUnknownNames: opts?.passUnknownNames,
   });
 
   for (let index = 0; index < candidates.length; index++) {
@@ -381,9 +382,8 @@ export function countTokens(request: {
 // Non-streaming chat
 // ---------------------------------------------------------------------------
 
-export interface ChatOptions {
+export interface ChatOptions extends ResolveModelOptions {
   getGitHubToken?: () => Promise<string>;
-  token?: string;
   /**
    * Stops the request to Copilot, such as when the client disconnects. Requests
    * for a token or model list continue, because their results are cached for

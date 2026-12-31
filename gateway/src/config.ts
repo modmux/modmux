@@ -239,7 +239,8 @@ export async function validateConfig(port: number): Promise<boolean> {
         Authorization: "Bearer modmux",
       },
       body: JSON.stringify({
-        model: "gpt-4o",
+        // Without this model, Modmux uses the newest small one.
+        model: "gpt-4o-mini",
         messages: [{ role: "user", content: "ping" }],
         max_tokens: 1,
       }),
