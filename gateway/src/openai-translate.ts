@@ -5,7 +5,9 @@
 import type {
   OpenAIChatMessage,
   OpenAIChatRequest,
+  OpenAIChatRequestMessage,
   OpenAIChatResponse,
+  OpenAIContentPart,
   OpenAIStreamChunk,
   OpenAITool,
   OpenAIToolCall,
@@ -16,10 +18,12 @@ import type {
   ProxyRequest,
   ProxyResponse,
   StreamEvent,
+  TextContentBlock,
   Tool,
   ToolChoice,
   ToolInputSchema,
 } from "./types.ts";
+import { isNonEmptyString } from "./request-utils.ts";
 import { generateMessageId } from "./types.ts";
 
 // ---------------------------------------------------------------------------
@@ -28,7 +32,8 @@ import { generateMessageId } from "./types.ts";
 
 /**
  * Convert an OpenAI /v1/chat/completions request to an Anthropic ProxyRequest.
- * System messages are extracted and joined as the `system` field.
+ * System and developer messages are extracted and joined as the `system` field.
+ * Parts that have no text, such as images, are left out.
  * The model name is passed through as-is (caller resolves aliases before here).
  */
 export function openAIToAnthropic(req: OpenAIChatRequest): ProxyRequest {
@@ -36,10 +41,13 @@ export function openAIToAnthropic(req: OpenAIChatRequest): ProxyRequest {
   const messages: Message[] = [];
 
   for (const msg of req.messages) {
-    if (msg.role === "system") {
-      if (msg.content) systemParts.push(msg.content);
+    if (msg.role === "system" || msg.role === "developer") {
+      systemParts.push(...textsOf(msg.content).filter(isNonEmptyString));
     } else if (msg.role === "user") {
-      messages.push({ role: "user", content: msg.content ?? "" });
+      messages.push({
+        role: "user",
+        content: toAnthropicTextContent(msg.content),
+      });
     } else if (msg.role === "assistant") {
       messages.push({
         role: "assistant",
@@ -52,7 +60,7 @@ export function openAIToAnthropic(req: OpenAIChatRequest): ProxyRequest {
           {
             type: "tool_result",
             tool_use_id: msg.tool_call_id,
-            content: msg.content ?? "",
+            content: toAnthropicTextContent(msg.content),
           },
         ],
       });
@@ -336,14 +344,35 @@ export function anthropicStreamEventToOpenAI(
   }
 }
 
-function toAnthropicAssistantContent(
-  msg: OpenAIChatMessage,
-): string | ContentBlock[] {
-  const blocks: ContentBlock[] = [];
+function toAnthropicTextContent(
+  content: OpenAIChatRequestMessage["content"],
+): string | TextContentBlock[] {
+  return Array.isArray(content)
+    ? textsOf(content).map(toTextBlock)
+    : (content ?? "");
+}
 
-  if (typeof msg.content === "string" && msg.content.length > 0) {
-    blocks.push({ type: "text", text: msg.content });
-  }
+function textsOf(content: OpenAIChatRequestMessage["content"]): string[] {
+  const texts = Array.isArray(content) ? content.map(textOfPart) : [content];
+  return texts.filter((text) => typeof text === "string");
+}
+
+function toTextBlock(text: string): TextContentBlock {
+  return { type: "text", text };
+}
+
+function textOfPart(part: OpenAIContentPart): string | undefined {
+  if (part.type === "text") return part.text;
+  if (part.type === "refusal") return part.refusal;
+  return undefined;
+}
+
+function toAnthropicAssistantContent(
+  msg: OpenAIChatRequestMessage,
+): string | ContentBlock[] {
+  const blocks: ContentBlock[] = textsOf(msg.content)
+    .filter(isNonEmptyString)
+    .map(toTextBlock);
 
   if (Array.isArray(msg.tool_calls)) {
     for (const toolCall of msg.tool_calls) {
@@ -400,7 +429,8 @@ function toToolInputSchema(
 function toAnthropicToolChoice(
   choice: OpenAIChatRequest["tool_choice"],
 ): ToolChoice | undefined {
-  if (!choice || choice === "none") return undefined;
+  if (!choice) return undefined;
+  if (choice === "none") return { type: "none" };
   if (choice === "auto") return { type: "auto" };
   if (choice === "required") return { type: "any" };
   return { type: "tool", name: choice.function.name };

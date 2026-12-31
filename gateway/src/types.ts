@@ -43,6 +43,7 @@ export interface Tool {
 export type ToolChoice =
   | { type: "auto" }
   | { type: "any" }
+  | { type: "none" }
   | { type: "tool"; name: string };
 
 export interface ProxyRequest {
@@ -219,11 +220,24 @@ export function generateMessageId(): string {
 // OpenAI-compatible types
 // ---------------------------------------------------------------------------
 
-export interface OpenAIChatMessage {
-  role: "system" | "user" | "assistant" | "tool";
-  content: string | null;
+export type OpenAIContentPart =
+  | { type: "text"; text: string }
+  | { type: "refusal"; refusal: string }
+  | { type: "image_url" | "input_audio" | "file" };
+
+/** A message in a request. */
+export interface OpenAIChatRequestMessage {
+  role: "system" | "developer" | "user" | "assistant" | "tool";
+  content?: string | OpenAIContentPart[] | null;
   name?: string;
   tool_call_id?: string;
+  tool_calls?: OpenAIToolCall[];
+}
+
+/** The message in an answer. */
+export interface OpenAIChatMessage {
+  role: "assistant";
+  content: string | null;
   tool_calls?: OpenAIToolCall[];
 }
 
@@ -249,7 +263,7 @@ export interface OpenAITool {
 
 export interface OpenAIChatRequest {
   model: string;
-  messages: OpenAIChatMessage[];
+  messages: OpenAIChatRequestMessage[];
   max_tokens?: number;
   temperature?: number;
   top_p?: number;

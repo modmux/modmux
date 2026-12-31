@@ -159,7 +159,22 @@ function toOpenAIToolChoice(
 ): OpenAIChatRequest["tool_choice"] {
   if (choice.type === "auto") return "auto";
   if (choice.type === "any") return "required";
+  if (choice.type === "none") return "none";
   return { type: "function", function: { name: choice.name } };
+}
+
+function toOpenAIToolFields({
+  tools,
+  tool_choice,
+}: ProxyRequest): Pick<OpenAIChatRequest, "tools" | "tool_choice"> {
+  const hasTools = tools && tools.length > 0;
+  // OpenAI's API refuses a tool_choice in a request without tools.
+  const isRedundantNone = tool_choice?.type === "none" && !hasTools;
+  return {
+    ...(hasTools && { tools: toOpenAITools(tools) }),
+    ...(tool_choice &&
+      !isRedundantNone && { tool_choice: toOpenAIToolChoice(tool_choice) }),
+  };
 }
 
 function isAgentCall(req: ProxyRequest): boolean {
@@ -392,11 +407,7 @@ export async function chat(
       temperature: request.temperature,
     }),
     ...(request.top_p !== undefined && { top_p: request.top_p }),
-    ...(request.tools &&
-      request.tools.length > 0 && { tools: toOpenAITools(request.tools) }),
-    ...(request.tool_choice && {
-      tool_choice: toOpenAIToolChoice(request.tool_choice),
-    }),
+    ...toOpenAIToolFields(request),
   };
 
   const result = await postWithModelFallback(
@@ -503,11 +514,7 @@ export async function* chatStream(
       temperature: request.temperature,
     }),
     ...(request.top_p !== undefined && { top_p: request.top_p }),
-    ...(request.tools &&
-      request.tools.length > 0 && { tools: toOpenAITools(request.tools) }),
-    ...(request.tool_choice && {
-      tool_choice: toOpenAIToolChoice(request.tool_choice),
-    }),
+    ...toOpenAIToolFields(request),
   };
 
   const result = await postWithModelFallback(

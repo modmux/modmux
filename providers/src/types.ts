@@ -181,6 +181,7 @@ export interface Tool {
 export type ToolChoice =
   | { type: "auto" }
   | { type: "any" }
+  | { type: "none" }
   | { type: "tool"; name: string };
 
 export interface ProxyRequest {
