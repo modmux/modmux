@@ -1,6 +1,7 @@
 name: Documentation Validation
 on:
   push:
+    branches: [main]
     paths: ["**.md", "docs/**", "scripts/docs/**"]
   pull_request:
     paths: ["**.md", "docs/**", "scripts/docs/**"]

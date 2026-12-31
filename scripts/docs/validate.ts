@@ -187,7 +187,6 @@ async function main() {
     options: {
       help: { type: "boolean" },
       format: { type: "string", default: "human" },
-      config: { type: "string" },
       severity: { type: "string", default: "all" },
     },
   });
@@ -200,7 +199,6 @@ Usage: node validate.ts [options] [files...]
 
 Options:
   --format json|human    Output format (default: human)
-  --config FILE         Configuration file path
   --severity error|warning|all  Filter by severity
   --help                Show this help
     `);
