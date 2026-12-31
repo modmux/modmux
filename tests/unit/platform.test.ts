@@ -71,6 +71,7 @@ describe("operating system and architecture", () => {
 
 describe("sourceArgs", () => {
   test.each([
+    ["/opt/bin/deno", ["run", "--allow-all", "/src/main.ts"]],
     ["/opt/bin/node", ["/src/main.ts"]],
     ["/opt/bin/BUN.EXE", ["/src/main.ts"]],
     ["/opt/bin/modmux", []],
