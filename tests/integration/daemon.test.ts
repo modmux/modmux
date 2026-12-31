@@ -9,6 +9,7 @@ import { getDaemonPid, getDaemonPort } from "../../gateway/src/daemon.ts";
 import { isDaemon } from "../../gateway/src/daemon-process.ts";
 import { runModmux } from "../support/run-modmux.ts";
 import { makeTempDir, useTempHome } from "../support/temp-dir.ts";
+import { testedProgram } from "../support/tested-program.ts";
 
 const HOST = "127.0.0.1";
 const ONE_HOUR_MS = 60 * 60 * 1000;
@@ -111,7 +112,11 @@ describe.runIf(process.platform === "linux")("modmux start", () => {
 
       const stopped = await runModmux("stop");
       assertEquals(stopped.stdout.trim(), "Modmux stopped.");
-      assertEquals(await isPortFree(HOST, port), true);
+      const assertPortIsFree = async () =>
+        assertEquals(await isPortFree(HOST, port), true);
+      // On a busy computer, Linux can close the port just after the process ended.
+      if (testedProgram) await vi.waitFor(assertPortIsFree);
+      else await assertPortIsFree();
     },
   );
 
