@@ -7,8 +7,7 @@ on the codebase.
 
 ```text
 modmux/
-├── deno.json              # Workspace root
-├── package.json           # pnpm workspace root (Deno migration, spec 032)
+├── package.json           # pnpm workspace root, version number, scripts
 ├── pnpm-workspace.yaml    # pnpm workspace packages
 ├── cli/                   # Command-line interface
 │   └── src/
@@ -66,7 +65,7 @@ modmux/
 
 1. Fork and clone the repository
 2. Create a feature branch: `git checkout -b feature/your-feature-name`
-3. Install the pinned Node, pnpm, Bun and Deno versions with
+3. Install the pinned Node, pnpm and Bun versions with
    [mise](https://mise.jdx.dev/): `mise install`. Without mise, use the versions
    in `.mise.toml`.
 4. Install dependencies: `pnpm install`
@@ -114,12 +113,11 @@ pnpm dev                             # Open the TUI from source
 pnpm dev start                       # Pass a command to modmux
 
 # Quality gate (run before committing)
-pnpm quality                         # lint + fmt:check + check + typecheck + test
+pnpm quality                         # lint + fmt:check + typecheck + test
 
-pnpm lint                            # oxlint, plus deno lint until Deno is removed
+pnpm lint                            # oxlint
 pnpm fmt                             # Format with oxfmt
 pnpm fmt:check                       # Check formatting
-pnpm check                           # Type-check with Deno
 pnpm typecheck                       # Type-check with tsc
 
 # Testing
@@ -163,9 +161,8 @@ lean-spec validate                   # Validate all specs
 ### Portability
 
 Use web standards such as `fetch`, `URL` and streams first. For anything they
-cannot do, import a wrapper from `@modmux/platform` instead of using `node:*`,
-`Bun` or `Deno` directly in `cli`, `gateway` or `providers`. Existing `Deno.*`
-calls are being replaced; do not add new ones. See
+cannot do, import a wrapper from `@modmux/platform` instead of using `node:*` or
+`Bun` directly in `cli`, `gateway` or `providers`. See
 [ADR-002](specs/032-deno-migration/adr-002-portability-rule.md).
 
 ### Naming

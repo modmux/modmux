@@ -27,12 +27,9 @@ export async function findFreePort(preferred: number): Promise<number> {
 /**
  * Spawn a detached background process and return its PID.
  *
- * On Windows, Deno-compiled binaries are console-subsystem executables.
- * Spawning them with `detached: true` causes the Deno runtime to call
- * `AllocConsole()` (it has no inherited console), which flashes a visible
- * terminal window. Work around this by routing through PowerShell
- * `Start-Process -WindowStyle Hidden`, which sets SW_HIDE in STARTUPINFO
- * so the console window is never shown.
+ * On Windows, a detached console program such as modmux can open a visible
+ * terminal window. PowerShell's `Start-Process -WindowStyle Hidden` sets SW_HIDE
+ * in STARTUPINFO, so that the window is never shown.
  *
  * If PowerShell spawning fails (e.g., execution policy, non-interactive mode),
  * falls back to a plain detached process (will show window but succeeds).

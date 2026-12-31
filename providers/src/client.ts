@@ -568,7 +568,7 @@ export async function* chatStream(
   }
 
   const reader = result.response!.body!.getReader();
-  // Deno's fetch ignores its signal once the Response is garbage-collected.
+  // Stops Copilot's answer even if fetch no longer watches the signal.
   opts?.signal?.addEventListener("abort", () => {
     reader.cancel().catch(() => {});
   });

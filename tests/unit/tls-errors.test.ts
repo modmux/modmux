@@ -10,9 +10,8 @@ test("isTlsCertError detects certificate-related TypeErrors", () => {
   assertEquals(isTlsCertError(new Error("certificate problem")), false);
 });
 
-test("TlsCertificateError gives advice that works in every build", () => {
+test("TlsCertificateError points to the certificate store", () => {
   const err = new TlsCertificateError();
   assertStringIncludes(err.message, "certificate store");
-  assertEquals(err.message.includes("DENO_TLS_CA_STORE"), false);
   assertEquals(err.name, "TlsCertificateError");
 });

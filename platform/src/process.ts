@@ -28,7 +28,6 @@ export function toSourceArgs(executable: string, script: string): string[] {
   const runtime = basename(executable)
     .toLowerCase()
     .replace(/\.exe$/, "");
-  if (runtime === "deno") return ["run", "--allow-all", script];
   if (runtime === "node" || runtime === "bun") return [script];
   return [];
 }
