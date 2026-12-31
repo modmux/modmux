@@ -148,7 +148,9 @@ Modmux refuses that model until you turn it on:
    `true`.
 2. Run `modmux restart`.
 
-Or put another model from `modmux models` in `~/.codex/config.toml`.
+Or put a GPT model that works with Codex, such as `gpt-5.4`, in
+`~/.codex/config.toml`. If Modmux has to change its port, it sets the model back
+to `auto`.
 
 ### Undo it
 

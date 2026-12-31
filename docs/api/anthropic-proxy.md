@@ -263,7 +263,7 @@ Control tool usage with `tool_choice`:
 | `end_turn`   | Natural end of response     |
 | `max_tokens` | Hit max_tokens limit        |
 | `tool_use`   | Response includes tool call |
-| `null`       | Copilot refused the request |
+| `null`       | No reason, see below        |
 
 ## Streaming Response
 
@@ -337,7 +337,8 @@ The model `auto` lets Modmux choose. It is off by default: set
 
 ### Service Errors
 
-With HTTP status 503, for example when nobody is signed in:
+For example, when nobody is signed in. The HTTP status is 503. With
+`stream: true`, it is 200, and the error comes as an `error` event.
 
 ```json
 {
@@ -353,7 +354,8 @@ With HTTP status 503, for example when nobody is signed in:
 ### Errors from Copilot
 
 If Copilot refuses the request, the HTTP status is 200, and the text of the
-answer starts with `Error:`.
+answer starts with `Error:`. The `stop_reason` is `null`, or `end_turn` with
+`stream: true`. An answer that Copilot filtered can also have `null`.
 
 ## cURL Examples
 

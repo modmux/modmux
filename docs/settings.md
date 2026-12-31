@@ -20,7 +20,8 @@ file: run `modmux`, then press `s`.
 | `streaming.highWaterMark`         | `16384`      | How many bytes of a streamed answer to read ahead of the client                         |
 
 `modelMappingPolicy` and `modelMap` apply only to the OpenAI-compatible
-endpoints, not to `/v1/messages`.
+endpoints, not to `/v1/messages`. With the policy `strict`, `modelMap` has no
+effect.
 
 ## Environment variables
 

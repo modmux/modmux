@@ -29,14 +29,14 @@ curl http://127.0.0.1:11435/v1/usage
     "errors": 1
   },
   "endpoints": {
-    "/v1/messages": {
+    "/v1/responses": {
       "calls": 12,
       "status": { "2xx": 11, "4xx": 0, "5xx": 1 },
       "latency_ms": { "count": 12, "min": 412.3, "max": 2210.8, "avg": 903.1 }
     }
   },
-  "models": { "claude-sonnet-4.5": 12 },
-  "agents": { "claude-code": 12 },
+  "models": { "gpt-5.4": 12 },
+  "agents": { "codex": 12 },
   "github_copilot": {
     "quota": {
       "entitlementRequests": 300,
@@ -52,14 +52,14 @@ curl http://127.0.0.1:11435/v1/usage
 }
 ```
 
-| Field            | Description                                                                         |
-| ---------------- | ----------------------------------------------------------------------------------- |
-| `process`        | When Modmux started counting, and the time of the last request                      |
-| `totals`         | All requests. One that the client ended early is neither a success nor an error     |
-| `endpoints`      | Requests, HTTP status and time to answer in milliseconds, for each path             |
-| `models`         | Requests for each model, by the name that was asked for                             |
-| `agents`         | Requests from `claude-code` and `codex`, by their User-Agent. Others are not listed |
-| `github_copilot` | Your Copilot quota, from GitHub. Modmux asks GitHub at most once a minute           |
+| Field            | Description                                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `process`        | When Modmux started counting, and the time of the last request                                                                |
+| `totals`         | All requests. One that the client ended early is neither a success nor an error                                               |
+| `endpoints`      | Requests, HTTP status and time to answer in milliseconds, for each path                                                       |
+| `models`         | Requests for each model, by the name that was asked for                                                                       |
+| `agents`         | Requests from agents that Modmux recognizes by their User-Agent, such as `codex`. Claude Code is not recognized at the moment |
+| `github_copilot` | Your Copilot quota, from GitHub. Modmux asks GitHub at most once a minute                                                     |
 
 For a streamed answer, `latency_ms` is the time until the answer starts.
 
@@ -177,7 +177,8 @@ With `stream: true`, it is a stream of Server-Sent Events, such as
 
 ### Errors
 
-Errors from Copilot keep their HTTP status. Modmux's own errors look like this:
+Errors from Copilot keep their HTTP status, except that "too many requests"
+(429) becomes 503. Modmux's own errors look like this:
 
 ```json
 {

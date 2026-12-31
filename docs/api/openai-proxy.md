@@ -29,6 +29,11 @@ POST /v1/chat/completions
 Modmux ignores all other fields, and `"tool_choice": "none"`. Of a message, it
 passes on only the text and tool calls: it leaves out images without saying so.
 
+Send text as plain strings. Modmux also loses these:
+
+- messages with the role `developer`; use `system` instead
+- `system` and `assistant` messages whose `content` is an array
+
 ### Message Format
 
 ```json
@@ -248,7 +253,7 @@ Unlike OpenAI, Modmux doesn't add `"usage": null` to the other chunks.
 | `stop`       | Natural completion     |
 | `length`     | Hit max_tokens limit   |
 | `tool_calls` | Function call required |
-| `null`       | Copilot refused        |
+| `null`       | No reason, see below   |
 
 ## Models
 
@@ -294,10 +299,14 @@ cannot get Copilot's list, only `auto` is left.
 ## Model Support
 
 If Copilot does not have the model you ask for, Modmux uses a similar one. The
-`model` in the answer says which one it chose. To get an error instead, run
+`model` in the answer usually says which one, but not always: Modmux can still
+change to another model when Copilot refuses the first or is not available.
+
+To get an error for a model that is not in Copilot's list, run
 `modmux model-policy strict`.
 
-To give models your own names, use [`modelMap`](../settings.md).
+To give models your own names, use [`modelMap`](../settings.md). It does not
+work together with `strict`.
 
 The model `auto` lets Modmux choose, by the length of the request, its tools and
 some words in it. It is off by default: set
@@ -320,7 +329,9 @@ gets an error with HTTP status 400.
 
 ### Service Error
 
-With HTTP status 503, for example when nobody is signed in:
+For example, when nobody is signed in. The HTTP status is 503. With
+`stream: true`, it is 200, and the error comes as a `data:` line without
+`[DONE]` after it.
 
 ```json
 {
@@ -335,7 +346,8 @@ With HTTP status 503, for example when nobody is signed in:
 ### Errors from Copilot
 
 If Copilot refuses the request, the HTTP status is 200, and the text of the
-answer starts with `Error:`.
+answer starts with `Error:`. The `finish_reason` is `null`, or `stop` with
+`stream: true`. An answer that Copilot filtered can also have `null`.
 
 ## cURL Examples
 
