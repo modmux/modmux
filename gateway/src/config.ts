@@ -20,6 +20,7 @@ import { parse as parseToml, stringify as stringifyToml } from "@std/toml";
 import { dirname, join } from "@std/path";
 import { type ConfigEntry, type ModmuxConfig, saveConfig } from "./store.ts";
 import { getAgent } from "./registry.ts";
+import { log } from "./log.ts";
 
 // ---------------------------------------------------------------------------
 // Options
@@ -130,8 +131,6 @@ async function writeCodex(
     (existing.model_providers as Record<string, unknown>) ?? {};
   const updated = {
     ...existing,
-    // Auto arbitration is handled server-side by Modmux.
-    model: "auto",
     model_provider: "modmux",
     model_providers: {
       ...existingProviders,
@@ -143,11 +142,61 @@ async function writeCodex(
   };
 
   await ensureDir(configPath);
-  await writeFile(
-    configPath,
-    "# Written by modmux configure codex\n" + stringifyToml(updated),
-  );
+  await writeCodexToml(configPath, updated);
   return { configPath, backupPath };
+}
+
+async function writeCodexToml(
+  path: string,
+  settings: Record<string, unknown>,
+): Promise<void> {
+  await writeFile(
+    path,
+    "# Written by modmux configure codex\n" + stringifyToml(settings),
+  );
+}
+
+/**
+ * If Codex asks Modmux for the model "auto" while that is off, gives it back the
+ * model it had before `modmux configure`, or else its own default. Returns
+ * whether it changed Codex's config.
+ */
+export async function replaceRefusedAuto(
+  modmuxConfig: ModmuxConfig,
+): Promise<boolean> {
+  const { enabled, endpoints } = modmuxConfig.autoRouting;
+  if (enabled && endpoints.responses) return false;
+
+  const entry = modmuxConfig.agents.find((a) => a.agentName === "codex");
+  if (!entry || !(await exists(entry.configPath))) return false;
+
+  const settings = parseToml(await readTextFile(entry.configPath));
+  if (settings.model !== "auto" || settings.model_provider !== "modmux") {
+    return false;
+  }
+
+  const { model: _, ...otherSettings } = settings;
+  const earlierModel = await readModel(entry.backupPath);
+  const model =
+    earlierModel && earlierModel !== "auto" ? { model: earlierModel } : {};
+  await writeCodexToml(entry.configPath, { ...model, ...otherSettings });
+  await log(
+    "info",
+    'Codex no longer asks for the model "auto", because it is off',
+    model,
+  );
+  return true;
+}
+
+/** The model that a Codex config names. Null if it cannot be read. */
+async function readModel(path: string | null): Promise<string | null> {
+  if (path === null) return null;
+  try {
+    const { model } = parseToml(await readTextFile(path));
+    return typeof model === "string" ? model : null;
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -279,7 +328,9 @@ export async function configureAgent(
   // Replace any existing entry for this agent
   const agents = modmuxConfig.agents.filter((a) => a.agentName !== agentName);
   agents.push(entry);
-  await saveConfig({ ...modmuxConfig, agents });
+  const updatedConfig = { ...modmuxConfig, agents };
+  await saveConfig(updatedConfig);
+  await replaceRefusedAuto(updatedConfig);
 
   return entry;
 }

@@ -99,6 +99,39 @@ test("CLI contract: configure cline says it is no longer supported and keeps its
   assertEquals(saved.agents, [entry]);
 });
 
+test('CLI contract: configure codex replaces a refused "auto" in an earlier setup', async () => {
+  const codexConfigPath = `${homeDir}/config.toml`;
+  await fs.writeFile(
+    codexConfigPath,
+    [
+      'model = "auto"',
+      'model_provider = "modmux"',
+      "[model_providers.modmux]",
+      'base_url = "http://127.0.0.1:11435/v1/"',
+    ].join("\n"),
+  );
+  const entry = {
+    agentName: "codex",
+    configPath: codexConfigPath,
+    backupPath: null,
+    endpoint: "http://127.0.0.1:11435",
+    appliedAt: "2026-12-01T00:00:00.000Z",
+    validatedAt: null,
+  };
+  await fs.mkdir(`${homeDir}/.modmux`, { recursive: true });
+  await fs.writeFile(
+    `${homeDir}/.modmux/config.json`,
+    JSON.stringify({ agents: [entry] }),
+  );
+
+  const result = await runModmux("configure", "codex");
+
+  assertEquals(result.code, 0);
+  assertStringIncludes(result.stdout, "no longer asks for the model");
+  const saved = await fs.readFile(codexConfigPath, "utf8");
+  assertEquals(saved.includes("auto"), false);
+});
+
 test("CLI contract: configure lists the valid agents for an unknown one", async () => {
   const result = await runModmux("configure", "no-such-agent");
   assertEquals(result.code, 1);

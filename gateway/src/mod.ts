@@ -14,6 +14,7 @@ export type { ModmuxConfig } from "./store.ts";
 export {
   configureAgent,
   isAgentConfigured,
+  replaceRefusedAuto,
   syncConfiguredAgentsToPort,
   unconfigureAgent,
   validateConfig,

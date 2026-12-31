@@ -151,7 +151,8 @@ function modmuxConfigPath(): string {
   return join(configDir(), "config.json");
 }
 
-function configPath(): string {
+/** The path of Modmux's own config file. */
+export function configPath(): string {
   return modmuxConfigPath();
 }
 
