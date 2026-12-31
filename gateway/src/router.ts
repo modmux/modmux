@@ -1,5 +1,6 @@
 import { pid, serveHttp } from "@modmux/platform";
 import { VERSION } from "../../cli/src/version.ts";
+import { detectAgentHint } from "./agent-hint.ts";
 import { handleChatCompletions } from "./chat-handler.ts";
 import { FORGET_SIGN_IN_PATH, handleForgetSignIn } from "./forget-sign-in.ts";
 import { handleCountTokens, handleMessages } from "./messages-handler.ts";
@@ -24,25 +25,12 @@ import {
 import type { HealthAnswer } from "./wait-for-service.ts";
 import { log } from "./log.ts";
 
-function detectAgentFromUserAgent(
-  userAgent: string | null,
-): string | undefined {
-  if (!userAgent) return undefined;
-
-  const normalized = userAgent.toLowerCase();
-  if (normalized.includes("claude-code") || normalized.includes("anthropic")) {
-    return "claude-code";
-  }
-  if (normalized.includes("codex")) return "codex";
-  return undefined;
-}
-
 async function extractUsageDimensions(
   req: Request,
   url: URL,
 ): Promise<{ model?: string; agent?: string }> {
   const dimensions: { model?: string; agent?: string } = {
-    agent: detectAgentFromUserAgent(req.headers.get("user-agent")),
+    agent: detectAgentHint(req.headers.get("user-agent")),
   };
 
   if (req.method !== "POST") return dimensions;

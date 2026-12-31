@@ -52,14 +52,14 @@ curl http://127.0.0.1:11435/v1/usage
 }
 ```
 
-| Field            | Description                                                                                                                   |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `process`        | When Modmux started counting, and the time of the last request                                                                |
-| `totals`         | All requests. One that the client ended early is neither a success nor an error                                               |
-| `endpoints`      | Requests, HTTP status and time to answer in milliseconds, for each path                                                       |
-| `models`         | Requests for each model, by the name that was asked for                                                                       |
-| `agents`         | Requests from agents that Modmux recognizes by their User-Agent, such as `codex`. Claude Code is not recognized at the moment |
-| `github_copilot` | Your Copilot quota, from GitHub. Modmux asks GitHub at most once a minute                                                     |
+| Field            | Description                                                                      |
+| ---------------- | -------------------------------------------------------------------------------- |
+| `process`        | When Modmux started counting, and the time of the last request                   |
+| `totals`         | All requests. One that the client ended early is neither a success nor an error  |
+| `endpoints`      | Requests, HTTP status and time to answer in milliseconds, for each path          |
+| `models`         | Requests for each model, by the name that was asked for                          |
+| `agents`         | Requests from agents that Modmux recognizes by their User-Agent, such as `codex` |
+| `github_copilot` | Your Copilot quota, from GitHub. Modmux asks GitHub at most once a minute        |
 
 For a streamed answer, `latency_ms` is the time until the answer starts.
 
