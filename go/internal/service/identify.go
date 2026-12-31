@@ -60,7 +60,8 @@ func (i *identifier) isDaemon(pid int, startCommand string) (bool, error) {
 		if err == nil && i.isModmuxProgram(found) {
 			return true, nil
 		}
-		if !runtimeImage.MatchString(found) {
+		couldRunSource := startCommand == "" && runtimeImage.MatchString(found)
+		if !couldRunSource {
 			image = found
 		}
 	}
