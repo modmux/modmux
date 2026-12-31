@@ -95,8 +95,9 @@ async function removeRecord(record: DaemonRecord | null): Promise<void> {
 export function getDaemonEnv(port: number): Record<string, string> {
   return {
     MODMUX_PORT: String(port),
-    // Trusts the system's certificates under Deno. The Bun build always does.
-    DENO_TLS_CA_STORE: getEnv("DENO_TLS_CA_STORE") ?? "system",
+    // Compiled programs always trust the system's certificates. This makes Bun
+    // and Node do so too, when they run modmux from source.
+    NODE_USE_SYSTEM_CA: "1",
   };
 }
 
