@@ -2,7 +2,7 @@ import {
   SignInUnreadableError,
   TokenInvalidError,
 } from "../../gateway/src/errors.ts";
-import { getToken } from "./token.ts";
+import { discardRefusedToken, getToken } from "./token.ts";
 import {
   COPILOT_API_VERSION,
   COPILOT_PLUGIN_VERSION,
@@ -128,6 +128,7 @@ async function requestModels(token: string): Promise<CopilotModel[]> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) discardRefusedToken(token);
     await response.body?.cancel();
     throw new Error(
       `Could not fetch model list from GitHub Copilot (HTTP ${response.status}).`,

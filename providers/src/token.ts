@@ -111,8 +111,8 @@ interface TokenAnswer {
 const EXPIRY_MARGIN_MS = 60_000;
 /** Limits how often an answer without a usable time causes a request. */
 const MIN_KEEP_MS = 60_000;
-/** Longer than GitHub's tokens last, for a time that cannot be right. */
-const MAX_KEEP_MS = 60 * 60_000;
+/** As long as GitHub's tokens last. Limits a time that cannot be right. */
+const MAX_KEEP_MS = 24 * 60 * 60_000;
 
 function keepForMs({ expires_at, refresh_in }: TokenAnswer): number {
   // Unlike expires_at, refresh_in is right even if this computer's clock isn't.
@@ -318,4 +318,9 @@ export function clearTokenCache(): void {
   cachedToken = null;
   pendingExchange = null;
   cacheGeneration++;
+}
+
+/** Call this when Copilot refuses `token`, so that the next call gets a new one. */
+export function discardRefusedToken(token: string): void {
+  if (cachedToken?.token === token) cachedToken = null;
 }

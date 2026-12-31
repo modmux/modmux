@@ -104,9 +104,9 @@ describe("keeps a token", () => {
   test.each([
     ["expires_at", { expires_at: 4102444800, refresh_in: undefined }],
     ["refresh_in", { refresh_in: 1e12 }],
-  ])("for an hour at most, whatever %s is", async (_, answer) => {
+  ])("for a day at most, whatever %s is", async (_, answer) => {
     stubTokenAnswers(() => tokenResponse(answer));
-    await expectKeptFor(60 * MINUTE_MS);
+    await expectKeptFor(24 * 60 * MINUTE_MS);
   });
 
   test("only until the clock is set back", async () => {

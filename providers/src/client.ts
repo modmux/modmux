@@ -31,7 +31,7 @@ import {
   hasImages,
   toResponsesRequest,
 } from "./responses-translate.ts";
-import { getToken } from "./token.ts";
+import { discardRefusedToken, getToken } from "./token.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -346,6 +346,7 @@ async function postWithModelFallback(
       };
     }
 
+    if (response.status === 401) discardRefusedToken(copilotToken);
     const errorBody = await response.text().catch(() => "");
     const canRetry =
       index < candidates.length - 1 &&
@@ -864,6 +865,7 @@ export async function proxyResponses(
       return response;
     }
 
+    if (response.status === 401) discardRefusedToken(tokenData.token);
     const errorBody = await response
       .clone()
       .text()
