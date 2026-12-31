@@ -31,11 +31,19 @@ type entry struct {
 }
 
 // Write adds a line. It never fails, because logging must not stop modmux.
-func Write(level, message string) {
+func Write(level, message string) { WriteDetails(level, message, nil) }
+
+// WriteDetails is Write with more fields in the line.
+func WriteDetails(level, message string, details map[string]any) {
 	if slices.Index(levels, level) < slices.Index(levels, Level) {
 		return
 	}
 	line, err := json.Marshal(entry{time.Now().UTC().Truncate(time.Millisecond), level, message})
+	if len(details) > 0 && err == nil {
+		var fields []byte
+		fields, err = json.Marshal(details)
+		line = slices.Concat(line[:len(line)-1], []byte(","), fields[min(1, len(fields)):])
+	}
 	if err != nil || os.MkdirAll(config.Dir(), 0o777) != nil {
 		return
 	}

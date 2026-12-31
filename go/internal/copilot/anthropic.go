@@ -2,6 +2,8 @@ package copilot
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"math/rand/v2"
 	"strconv"
 	"strings"
@@ -28,39 +30,50 @@ type Message struct {
 	Content Blocks `json:"content"`
 }
 
-// UnmarshalJSON keeps roles such as "system" only for content that is just text.
+// UnmarshalJSONFrom keeps roles such as "system" only for content that is just text.
 // 0.9.0 sends Copilot every list of blocks as the user's or the assistant's.
-func (m *Message) UnmarshalJSON(data []byte) error {
-	type plainMessage Message // has no UnmarshalJSON
-	raw := struct {
-		*plainMessage
-		Content json.RawMessage `json:"content"`
-	}{plainMessage: (*plainMessage)(m)}
-	if err := json.Unmarshal(data, &raw); err != nil {
+//
+// It and the one of Blocks read from the decoder, because messages are most of a
+// request, and UnmarshalJSON would scan them again at each level.
+func (m *Message) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
+	var raw struct {
+		Role    string         `json:"role"`
+		Content messageContent `json:"content"`
+	}
+	if err := jsonv2.UnmarshalDecode(decoder, &raw); err != nil {
 		return err
 	}
-	if len(raw.Content) == 0 {
-		return nil
-	}
-	if isText := raw.Content[0] == '"'; !isText && m.Role != "assistant" {
+	*m = Message{Role: raw.Role, Content: raw.Content.blocks}
+	if raw.Content.isStructured && m.Role != "assistant" {
 		m.Role = "user"
 	}
-	return json.Unmarshal(raw.Content, &m.Content)
+	return nil
+}
+
+type messageContent struct {
+	blocks Blocks
+	// isStructured is false for content that is missing or just text.
+	isStructured bool
+}
+
+func (c *messageContent) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
+	c.isStructured = decoder.PeekKind() != '"'
+	return jsonv2.UnmarshalDecode(decoder, &c.blocks)
 }
 
 // Blocks is the content of a message. Content that is only text becomes one block.
 type Blocks []Block
 
-func (b *Blocks) UnmarshalJSON(data []byte) error {
-	var text string
-	if len(data) > 0 && data[0] == '"' {
-		if err := json.Unmarshal(data, &text); err != nil {
-			return err
-		}
-		*b = Blocks{{Type: "text", Text: text}}
-		return nil
+func (b *Blocks) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
+	if decoder.PeekKind() != '"' {
+		return jsonv2.UnmarshalDecode(decoder, (*[]Block)(b))
 	}
-	return json.Unmarshal(data, (*[]Block)(b))
+	var text string
+	if err := jsonv2.UnmarshalDecode(decoder, &text); err != nil {
+		return err
+	}
+	*b = Blocks{{Type: "text", Text: text}}
+	return nil
 }
 
 // Block is a part of a message. Its type says which other fields it has. Of a type
@@ -159,7 +172,8 @@ type Delta struct {
 	StopReason  string `json:"stop_reason,omitempty"`  // stop_reason
 }
 
-func newMessageID() string {
+// NewMessageID returns a made-up ID in the form that Anthropic uses.
+func NewMessageID() string {
 	random := make([]byte, 9)
 	for i := range random {
 		random[i] = "0123456789abcdefghijklmnopqrstuvwxyz"[rand.IntN(36)]

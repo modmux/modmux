@@ -18,7 +18,7 @@ import (
 // answer too, with the reason as its text.
 func (c *Client) Chat(ctx context.Context, request Request) (*Response, error) {
 	answer := &Response{
-		ID:      newMessageID(),
+		ID:      NewMessageID(),
 		Type:    "message",
 		Role:    "assistant",
 		Content: []Block{},
@@ -50,7 +50,7 @@ func (c *Client) Chat(ctx context.Context, request Request) (*Response, error) {
 			Type:  "tool_use",
 			ID:    call.ID,
 			Name:  call.Function.Name,
-			Input: toToolInput(call.Function.Arguments),
+			Input: ToolInput(call.Function.Arguments),
 		})
 	}
 	if reason := toStopReason(choice.FinishReason); reason != "" {
@@ -61,7 +61,9 @@ func (c *Client) Chat(ctx context.Context, request Request) (*Response, error) {
 	return answer, nil
 }
 
-func toToolInput(arguments string) json.RawMessage {
+// ToolInput returns the arguments of a tool call as JSON, also if the model wrote
+// something else.
+func ToolInput(arguments string) json.RawMessage {
 	if json.Valid([]byte(arguments)) {
 		return json.RawMessage(arguments)
 	}
@@ -146,7 +148,7 @@ func refusalEvents(model string, refused *refusal) []Event {
 
 func messageStart(model string, inputTokens int) Event {
 	return Event{Type: "message_start", Message: &EventMessage{
-		ID:    newMessageID(),
+		ID:    NewMessageID(),
 		Type:  "message",
 		Role:  "assistant",
 		Model: model,

@@ -21,6 +21,14 @@ type Model struct {
 	PickerCategory     string   `json:"model_picker_category"`
 }
 
+// Answers reports whether the model answers at an endpoint, such as "/responses".
+func (m Model) Answers(endpoint string) bool {
+	if m.SupportedEndpoints == nil {
+		return endpoint == "/chat/completions"
+	}
+	return slices.Contains(m.SupportedEndpoints, endpoint)
+}
+
 // Models asks Copilot for its models, in Copilot's order. It returns none if
 // Copilot answers with an HTTP error. Like for a token, it ignores that ctx is
 // cancelled.
@@ -88,30 +96,33 @@ func (c *Client) availableModelIDs(ctx context.Context) ([]string, error) {
 // defaultModel is used when Copilot's list of models is not known.
 const defaultModel = "claude-sonnet-4-6"
 
-type modelFamily int
+// Family says which company's models a model belongs with. Modmux never replaces a
+// model with one of another family.
+type Family string
 
 const (
-	unknownFamily modelFamily = iota
-	claudeFamily
-	openAIFamily
+	UnknownFamily Family = "unknown"
+	ClaudeFamily  Family = "claude"
+	OpenAIFamily  Family = "openai"
 )
 
 var oSeries = regexp.MustCompile(`^o[134]\b`)
 
-func familyOf(model string) modelFamily {
+// FamilyOf tells the family from the name of a model.
+func FamilyOf(model string) Family {
 	lower := strings.ToLower(model)
 	switch {
 	case strings.Contains(lower, "claude"):
-		return claudeFamily
+		return ClaudeFamily
 	case strings.Contains(lower, "codex"), strings.HasPrefix(lower, "gpt"), oSeries.MatchString(lower):
-		return openAIFamily
+		return OpenAIFamily
 	}
-	return unknownFamily
+	return UnknownFamily
 }
 
 // fallbacks are the models to try after the requested one, best first.
-var fallbacks = map[modelFamily][]string{
-	claudeFamily: {
+var fallbacks = map[Family][]string{
+	ClaudeFamily: {
 		"claude-sonnet-4-6",
 		"claude-sonnet-4-5",
 		"claude-sonnet-4",
@@ -119,7 +130,7 @@ var fallbacks = map[modelFamily][]string{
 		"claude-opus-4-5",
 		"claude-haiku-4-5",
 	},
-	openAIFamily: {"gpt-41-copilot", "gpt-4.1", "gpt-4o", "gpt-4o-mini"},
+	OpenAIFamily: {"gpt-41-copilot", "gpt-4.1", "gpt-4o", "gpt-4o-mini"},
 }
 
 // newerNames gives Copilot's name for models that Anthropic calls otherwise. What
@@ -172,7 +183,7 @@ func modelCandidates(requested string, available []string) []string {
 			addIfAvailable(newer.pattern.ReplaceAllString(requested, newer.name))
 		}
 	}
-	family := familyOf(requested)
+	family := FamilyOf(requested)
 	for _, fallback := range fallbacks[family] {
 		addIfAvailable(fallback)
 	}
@@ -187,7 +198,7 @@ func modelCandidates(requested string, available []string) []string {
 	if len(available) == 0 {
 		return []string{defaultModel}
 	}
-	sameFamily := slices.IndexFunc(available, func(id string) bool { return familyOf(id) == family })
+	sameFamily := slices.IndexFunc(available, func(id string) bool { return FamilyOf(id) == family })
 	return []string{available[max(sameFamily, 0)]}
 }
 
@@ -198,7 +209,7 @@ var (
 
 // spellings returns the name with its version written as given, 4.5 and 4-5.
 func spellings(model string) []string {
-	if familyOf(model) != claudeFamily {
+	if FamilyOf(model) != ClaudeFamily {
 		return []string{model}
 	}
 	return []string{
