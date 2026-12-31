@@ -47,7 +47,7 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
   if (resolutionOrResponse instanceof Response) {
     return resolutionOrResponse;
   }
-  const { resolvedModel, isStrict } = resolutionOrResponse;
+  const { resolvedModel, isStrict, strategy } = resolutionOrResponse;
   const options: ChatOptions = {
     signal: req.signal,
     passUnknownNames: true,
@@ -57,6 +57,8 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
   const anthropicReq: ProxyRequest = {
     ...openAIToAnthropic(openAIReq),
     model: resolvedModel,
+    // Each model has its own values for the effort.
+    ...(strategy === "family-fallback" && { reasoning_effort: undefined }),
   };
 
   if (anthropicReq.stream) {

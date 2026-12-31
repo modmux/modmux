@@ -254,6 +254,8 @@ export interface ResolveModelOptions {
 export interface ModelCandidate {
   id: string;
   endpoint: "/chat/completions" | "/responses";
+  /** Whether it is another model than the requested one. */
+  isReplacement: boolean;
 }
 
 /**
@@ -268,32 +270,35 @@ export async function resolveModelCandidates(
   const models = await getAvailableModels({ token });
   if (!models) {
     const id = inCopilotSpelling(requestedModel);
-    return [{ id, endpoint: "/chat/completions" }];
+    return [{ id, endpoint: "/chat/completions", isReplacement: false }];
   }
 
   const { chat, responses } = toEndpointSets(models);
   const isResponsesOnly = (id: string) => responses.has(id) && !chat.has(id);
-  return chooseModels(requestedModel, models, chat, passUnknownNames).map(
-    (id) => ({
-      id,
-      endpoint: isResponsesOnly(id) ? "/responses" : "/chat/completions",
-    }),
-  );
-}
-
-function chooseModels(
-  requestedModel: string,
-  models: CopilotModel[],
-  chat: Set<string>,
-  passUnknownNames: boolean,
-): string[] {
-  const chatModels = models.filter(({ id }) => chat.has(id));
-  const offered = chatModels.length > 0 ? chatModels : models;
-
   const listedModel = findListedModelId(
     requestedModel,
     new Set(models.map(({ id }) => id)),
   );
+  const chatModels = models.filter(({ id }) => chat.has(id));
+  const offered = chatModels.length > 0 ? chatModels : models;
+  return chooseModels(
+    requestedModel,
+    listedModel,
+    offered,
+    passUnknownNames,
+  ).map((id) => ({
+    id,
+    endpoint: isResponsesOnly(id) ? "/responses" : "/chat/completions",
+    isReplacement: id !== (listedModel ?? requestedModel),
+  }));
+}
+
+function chooseModels(
+  requestedModel: string,
+  listedModel: string | null,
+  offered: CopilotModel[],
+  passUnknownNames: boolean,
+): string[] {
   const similar = similarModels(requestedModel, offered, listedModel);
   if (listedModel) return [listedModel, ...similar];
   if (similar.length > 0) return similar;

@@ -24,7 +24,11 @@ type InputPart =
   | { type: "input_image"; image_url: string; detail: "auto" };
 
 type InputItem =
-  | { type: "message"; role: "user" | "assistant"; content: string }
+  | {
+      type: "message";
+      role: "user" | "assistant" | "developer";
+      content: string;
+    }
   | { type: "message"; role: "user"; content: InputPart[] }
   | { type: "function_call"; call_id: string; name: string; arguments: string }
   | {
@@ -70,10 +74,18 @@ export function toResponsesRequest(
   const limit = request.max_completion_tokens ?? request.max_tokens;
   const tools = (request.tools ?? []).filter(({ name }) => name);
   const hasTools = tools.length > 0;
+  const input = request.messages.flatMap(toInputItems);
+  // The API needs an input, so a chat with only system text sends it as that.
+  const isOnlyInstructions = input.length === 0 && instructions;
 
   return {
-    ...(instructions && { instructions }),
-    input: request.messages.flatMap(toInputItems),
+    ...(isOnlyInstructions
+      ? {
+          input: [
+            { type: "message", role: "developer", content: instructions },
+          ],
+        }
+      : { ...(instructions && { instructions }), input }),
     stream,
     store: false,
     ...(typeof limit === "number" && {
@@ -314,10 +326,14 @@ function failure(error: ResponsesFailure | null | undefined): CopilotError {
   );
 }
 
+/** OpenAI's codes for a problem with the request itself. */
+const REFUSED_REQUEST_CODE =
+  /^invalid_|image|policy|^context_length_exceeded$|^data_residency_mismatch$/;
+
 function failureStatus(code: string | null): number {
   if (code === "rate_limit_exceeded") return 429;
   // A client should not repeat these requests, as it would after a 5xx status.
-  if (code && /^invalid_|_policy$/.test(code)) return 400;
+  if (code && REFUSED_REQUEST_CODE.test(code)) return 400;
   return 502;
 }
 

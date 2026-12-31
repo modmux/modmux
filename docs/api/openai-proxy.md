@@ -351,7 +351,8 @@ the answer. For these models:
   `length` before it has any text, so set it high or leave it out. There is no
   default. A limit below 16 becomes 16, the lowest that OpenAI accepts.
 - **More fields:** Modmux passes on `max_completion_tokens`, which replaces
-  `max_tokens`, and `reasoning_effort`.
+  `max_tokens`, and `reasoning_effort`. It leaves out the effort if it had to
+  choose another model, which can have other values.
 - **`temperature` and `top_p`:** Modmux leaves them out, because OpenAI can
   refuse them when a model reasons.
 - **Images:** Modmux passes them on. Audio and files are left out.

@@ -279,7 +279,7 @@ function toChatRequest(
 
 function toCopilotRequest(
   request: ProxyRequest,
-  { id, endpoint }: ModelCandidate,
+  { id, endpoint, isReplacement }: ModelCandidate,
   stream: boolean,
   copilotToken: string,
 ): { url: string; headers: Record<string, string>; body: string } {
@@ -288,7 +288,11 @@ function toCopilotRequest(
     const body = { ...toChatRequest(request, stream), model: id };
     return { url: COPILOT_CHAT_URL, headers, body: JSON.stringify(body) };
   }
-  const body = toResponsesRequest(request, stream);
+  // Each model has its own values for the effort.
+  const body = toResponsesRequest(
+    isReplacement ? { ...request, reasoning_effort: undefined } : request,
+    stream,
+  );
   return {
     url: COPILOT_RESPONSES_URL,
     headers: hasImages(body)

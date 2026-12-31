@@ -394,6 +394,18 @@ describe.each([CHAT, MESSAGES])("%s reports errors", (path) => {
     expect((await response.json()).error.type).toBe("rate_limit_error");
   });
 
+  test.each([
+    ["image_too_large", 400],
+    ["bio_policy", 400],
+    ["context_length_exceeded", 400],
+    ["rate_limit_exceeded", 429],
+    ["vector_store_timeout", 502],
+  ])("of an answer that failed with %s as %i", async (code, status) => {
+    const error = { code, message: "Broken" };
+    copilotSends({ status: "failed", output: [], error });
+    expect((await post(path, {})).status).toBe(status);
+  });
+
   test("with the text of an error that is not JSON", async () => {
     copilotSends(() => new Response("Bad thing", { status: 400 }));
     const body = await (await post(path, {})).json();
@@ -685,6 +697,15 @@ describe("Copilot receives", () => {
     expect(messages.input).toEqual([
       { type: "function_call_output", call_id: "t1", output: [image] },
     ]);
+  });
+
+  test("only system messages as input", async () => {
+    const messages = [{ role: "system", content: "Write a haiku" }];
+    const body = await requestToCopilot(CHAT, { messages });
+    expect(body.input).toEqual([
+      { type: "message", role: "developer", content: "Write a haiku" },
+    ]);
+    expect(body).not.toHaveProperty("instructions");
   });
 
   test("system text that is a list of blocks", async () => {
