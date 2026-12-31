@@ -1,20 +1,11 @@
 // fake-github.ts — stands in for GitHub and Copilot in tests of a compiled modmux.
 //
 // The compiled program always calls their real addresses. The variables in `env`
-// send those calls to this proxy instead, and make only the programs that get
-// them trust its certificate. Needs `openssl`, which Git for Windows includes.
+// send those calls here instead.
 
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { once } from "node:events";
-import { readFileSync } from "node:fs";
-import {
-  createServer as createHttpServer,
-  type ServerResponse,
-} from "node:http";
-import { createServer as createHttpsServer } from "node:https";
-import { type AddressInfo, connect, type Server } from "node:net";
-import { join } from "node:path";
+import { createServer, type ServerResponse } from "node:http";
+import { interceptHttps, listen } from "./intercept-https.ts";
 
 export const GITHUB_TOKEN = "ghp_made_up_for_smoke_tests";
 export const ANSWER = ["Hello", " from Copilot"] as const;
@@ -46,45 +37,19 @@ export const sha256Of = (contents: Uint8Array) =>
 
 /** Starts it on free ports. Writes its certificate and key to `dir`. */
 export async function startFakeGitHub(dir: string): Promise<FakeGitHub> {
-  const certificate = join(dir, "certificate.pem");
-  const key = join(dir, "key.pem");
-  createCertificate(certificate, key);
-
-  const site = createHttpsServer(
-    { cert: readFileSync(certificate), key: readFileSync(key) },
-    async (request, response) => {
-      let body = "";
-      for await (const part of request) body += part;
-      const url = `https://${request.headers.host}${request.url}`;
-      await answer(url, request.headers.authorization, body, response);
-    },
-  );
-  const sitePort = await listen(site);
-
-  const proxy = createHttpServer();
-  proxy.on("connect", (request, client, head) => {
-    client.on("error", () => {});
-    const isKnown = HOSTS.some((host) => request.url === `${host}:443`);
-    if (!isKnown) console.error(`Unexpected connection to ${request.url}`);
-    if (!github.online || !isKnown) {
-      client.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
-      return;
-    }
-    const upstream = connect(sitePort, "127.0.0.1", () => {
-      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-      upstream.write(head);
-      upstream.pipe(client).pipe(upstream);
-    });
-    upstream.on("error", () => client.destroy());
-    client.on("close", () => upstream.destroy());
+  const site = createServer(async (request, response) => {
+    let body = "";
+    for await (const part of request) body += part;
+    const url = `https://${request.headers.host}${request.url}`;
+    await answer(url, request.headers.authorization, body, response);
   });
-  const proxyPort = await listen(proxy);
-
   const github: FakeGitHub = {
-    env: {
-      HTTPS_PROXY: `http://127.0.0.1:${proxyPort}`,
-      NODE_EXTRA_CA_CERTS: certificate,
-    },
+    env: await interceptHttps({
+      dir,
+      hosts: HOSTS,
+      port: await listen(site),
+      isOnline: () => github.online,
+    }),
     online: true,
     release: null,
     secondPartAllowed: Promise.resolve(),
@@ -143,28 +108,6 @@ export async function startFakeGitHub(dir: string): Promise<FakeGitHub> {
     // Also for a wrong token, so that the program under test fails.
     response.writeHead(404).end();
   }
-}
-
-function createCertificate(certificate: string, key: string): void {
-  const names = HOSTS.map((host) => `DNS:${host}`).join(",");
-  execFileSync(
-    "openssl",
-    [
-      ...["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2"],
-      ...["-subj", "/CN=modmux smoke test"],
-      ...["-addext", `subjectAltName=${names}`],
-      ...["-keyout", key, "-out", certificate],
-    ],
-    { stdio: ["ignore", "ignore", "pipe"] },
-  );
-}
-
-async function listen(server: Server): Promise<number> {
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  // The test ends when it is done, even if a program is still connected.
-  server.unref();
-  return (server.address() as AddressInfo).port;
 }
 
 function sendJson(response: ServerResponse, body: unknown): void {

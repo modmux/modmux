@@ -8,6 +8,7 @@ import { beforeEach, expect, onTestFinished, test } from "vitest";
 import { eventStream, stubCopilot } from "../support/copilot.ts";
 import { startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
+import { testedProgram } from "../support/tested-program.ts";
 
 const WORDS = ["One", "Two", "Three"];
 const DONE = "data: [DONE]\n\n";
@@ -132,10 +133,15 @@ test.each([MESSAGES, CHAT_COMPLETIONS])(
       answer: () =>
         eventStream(
           new ReadableStream({
-            pull(controller) {
+            async pull(controller) {
               const event = events.shift();
-              if (event) controller.enqueue(new TextEncoder().encode(event));
-              else controller.error(new Error("The connection broke"));
+              if (event) {
+                controller.enqueue(new TextEncoder().encode(event));
+                return;
+              }
+              // Lets a server send the events before the connection breaks.
+              await new Promise((resolve) => setTimeout(resolve, 50));
+              controller.error(new Error("The connection broke"));
             },
           }),
         ),
@@ -143,9 +149,9 @@ test.each([MESSAGES, CHAT_COMPLETIONS])(
 
     const received = await (await requestStream(endpoint)).text();
 
-    const inOrder = ["One", "Two", "The connection broke"].map((text) =>
-      received.indexOf(text),
-    );
+    // Over a real connection, the cause of the error cannot reach the gateway.
+    const error = testedProgram ? '"error":{' : "The connection broke";
+    const inOrder = ["One", "Two", error].map((text) => received.indexOf(text));
     expect(inOrder).not.toContain(-1);
     expect(inOrder).toEqual(inOrder.toSorted((a, b) => a - b));
     expect(received).not.toContain(endpoint.lastEvent);

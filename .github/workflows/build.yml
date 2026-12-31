@@ -12,6 +12,7 @@ on:
       - scripts/compile-bun.ts
       - scripts/compiled-modmux.ts
       - scripts/fake-github.ts
+      - scripts/intercept-https.ts
       - scripts/smoke-test.ts
       - scripts/smoke-test-login-service.ts
 
