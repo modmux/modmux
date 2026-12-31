@@ -64,5 +64,5 @@ Complete. Nothing in the repository runs on Deno any more, and
 
 ## Later Exploration
 
-After Deno is fully removed, evaluate a partial or full Go migration against the
-baseline metrics (milestone M6).
+[Spec 033](../033-go-exploration/README.md) evaluates a partial or full Go
+migration against 0.9.0 (milestone M6).
