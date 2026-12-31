@@ -10,12 +10,22 @@ export const testedProgram: string | null = MODMUX_TEST_PROGRAM
   ? realpathSync(MODMUX_TEST_PROGRAM)
   : null;
 
+// Under Bun, the fake Copilot would send faster than the program reads.
+if (testedProgram && process.versions.bun) {
+  throw new Error("Test a finished program with `pnpm test`, not under Bun");
+}
+
 /**
  * The tests that can check a finished program. The others test functions of the
  * source, so they would pass whatever the program does.
  */
 export const PROGRAM_TESTS = [
+  "tests/contract/chat-request.test.ts",
   "tests/contract/cli-install-service.test.ts",
   "tests/contract/cli-interface.test.ts",
+  "tests/contract/client-disconnect.test.ts",
+  "tests/contract/openai-proxy.test.ts",
+  "tests/contract/slow-client.test.ts",
+  "tests/contract/streaming-performance.test.ts",
   "tests/integration/daemon.test.ts",
 ];

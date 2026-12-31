@@ -121,9 +121,11 @@ pnpm compile:bun linux-x64
 MODMUX_TEST_PROGRAM=bin/modmux-linux-x64 pnpm test
 ```
 
-CI does this on Linux. Do it in a container on your own computer: another
-program may not keep to the temporary home folder, and could find your real
-sign-in.
+The program gets its answers from the same `stubCopilot()`, through a local
+proxy that `scripts/intercept-https.ts` starts. A check that needs the source
+belongs in `test.skipIf(testedProgram)`. CI does all this on Linux. Do it in a
+container on your own computer: another program may not keep to the temporary
+home folder, and could find your real sign-in.
 
 ## Commands
 
