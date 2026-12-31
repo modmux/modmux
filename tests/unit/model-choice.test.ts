@@ -63,6 +63,8 @@ describe.each(Object.entries(ENDPOINTS))("%s", (path, modelsToTry) => {
     ["sonnet", "claude-sonnet-5.6"],
     ["haiku", "claude-haiku-5.5"],
     ["claude-2.1", "claude-sonnet-5.6"],
+    ["anthropic/claude-haiku-4.1", "claude-haiku-5.5"],
+    ["us.anthropic.claude-opus-4-1-20250805-v1:0", "claude-opus-5.6"],
     ["gpt-6.4-sol", "gpt-6.2-sol"],
     ["gpt-6.2-astra", "gpt-6.3-astra"],
     ["gpt-4o-mini", "gpt-6-luna"],
@@ -90,7 +92,7 @@ describe.each(Object.entries(ENDPOINTS))("%s", (path, modelsToTry) => {
     ["claude-opus-5.6", ["claude-opus-5.5", "claude-sonnet-5.6"]],
     ["gpt-6.2-sol", ["gpt-6.1-sol", "gpt-5.6-sol", "gpt-6.1-terra"]],
     ["gpt-6-luna", ["gpt-5.4-nano", "gpt-6.1-terra"]],
-    ["gpt-5.3-codex", ["gpt-6.1-terra"]],
+    ["gpt-5.3-codex", ["gpt-6.1-terra", "gpt-6-luna"]],
   ])("a refused %s is followed by %j", async (requested, others) => {
     offer(MODELS);
     expect(await modelsToTry(requested)).toEqual([requested, ...others]);
@@ -166,6 +168,34 @@ describe.each(Object.entries(ENDPOINTS))("%s", (path, modelsToTry) => {
     }
   });
 
+  test("a refused model without a kind is followed by all versatile ones", async () => {
+    offer([
+      { id: "gpt-5.2", model_picker_category: "versatile" },
+      { id: "gpt-5.4", model_picker_category: "versatile" },
+      { id: "gpt-6.1-terra", model_picker_category: "versatile" },
+      { id: "gpt-6-luna", model_picker_category: "lightweight" },
+    ]);
+    expect(await modelsToTry("gpt-5.4")).toEqual([
+      "gpt-5.4",
+      "gpt-6.1-terra",
+      "gpt-5.2",
+      "gpt-6-luna",
+    ]);
+  });
+
+  test("a model without a category comes after a small one", async () => {
+    offer([
+      { id: "gpt-3.5-turbo" },
+      { id: "gpt-5-mini", model_picker_category: "lightweight" },
+    ]);
+    expect((await modelsToTry("gpt-4o"))?.[0]).toBe("gpt-5-mini");
+  });
+
+  test("a fast form comes after the normal model", async () => {
+    offer([{ id: "gpt-5.5-fast" }, { id: "gpt-5.5" }]);
+    expect((await modelsToTry("gpt-4o"))?.[0]).toBe("gpt-5.5");
+  });
+
   test("numbers that are not versions do not make a model newer", async () => {
     offer([
       { id: "gpt-41-copilot" },
@@ -208,4 +238,17 @@ test("only models that work on the endpoint are chosen", async () => {
   const { "/v1/messages": messages, "/v1/responses": responses } = ENDPOINTS;
   expect((await messages("gpt-4o"))[0]).toBe("gpt-5.2");
   expect((await responses("gpt-4o"))?.[0]).toBe("gpt-6.1-terra");
+});
+
+test("a user's own name can stand for the default", async () => {
+  offer(MODELS);
+  const { resolvedModel } = await resolveModelForEndpoint(
+    "mine",
+    "chat_completions",
+    { mine: "default" },
+  );
+  const [first] = await resolveModelCandidates(resolvedModel, {
+    passUnknownNames: true,
+  });
+  expect(first).toBe("gpt-6.1-terra");
 });

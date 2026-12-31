@@ -245,7 +245,7 @@ export interface ResolveModelOptions {
   token?: string;
   /**
    * Sends a name that Modmux cannot replace with a similar model to Copilot,
-   * instead of choosing a Claude model.
+   * instead of choosing a Claude model. "default" then means an OpenAI model.
    */
   passUnknownNames?: boolean;
 }
@@ -273,9 +273,12 @@ export async function resolveModelCandidates(
   const similar = similarModels(requestedModel, offered, listedModel);
   if (listedModel) return [listedModel, ...similar];
   if (similar.length > 0) return similar;
-  if (passUnknownNames) return [requestedModel];
+  if (passUnknownNames && requestedModel !== "default") return [requestedModel];
 
-  const defaults = defaultModels(["claude", "openai"], offered);
+  const defaults = defaultModels(
+    passUnknownNames ? ["openai", "claude"] : ["claude", "openai"],
+    offered,
+  );
   return defaults.length > 0 ? defaults : [offered[0].id];
 }
 

@@ -83,7 +83,11 @@ test("resolveModelCandidates falls back from generic opus alias to latest live S
         token: "tid=test-copilot-token",
       });
 
-      assertEquals(candidates, ["claude-sonnet-4.6", "claude-sonnet-4.5"]);
+      assertEquals(candidates, [
+        "claude-sonnet-4.6",
+        "claude-sonnet-4.5",
+        "claude-haiku-4.5",
+      ]);
     },
   );
 });
