@@ -2,6 +2,7 @@ package copilot
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"net"
@@ -22,6 +23,12 @@ func transportTo(server *httptest.Server) *http.Transport {
 }
 
 func TestTrustedCertificates(t *testing.T) {
+	// On Linux, Go reads SSL_CERT_FILE and SSL_CERT_DIR only the first time it needs
+	// the system's certificates, and would trust them in every later case.
+	ignoreUserCertificates(t)
+	if _, err := x509.SystemCertPool(); err != nil {
+		t.Fatal(err)
+	}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer server.Close()
 	folder := filepath.Join(t.TempDir(), "certificates [test]")

@@ -28,6 +28,26 @@ type Message struct {
 	Content Blocks `json:"content"`
 }
 
+// UnmarshalJSON keeps roles such as "system" only for content that is just text.
+// 0.9.0 sends Copilot every list of blocks as the user's or the assistant's.
+func (m *Message) UnmarshalJSON(data []byte) error {
+	type plainMessage Message // has no UnmarshalJSON
+	raw := struct {
+		*plainMessage
+		Content json.RawMessage `json:"content"`
+	}{plainMessage: (*plainMessage)(m)}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if len(raw.Content) == 0 {
+		return nil
+	}
+	if isText := raw.Content[0] == '"'; !isText && m.Role != "assistant" {
+		m.Role = "user"
+	}
+	return json.Unmarshal(raw.Content, &m.Content)
+}
+
 // Blocks is the content of a message. Content that is only text becomes one block.
 type Blocks []Block
 
