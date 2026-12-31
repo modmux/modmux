@@ -25,7 +25,7 @@ Link each result to its evidence: a test run, a measurement or a commit. Write
 | 1 | Same behaviour | Tests pass, except for accepted differences | | | |
 | 2 | Nothing lost when upgrading | Works after upgrading and after going back | | | |
 | 3 | Same reach | Six platforms, signed as now, no system dropped, proxies and system certificates work | | | |
-| 4 | Not noticeably slower | At most 2 ms more before the first text, start-up under 50 ms, peak memory no higher | | | |
+| 4 | Not noticeably slower | At most 2 ms more before the first text, start-up under 50 ms, peak memory no higher, on linux-arm64 in Docker | | | |
 | 5 | Size | 25 MiB or less on every platform | | | |
 | 6 | Memory after a minute | 30 MiB or less | | | |
 | 7 | Upkeep | The maintainer would rather maintain it | | | |
@@ -76,8 +76,8 @@ Needs 1 to 4 and 8 to pass, 7 to count for Go, and 5 or 6 to count for Go.
 
 ### Hybrid
 
-Needs full Go to fail only because of the CLI, sign-in or service part. For the
-hybrid, 1 to 4 and 8 must pass, and 6 and 7 must count for it.
+Needs full Go to fail, and leaving the CLI, sign-in or service part in TypeScript
+to fix it. For the hybrid, 1 to 4 and 8 must pass, and 6 and 7 must count for it.
 
 - _Which part made full Go fail._
 - _How the two programs are installed, upgraded and kept at the same version._

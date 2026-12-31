@@ -30,14 +30,29 @@ An option that fails one of these is ruled out.
 
 | # | Criterion | How it is checked | 0.9.0 today | Passes if |
 | - | --------- | ----------------- | ----------- | --------- |
-| 1 | Same behaviour | The release smoke tests, and the HTTP and CLI tests, run against the program from the outside | All 13 smoke tests pass | All pass, except for differences the maintainer accepts, listed in the findings |
-| 2 | Nothing lost when upgrading | Sign in, configure and install the login service with 0.9.0. Upgrade to Go, then go back. Repeat on macOS, Linux and Windows, with made-up sign-ins | Stores: macOS Keychain, Windows Credential Manager, GNOME Keyring, or a file | Sign-in, settings, agent configuration and login service work after each step |
+| 1 | Same behaviour | Both [smoke tests](#tests-from-the-outside), and the HTTP and CLI tests, run against the program from the outside | All 13 general and 6 login service smoke tests pass | All pass, except for differences the maintainer accepts, listed in the findings |
+| 2 | Nothing lost when upgrading | The [upgrade steps](#upgrade-steps), on macOS, Linux and Windows, with made-up sign-ins | Stores: macOS Keychain, Windows Credential Manager, GNOME Keyring, or a file | Sign-in, settings, agent configuration and login service work after each step |
 | 3 | Same reach | Build and test each program on its own system, as `build.yml` does. Try an HTTPS proxy and a certificate installed in the system | Six platforms. macOS programs have an ad-hoc signature, Windows programs have none. [Oldest systems](baseline.md#oldest-systems) | All six pass, signed as now, no supported system is dropped, and proxies and system certificates work |
-| 4 | Not noticeably slower | [Measuring script](baseline.md#method), with 0.9.0 measured in the same session | See the [baseline](baseline.md) | At most 2 ms more than 0.9.0 before the first text, for the small and the 423 kB request. `--version` and service start-up each under 50 ms. Peak memory no higher than 0.9.0 |
+| 4 | Not noticeably slower | [Measuring script](baseline.md#method), with 0.9.0 measured in the same session | See the [baseline](baseline.md) | On linux-arm64 in Docker: at most 2 ms more than 0.9.0 before the first text, for the small and the 423 kB request; `--version` and service start-up each under 50 ms; peak memory no higher than the highest of the 0.9.0 runs |
+
+Criterion 4 is judged only where 0.9.0 was measured. Report start-up on macOS and
+Windows too, next to 0.9.0 on the same system.
 
 Being faster does not count for Go. Copilot took about 800 ms to send its first
 text in the [earlier baseline](../032-deno-migration/baseline.md#streaming), so
 nobody would notice a few milliseconds.
+
+### Upgrade Steps
+
+1. With 0.9.0, sign in, configure an agent and install the login service.
+2. Upgrade with 0.9.0's own `modmux upgrade`, from a made-up GitHub release as in
+   `scripts/smoke-test.ts`. It downloads and replaces one file, so a hybrid must
+   say how its second program arrives.
+3. Go back by putting the 0.9.0 file in place and running `modmux restart`,
+   because `modmux upgrade` does not install older versions.
+
+mise can only install published releases, so the findings must say how it would
+install the new program instead of testing it.
 
 ## Reasons to Switch
 
@@ -76,7 +91,7 @@ For comparison, the Deno migration took 3 days, but it kept most of the code.
 | Outcome | When |
 | ------- | ---- |
 | **Full Go** | 1 to 4 and 8 pass, 7 counts for Go, and so does 5 or 6 |
-| **Hybrid** | Full Go fails only because of the CLI, sign-in or service part. For the hybrid, 1 to 4 and 8 pass, and 6 and 7 count for it |
+| **Hybrid** | Full Go fails, and leaving the CLI, sign-in or service part in TypeScript is what fixes it, also if only the remaining work was too much. For the hybrid, 1 to 4 and 8 pass, and 6 and 7 count for it |
 | **Stay on TypeScript** | Anything else, including a tie or a criterion without evidence, because the current product works |
 
 A hybrid cannot win on size: its CLI still contains Bun, and the Go gateway is
@@ -97,15 +112,19 @@ missing from it.
 
 ### Tests From the Outside
 
-- `scripts/smoke-test.ts` and `scripts/smoke-test-login-service.ts` already test
-  a finished program. They pass their certificate in `NODE_EXTRA_CA_CERTS`,
+- `scripts/smoke-test.ts` (13 tests) and `scripts/smoke-test-login-service.ts`
+  (6 tests) already test a finished program. The second one runs only on GitHub's
+  own runners. They pass their certificate in `NODE_EXTRA_CA_CERTS`,
   which Go does not read, so a Go program needs it another way.
 - 64 HTTP test cases in `tests/contract/` start the gateway inside the test
   process, and most replace `fetch` there. They must start a program instead,
   with a fake Copilot it can reach.
+- 22 more, in `proxy.test.ts` and `error.test.ts`, give a request straight to
+  `handleRequest`. They can be sent to a program over HTTP instead. So can those
+  in `responses-stream.test.ts`, which call the handler of one endpoint.
 - 23 CLI test cases run modmux from source. They need a way to run a program.
-- The other contract tests import TypeScript modules, so they cannot test Go.
-  The findings must say what covers that behaviour instead.
+- The other contract tests check functions inside the program, so they cannot test
+  Go. The findings must say what covers that behaviour instead.
 
 ## Where the Code Lives
 

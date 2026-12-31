@@ -54,7 +54,7 @@ for [earlier Bun builds](../032-deno-migration/baseline.md#compiled-with-bun-41)
 ### Method
 
 `scripts/measure-program.mjs`, on the branch `go-exploration`, measures any
-compiled modmux from the outside. It takes about two minutes:
+compiled modmux from the outside. It takes two to three minutes:
 
 ```bash
 docker run --rm --init --network none --cpuset-cpus 0-3 \
@@ -76,6 +76,9 @@ docker run --rm --init --network none --cpuset-cpus 0-3 \
   the client's time minus the fake's own time. An answer counts only with HTTP
   200, every event, and the event that ends it.
 - **Memory** comes from `/proc/<pid>/status`: `VmRSS`, and `VmHWM` for the peak.
+  The last round then waits a minute and reads `VmRSS` again. That line, "idle, a
+  minute after all requests: RSS", is the one for criterion 6. A full run gave
+  45.4 MiB.
 
 To compare two programs, measure both in the same session with nothing else
 running, and each at least twice. A difference as small as that between two runs
@@ -102,8 +105,11 @@ The linux-arm64 program does not start on Alpine 3.24, which has no glibc.
 | What                                             | Cases |
 | ------------------------------------------------ | ----: |
 | `scripts/smoke-test.ts`, on the finished program |    13 |
+| `scripts/smoke-test-login-service.ts`, the same  |     6 |
 | HTTP tests in `tests/contract/`                  |    64 |
+| Tests there that call `handleRequest` directly   |    22 |
 | CLI tests in `tests/contract/` and `tests/integration/` | 23 |
 
-The smoke tests passed on the published linux-arm64 program in 3 seconds, in
-`node:26.15.1` with no network. The others are counts of `it` and `test` calls.
+The first passed on the published linux-arm64 program in 3 seconds, in
+`node:26.15.1` with no network. The second passed on all six platforms when 0.9.0
+was built. The others are counts of `it` and `test` calls.
