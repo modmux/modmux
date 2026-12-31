@@ -1,4 +1,4 @@
-import { afterEach, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { assertEquals } from "@std/assert";
 import { clearTokenCache } from "@modmux/providers";
 import {
@@ -151,4 +151,65 @@ test("resolveModelForEndpoint strict mode rejects unsupported endpoint model", a
     resolution.rejectReason,
     'Model "gpt-5.4" is not endpoint-compatible without remapping',
   );
+});
+
+describe("Claude names on the OpenAI endpoints", () => {
+  const claudeModel = (id: string, model_picker_category: string) => ({
+    id,
+    model_picker_category,
+    supported_endpoints: ["/chat/completions", "/responses"],
+  });
+  const OPUS = claudeModel("claude-opus-4.6", "powerful");
+  const SONNET_4_5 = claudeModel("claude-sonnet-4.5", "versatile");
+  const SONNET_4_6 = claudeModel("claude-sonnet-4.6", "versatile");
+  const HAIKU = claudeModel("claude-haiku-4.5", "lightweight");
+  const ENDPOINTS = ["chat_completions", "responses"] as const;
+
+  test.each([
+    ["claude-sonnet-4.5", "claude-sonnet-4.5"],
+    ["claude-sonnet-4-5", "claude-sonnet-4.5"],
+    ["claude-sonnet-4-5-20250929", "claude-sonnet-4.5"],
+    ["claude-sonnet-4-6", "claude-sonnet-4.6"],
+    ["claude-haiku-4-5", "claude-haiku-4.5"],
+    ["claude-haiku-4-5-20251001", "claude-haiku-4.5"],
+  ])("%s finds %s", async (requested, expected) => {
+    stubLiveModels([OPUS, SONNET_4_5, SONNET_4_6, HAIKU]);
+    for (const endpoint of ENDPOINTS) {
+      const { resolvedModel } = await resolveModelForEndpoint(
+        requested,
+        endpoint,
+      );
+      expect(resolvedModel).toBe(expected);
+    }
+  });
+
+  test.each([
+    ["claude-haiku-4-7", "claude-haiku-4.5"],
+    ["claude-3-5-haiku-20241022", "claude-haiku-4.5"],
+    ["claude-sonnet-4-7", "claude-sonnet-4.6"],
+  ])("%s, which is not there, gets %s", async (requested, expected) => {
+    stubLiveModels([OPUS, SONNET_4_5, SONNET_4_6, HAIKU]);
+    for (const endpoint of ENDPOINTS) {
+      const { resolvedModel } = await resolveModelForEndpoint(
+        requested,
+        endpoint,
+      );
+      expect(resolvedModel).toBe(expected);
+    }
+  });
+
+  test.each([
+    ["claude-3-5-sonnet-20241022", "claude-3.5-sonnet"],
+    ["claude-3.5-sonnet", "claude-3-5-sonnet"],
+    ["claude-haiku-4.5", "claude-haiku-4-5"],
+    ["claude-haiku-4-5-20251001", "claude-haiku-4-5"],
+    ["claude-opus-4-10", "claude-opus-4.10"],
+  ])("%s finds %s in a list with that spelling", async (requested, listed) => {
+    stubLiveModels([OPUS, claudeModel(listed, "lightweight")]);
+    const { resolvedModel } = await resolveModelForEndpoint(
+      requested,
+      "chat_completions",
+    );
+    expect(resolvedModel).toBe(listed);
+  });
 });
