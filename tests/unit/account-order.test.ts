@@ -98,6 +98,16 @@ describe("with a modmux sign-in", () => {
     },
   );
 
+  test("needs no second token if another request got one meanwhile", async () => {
+    const slowRead = Promise.withResolvers<AuthToken>();
+    fakes.load.mockReturnValueOnce(slowRead.promise);
+    const slow = getToken();
+    const token = await getToken();
+    slowRead.resolve(savedSignIn());
+    expect(await slow).toBe(token);
+    expectOnlySent(SAVED);
+  });
+
   test("uses no other account if it cannot be read", async () => {
     fakes.load.mockRejectedValue(new Error("Your keyring is locked"));
     await expect(getToken()).rejects.toThrow("Your keyring is locked");

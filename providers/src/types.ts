@@ -14,10 +14,10 @@ export const COPILOT_API_VERSION = "2025-04-01";
 export interface CopilotToken {
   /** Bearer token value (e.g. "tid=abc123;...") */
   token: string;
-  /** Expiry as milliseconds since epoch (parsed from expires_at ISO string) */
-  expiresAt: number;
-  /** Seconds until refresh is recommended (from refresh_in field) */
-  refreshIn: number;
+  /** When it arrived, in milliseconds since epoch on this computer's clock */
+  receivedAt: number;
+  /** How long to use it before asking for a new one, in milliseconds */
+  keepForMs: number;
 }
 
 export interface OpenAIToolFunction {

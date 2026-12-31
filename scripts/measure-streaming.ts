@@ -89,7 +89,7 @@ async function streamAnswer(
 }
 
 async function startCopilot(): Promise<void> {
-  const inAnHour = new Date(Date.now() + 3_600_000).toISOString();
+  const inAnHour = Math.floor(Date.now() / 1000) + 3600;
   const server = createServer(async (request, response) => {
     const received = now();
     let body = "";

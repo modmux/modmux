@@ -13,7 +13,7 @@ function makeTokenResponse(): Response {
   return new Response(
     JSON.stringify({
       token: "tid=mock-copilot-token",
-      expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+      expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
       refresh_in: 1500,
     }),
     { status: 200, headers: { "Content-Type": "application/json" } },

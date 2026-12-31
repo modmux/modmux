@@ -1,10 +1,10 @@
 /** What clients and Copilot get while Copilot does not give its list of models. */
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
-import { fetchModelList } from "@modmux/providers";
 import { eventStream, stubCopilot } from "../support/copilot.ts";
 import { type Gateway, startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
 import { testedProgram } from "../support/tested-program.ts";
+import { shortenTimeouts } from "../support/time-limits.ts";
 
 const MODELS = [
   { id: "gpt-4.1" },
@@ -125,9 +125,7 @@ describe.each([
 });
 
 test.skipIf(testedProgram)("a list that never comes is given up", async () => {
-  const timeout = AbortSignal.timeout.bind(AbortSignal);
-  vi.spyOn(AbortSignal, "timeout").mockImplementation(() => timeout(20));
-  onTestFinished(() => void vi.restoreAllMocks());
+  shortenTimeouts();
   failModelList(Infinity, () => new Promise<Response>(() => {}));
   gateway = await startGateway();
   await ask(REQUESTS[0], "gpt-4o");
@@ -200,8 +198,9 @@ describe.skipIf(testedProgram)("later", () => {
 });
 
 test.skipIf(testedProgram)(
-  "a stalled sign-in does not block retries",
+  "a token request that stalls fails one message, but not the next",
   async () => {
+    shortenTimeouts();
     let tokenRequests = 0;
     stubCopilot({
       models: MODELS,
@@ -210,9 +209,18 @@ test.skipIf(testedProgram)(
           return new Promise<Response>(() => {});
         }
       },
+      answer: () =>
+        Response.json({
+          choices: [{ message: { content: "pong" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 },
+        }),
     });
-    void fetchModelList();
-    await vi.waitFor(() => expect(tokenRequests).toBe(1));
-    expect(await fetchModelList()).toHaveLength(MODELS.length);
+    gateway = await startGateway();
+    const stalled = await ask(REQUESTS[0], "gpt-4o");
+    expect(stalled.status).toBe(503);
+    expect(await stalled.text()).toContain("GitHub did not answer in time");
+    const next = await ask(REQUESTS[0], "gpt-4o");
+    expect(await next.text()).toContain("pong");
+    expect(tokenRequests).toBe(2);
   },
 );

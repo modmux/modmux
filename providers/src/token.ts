@@ -27,9 +27,16 @@ let cachedToken: CopilotToken | null = null;
 /** Changes whenever the cache is cleared. */
 let cacheGeneration = 0;
 
-/** Returns true if the token is still fresh (more than 60s until expiry). */
-function isTokenFresh(t: CopilotToken): boolean {
-  return t.expiresAt - Date.now() > 60_000;
+/** The exchange that is running for the latest GitHub token, if any. */
+let pendingExchange: {
+  githubToken: string;
+  result: Promise<CopilotToken>;
+} | null = null;
+
+function isTokenFresh({ receivedAt, keepForMs }: CopilotToken): boolean {
+  const age = Date.now() - receivedAt;
+  // The age is negative after the clock was set back.
+  return age >= 0 && age < keepForMs;
 }
 
 // ---------------------------------------------------------------------------
@@ -48,9 +55,13 @@ function debugEnabled(): boolean {
   }
 }
 
+/** For the whole exchange, so that one that stalls does not block others. */
+const EXCHANGE_TIMEOUT_MS = 15_000;
+
 async function fetchTokenEndpoint(
   endpoint: string,
   githubToken: string,
+  signal: AbortSignal,
 ): Promise<Response> {
   if (debugEnabled()) {
     console.error(`[modmux] Token exchange attempt: ${endpoint}`);
@@ -70,6 +81,7 @@ async function fetchTokenEndpoint(
         "x-github-api-version": COPILOT_API_VERSION,
         "x-vscode-user-agent-library-version": "electron-fetch",
       },
+      signal,
     });
   } catch (err) {
     if (isTlsCertError(err)) {
@@ -88,14 +100,63 @@ async function fetchTokenEndpoint(
   return response;
 }
 
+interface TokenAnswer {
+  token?: unknown;
+  /** Seconds since epoch, or a date as text. */
+  expires_at?: unknown;
+  /** After how many seconds GitHub suggests to ask for a new token. */
+  refresh_in?: unknown;
+}
+
+const EXPIRY_MARGIN_MS = 60_000;
+/** Limits how often an answer without a usable time causes a request. */
+const MIN_KEEP_MS = 60_000;
+/** Longer than GitHub's tokens last, for a time that cannot be right. */
+const MAX_KEEP_MS = 60 * 60_000;
+
+function keepForMs({ expires_at, refresh_in }: TokenAnswer): number {
+  // Unlike expires_at, refresh_in is right even if this computer's clock isn't.
+  const suggested =
+    typeof refresh_in === "number" && refresh_in > 0
+      ? refresh_in * 1000
+      : toEpochMs(expires_at) - Date.now() - EXPIRY_MARGIN_MS;
+  if (Number.isNaN(suggested)) return MIN_KEEP_MS;
+  return Math.min(Math.max(suggested, MIN_KEEP_MS), MAX_KEEP_MS);
+}
+
+/** Returns NaN for a time that cannot be read. */
+function toEpochMs(time: unknown): number {
+  return typeof time === "number" ? time * 1000 : Date.parse(String(time));
+}
+
 /**
  * Exchange a GitHub OAuth token for a short-lived Copilot API bearer token.
- * Maps HTTP errors to the appropriate error types from src/lib/errors.ts.
+ * Maps HTTP errors to the appropriate error types from src/lib/errors.ts, and
+ * throws a NetworkError if GitHub takes too long.
  */
 export async function exchangeToken(
   githubToken: string,
 ): Promise<CopilotToken> {
-  let response = await fetchTokenEndpoint(TOKEN_ENDPOINT_V2, githubToken);
+  const signal = AbortSignal.timeout(EXCHANGE_TIMEOUT_MS);
+  try {
+    return await requestCopilotToken(githubToken, signal);
+  } catch (error) {
+    if (!signal.aborted) throw error;
+    throw new NetworkError(
+      "GitHub did not answer in time when Modmux asked for a Copilot token.",
+    );
+  }
+}
+
+async function requestCopilotToken(
+  githubToken: string,
+  signal: AbortSignal,
+): Promise<CopilotToken> {
+  let response = await fetchTokenEndpoint(
+    TOKEN_ENDPOINT_V2,
+    githubToken,
+    signal,
+  );
 
   // Compatibility fallback: retry v1 if v2 is not available.
   if (response.status === 404) {
@@ -103,7 +164,7 @@ export async function exchangeToken(
     if (debugEnabled()) {
       console.error("[modmux] Falling back to v1 Copilot token endpoint");
     }
-    response = await fetchTokenEndpoint(TOKEN_ENDPOINT_V1, githubToken);
+    response = await fetchTokenEndpoint(TOKEN_ENDPOINT_V1, githubToken, signal);
   }
 
   if (!response.ok) {
@@ -124,35 +185,53 @@ export async function exchangeToken(
     throw new NetworkError(`Token exchange failed: HTTP ${response.status}`);
   }
 
-  const data = (await response.json()) as {
-    token: string;
-    expires_at: string;
-    refresh_in?: number;
-  };
-
+  const answer = (await response.json()) as TokenAnswer | null;
+  if (typeof answer?.token !== "string" || !answer.token) {
+    throw new NetworkError("GitHub answered without a Copilot token.");
+  }
   return {
-    token: data.token,
-    expiresAt: new Date(data.expires_at).getTime(),
-    refreshIn: data.refresh_in ?? 0,
+    token: answer.token,
+    receivedAt: Date.now(),
+    keepForMs: keepForMs(answer),
   };
+}
+
+/** Joins an exchange that is already running for the same GitHub token. */
+function shareExchange(githubToken: string): Promise<CopilotToken> {
+  if (pendingExchange?.githubToken === githubToken) {
+    return pendingExchange.result;
+  }
+  const exchange = {
+    githubToken,
+    result: exchangeToken(githubToken).finally(() => {
+      if (pendingExchange === exchange) pendingExchange = null;
+    }),
+  };
+  pendingExchange = exchange;
+  return exchange.result;
 }
 
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
-/**
- * Exchanges the one GitHub token chosen for modmux. If GitHub refuses it, the
- * error says how to fix that.
- */
-async function exchangeTokenInUse(): Promise<CopilotToken> {
+/** The one GitHub token chosen for modmux, and what to say if GitHub refuses it. */
+interface GitHubTokenInUse {
+  githubToken: string;
+  refusals: { invalid: string; noCopilot: string };
+}
+
+async function loadGitHubTokenInUse(): Promise<GitHubTokenInUse> {
   const variableToken = tokenFromVariable();
   if (variableToken) {
-    return await exchangeOrExplain(variableToken, {
-      invalid: "GitHub did not accept the token in MODMUX_GITHUB_TOKEN.",
-      noCopilot:
-        "The GitHub account of the token in MODMUX_GITHUB_TOKEN cannot use Copilot.",
-    });
+    return {
+      githubToken: variableToken,
+      refusals: {
+        invalid: "GitHub did not accept the token in MODMUX_GITHUB_TOKEN.",
+        noCopilot:
+          "The GitHub account of the token in MODMUX_GITHUB_TOKEN cannot use Copilot.",
+      },
+    };
   }
 
   const signIn = await createTokenStore()
@@ -166,26 +245,29 @@ async function exchangeTokenInUse(): Promise<CopilotToken> {
       "Nobody is signed in to modmux. Run 'modmux auth login'.",
     );
   }
-  return await exchangeOrExplain(signIn.accessToken, {
-    invalid:
-      "GitHub did not accept your modmux sign-in. Run 'modmux auth login' to sign in again.",
-    noCopilot:
-      "The GitHub account that is signed in to modmux cannot use Copilot. Run 'modmux auth login' to sign in with another account.",
-  });
+  return {
+    githubToken: signIn.accessToken,
+    refusals: {
+      invalid:
+        "GitHub did not accept your modmux sign-in. Run 'modmux auth login' to sign in again.",
+      noCopilot:
+        "The GitHub account that is signed in to modmux cannot use Copilot. Run 'modmux auth login' to sign in with another account.",
+    },
+  };
 }
 
-async function exchangeOrExplain(
-  githubToken: string,
-  messages: { invalid: string; noCopilot: string },
-): Promise<CopilotToken> {
+async function exchangeOrExplain({
+  githubToken,
+  refusals,
+}: GitHubTokenInUse): Promise<CopilotToken> {
   try {
-    return await exchangeToken(githubToken);
+    return await shareExchange(githubToken);
   } catch (error) {
     if (error instanceof TokenInvalidError) {
-      throw new TokenInvalidError(messages.invalid);
+      throw new TokenInvalidError(refusals.invalid);
     }
     if (error instanceof SubscriptionRequiredError) {
-      throw new SubscriptionRequiredError(messages.noCopilot);
+      throw new SubscriptionRequiredError(refusals.noCopilot);
     }
     throw error;
   }
@@ -197,28 +279,34 @@ async function exchangeOrExplain(
  * sign-in, even if that is past its date. Throws if GitHub refuses that token or
  * the sign-in cannot be read; it never tries another account.
  *
- * @param opts.getGitHubToken - Optional function that returns a GitHub OAuth token.
- *                             When provided, replaces both sources.
- *                             This allows tests to inject mock tokens without globals.
+ * Simultaneous calls share one request to GitHub, and its error.
+ *
+ * @param opts.getGitHubToken - Returns a GitHub OAuth token to use instead of both
+ *                             sources. Such a call always asks GitHub, and shares
+ *                             nothing with other calls. For tests.
  */
 export async function getToken(opts?: {
   getGitHubToken?: () => Promise<string>;
 }): Promise<CopilotToken> {
-  if (cachedToken && isTokenFresh(cachedToken)) {
-    return cachedToken;
-  }
-
-  const generation = cacheGeneration;
-  let token: CopilotToken;
   if (opts?.getGitHubToken) {
     const githubToken = await opts.getGitHubToken();
     if (!githubToken) throw new TokenInvalidError();
-    token = await exchangeToken(githubToken);
-  } else {
-    token = await exchangeTokenInUse();
+    return await exchangeToken(githubToken);
   }
+  if (cachedToken && isTokenFresh(cachedToken)) return cachedToken;
+
+  const generation = cacheGeneration;
+  const isCurrent = () => generation === cacheGeneration;
+  // Not shared: it can wait for the user to unlock the credential store.
+  const tokenInUse = await loadGitHubTokenInUse();
+  // Another call can have finished meanwhile.
+  if (isCurrent() && cachedToken && isTokenFresh(cachedToken)) {
+    return cachedToken;
+  }
+
+  const token = await exchangeOrExplain(tokenInUse);
   // It can belong to a sign-in that was deleted while GitHub answered.
-  if (generation === cacheGeneration) cachedToken = token;
+  if (isCurrent()) cachedToken = token;
   return token;
 }
 
@@ -228,5 +316,6 @@ export async function getToken(opts?: {
  */
 export function clearTokenCache(): void {
   cachedToken = null;
+  pendingExchange = null;
   cacheGeneration++;
 }

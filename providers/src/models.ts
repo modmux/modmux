@@ -151,7 +151,7 @@ async function fetchModels(opts?: { token?: string }): Promise<CopilotModel[]> {
   const generation = cacheGeneration;
   const isCurrent = () => generation === cacheGeneration;
   try {
-    // Not shared: it has no time limit, so one that stalls would block retries.
+    // Not shared: it can wait for the user to unlock the credential store.
     const { token } = await getToken();
     if (!isCurrent()) return await requestModels(token);
     pendingModels ??= requestModels(token).finally(() => {
