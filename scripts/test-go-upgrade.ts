@@ -180,6 +180,8 @@ async function expectSignedIn(account: "first" | "second"): Promise<void> {
   const { code, output } = await modmux(["auth"]);
   assert.equal(code, 0);
   assert.match(output, /Auth status: authenticated/);
+  // Uses the saved token to ask the made-up Copilot.
+  await expectModmux(["models"], { code: 0, says: "gpt-4o" });
   assert.match(output, /Expires : \d{4}-\d\d-\d\d \((29|30) days\)/);
   // The Go program does not ask GitHub for the name of the account.
   if (output.includes("Account")) assert.match(output, new RegExp(account));

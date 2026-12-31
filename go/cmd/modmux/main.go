@@ -19,6 +19,7 @@ type command func(args []string) error
 var commands = map[string]command{
 	"auth":              runAuth,
 	"install-service":   runInstallService,
+	"models":            runModels,
 	"restart":           runRestart,
 	"start":             runStart,
 	"status":            runStatus,
