@@ -292,11 +292,30 @@ You can write a Claude name with a dot, with a dash or with a date:
 `claude-haiku-4.5`, `claude-haiku-4-5` and `claude-haiku-4-5-20251001` are the
 same model. The policy `strict` needs the name exactly as Copilot writes it.
 
-If Copilot does not have the model you ask for, Modmux uses a similar one. For a
-Claude model, it looks for the same kind first, such as another Haiku for a
-Haiku. The `model` in the answer usually says which one, but not always: Modmux
-can still change to another model when Copilot refuses the first or is not
-available.
+If Copilot has the model you ask for, Modmux uses it. Otherwise it chooses one
+from Copilot's list:
+
+| You ask for                                                    | You get                                              |
+| -------------------------------------------------------------- | ---------------------------------------------------- |
+| A Claude Haiku, Sonnet, Opus or Fable, such as `claude-3-opus` | The newest of the same kind                          |
+| Another Claude name                                            | The newest Sonnet                                    |
+| A small OpenAI model: mini, nano or Luna                       | The newest small model                               |
+| An OpenAI model with another kind in its name, such as Sol     | The newest of the same kind                          |
+| Another OpenAI name, such as `gpt-4o` or a Codex model         | The newest OpenAI model that Copilot calls versatile |
+| `default`                                                      | The same                                             |
+| Any other name                                                 | No replacement: Copilot decides                      |
+
+If there is no model of that kind, you get the newest Sonnet or versatile OpenAI
+model. Modmux chooses a preview model only if there is no finished model of that
+kind.
+
+If Copilot refuses a model or is not available, Modmux tries the others of the
+same kind, and then a cheaper kind or the newest Sonnet or versatile model. It
+does not change to an Opus, a Fable or an OpenAI model that Copilot calls
+powerful, unless you asked for that kind or there is nothing else.
+
+The `model` in the answer usually says which model was used, but not after
+Copilot refused the first one.
 
 To get an error for a model that is not in Copilot's list, run
 `modmux model-policy strict`.

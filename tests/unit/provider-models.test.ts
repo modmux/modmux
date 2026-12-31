@@ -107,8 +107,8 @@ test.each([
   ["claude-3-5-sonnet-20241022", "claude-sonnet-4.6"],
   ["claude-3-7-sonnet-20250219", "claude-sonnet-4.6"],
   ["claude-3-haiku-20240307", "claude-sonnet-4.6"],
-  ["claude-3-opus-20240229", "claude-sonnet-4.6"],
-])("the retired %s still becomes %s", async (requested, expected) => {
+  ["claude-3-opus-20240229", "claude-opus-4.5"],
+])("the retired %s becomes %s", async (requested, expected) => {
   await withModelsStub(
     ["claude-sonnet-4.6", "claude-sonnet-4.5", "claude-opus-4.5"],
     async () => {

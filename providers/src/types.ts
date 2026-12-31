@@ -11,9 +11,6 @@ export const VSCODE_VERSION = "1.104.3";
 export const COPILOT_PLUGIN_VERSION = "0.26.7";
 export const COPILOT_API_VERSION = "2025-04-01";
 
-/** Default Copilot model used when the /models endpoint is unreachable. */
-export const DEFAULT_COPILOT_MODEL = "claude-sonnet-4-6";
-
 export interface CopilotToken {
   /** Bearer token value (e.g. "tid=abc123;...") */
   token: string;

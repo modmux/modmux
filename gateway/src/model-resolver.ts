@@ -1,4 +1,3 @@
-import { DEFAULT_MODEL_MAP } from "./models.ts";
 import {
   fetchModelEndpointSets,
   findListedModelId,
@@ -7,10 +6,9 @@ import {
   type ModelEndpointSets,
 } from "../../providers/src/models.ts";
 import {
-  isCodexLike,
-  modelFamily,
-  subfamilyRank,
-} from "../../providers/src/model-family.ts";
+  defaultModels,
+  similarModels,
+} from "../../providers/src/model-choice.ts";
 
 export type ModelEndpoint = "chat_completions" | "responses";
 export type ModelMappingPolicy = "compatible" | "strict";
@@ -31,41 +29,6 @@ let cacheExpiresAt = 0;
 /** Changes whenever the cache is cleared. */
 let cacheGeneration = 0;
 
-/**
- * Static fallbacks for when no model of the requested family supports the
- * endpoint. Otherwise, fallbacks are derived from the live endpoint sets.
- */
-const CHAT_COMPAT_FALLBACKS: string[] = [
-  "gpt-41-copilot",
-  "gpt-4.1",
-  "gpt-4o",
-  "gpt-4o-mini",
-];
-
-const RESPONSES_COMPAT_FALLBACKS: string[] = [
-  "gpt-5.4",
-  "gpt-5.2",
-  "gpt-4.1",
-  "gpt-4o",
-];
-
-function uniq(values: string[]): string[] {
-  return values.filter((v, i, arr) => arr.indexOf(v) === i);
-}
-
-function categoryRank(category?: string): number {
-  switch (category) {
-    case "powerful":
-      return 3;
-    case "versatile":
-      return 2;
-    case "lightweight":
-      return 1;
-    default:
-      return 0;
-  }
-}
-
 /** The latest list that Copilot gave, or null if there is none yet. */
 async function getModelEndpointSets(): Promise<ModelEndpointSets | null> {
   if (cachedSets && Date.now() < cacheExpiresAt) return cachedSets;
@@ -81,81 +44,6 @@ async function getModelEndpointSets(): Promise<ModelEndpointSets | null> {
   } catch {
     return lastModelEndpointSets();
   }
-}
-
-/**
- * Build an ordered fallback list from the endpoint-compatible live model set.
- *
- * Ordering:
- * 1. for Claude: the requested kind (Opus, Sonnet or Haiku)
- * 2. capability tier: powerful > versatile > lightweight > unspecified
- * 3. for OpenAI: the requested generation, then codex models first for
- *    codex-like requests, last otherwise
- * 4. stable tiebreaker: reverse lexicographic (higher version strings win)
- */
-function buildFallbackOrder(
-  requestedModel: string,
-  endpointSet: Set<string>,
-  sets: ModelEndpointSets,
-): string[] {
-  if (endpointSet.size === 0) return [];
-
-  const family = modelFamily(requestedModel);
-  if (family === "unknown") return [];
-
-  const codex = isCodexLike(requestedModel);
-
-  const sorted = sets.all
-    .filter((m) => endpointSet.has(m.id) && modelFamily(m.id) === family)
-    .sort((a, b) => {
-      const subfamilyDiff =
-        subfamilyRank(requestedModel, b.id) -
-        subfamilyRank(requestedModel, a.id);
-      if (family === "claude" && subfamilyDiff !== 0) return subfamilyDiff;
-      const rankDiff =
-        categoryRank(b.model_picker_category) -
-        categoryRank(a.model_picker_category);
-      if (rankDiff !== 0) return rankDiff;
-      if (subfamilyDiff !== 0) return subfamilyDiff;
-      const aCodex = isCodexLike(a.id);
-      const bCodex = isCodexLike(b.id);
-      if (aCodex !== bCodex) {
-        return codex ? (aCodex ? -1 : 1) : aCodex ? 1 : -1;
-      }
-      return b.id.localeCompare(a.id);
-    });
-
-  return uniq(sorted.map((m) => m.id));
-}
-
-function withFallbackCandidates(
-  primaryCandidates: string[],
-  requestedModel: string,
-  endpointSet: Set<string>,
-  sets: ModelEndpointSets,
-): string[] {
-  return uniq([
-    ...primaryCandidates,
-    ...buildFallbackOrder(requestedModel, endpointSet, sets),
-  ]);
-}
-
-function staticFallbackCandidates(
-  endpoint: ModelEndpoint,
-  requestedModel: string,
-  sets: ModelEndpointSets,
-): string[] {
-  const family = modelFamily(requestedModel);
-  const staticList =
-    endpoint === "responses"
-      ? RESPONSES_COMPAT_FALLBACKS
-      : CHAT_COMPAT_FALLBACKS;
-  const allLive = new Set([...sets.chat, ...sets.responses]);
-
-  return staticList.filter((candidate) => {
-    if (modelFamily(candidate) !== family) return false;
-    return allLive.has(candidate);
-  });
 }
 
 export function clearModelResolverCache(): void {
@@ -214,74 +102,37 @@ export async function resolveModelForEndpoint(
     };
   }
 
-  // 2. The requested model itself, in any spelling.
+  // 2. The requested model itself, in any spelling, and then similar ones.
+  const offered = sets.all.filter(({ id }) => endpointSet.has(id));
   const listedModel = findListedModelId(requestedModel, endpointSet);
   if (listedModel !== null) {
-    const candidateModels = withFallbackCandidates(
-      [listedModel],
-      requestedModel,
-      endpointSet,
-      sets,
-    );
     return {
       requestedModel,
-      resolvedModel: candidateModels[0],
+      resolvedModel: listedModel,
       strategy:
         listedModel === requestedModel ? "exact" : "alias-or-normalized",
-      candidateModels,
+      candidateModels: [
+        listedModel,
+        ...similarModels(requestedModel, offered, listedModel),
+      ],
     };
   }
 
-  // 3. Built-in alias — only if the alias target is usable for this endpoint.
-  //    Skipped when alias target is chat-only and we need responses (and vice versa).
-  const builtInAlias = DEFAULT_MODEL_MAP[requestedModel];
-  if (builtInAlias !== undefined && endpointSet.has(builtInAlias)) {
-    const candidateModels = withFallbackCandidates(
-      [builtInAlias],
-      requestedModel,
-      endpointSet,
-      sets,
-    );
+  // 3. Similar models, or the default for the name "default".
+  const candidateModels =
+    requestedModel === "default"
+      ? defaultModels(["openai", "claude"], offered)
+      : similarModels(requestedModel, offered);
+  if (candidateModels.length > 0) {
     return {
       requestedModel,
       resolvedModel: candidateModels[0],
-      strategy: "alias-or-normalized",
+      strategy: "family-fallback",
       candidateModels,
     };
   }
 
-  // 4. Dynamic fallback from the live endpoint-compatible model set,
-  //    ordered by capability tier and model family.
-  const dynamicFallbacks = buildFallbackOrder(
-    requestedModel,
-    endpointSet,
-    sets,
-  );
-  if (dynamicFallbacks.length > 0) {
-    return {
-      requestedModel,
-      resolvedModel: dynamicFallbacks[0],
-      strategy: "family-fallback",
-      candidateModels: dynamicFallbacks,
-    };
-  }
-
-  // 5. Static fallback (no model of this family for the endpoint).
-  const staticCandidates = staticFallbackCandidates(
-    endpoint,
-    requestedModel,
-    sets,
-  );
-  if (staticCandidates.length > 0) {
-    return {
-      requestedModel,
-      resolvedModel: staticCandidates[0],
-      strategy: "family-fallback",
-      candidateModels: staticCandidates,
-    };
-  }
-
-  // 6. Passthrough — let Copilot accept or reject the model name directly.
+  // 4. Passthrough — let Copilot accept or reject the model name directly.
   return {
     requestedModel,
     resolvedModel: requestedModel,

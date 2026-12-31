@@ -313,9 +313,11 @@ A tool call starts with a `content_block_start` whose block has the type
 
 Use a name from `modmux models` or [`GET /v1/models`](./openai-proxy.md#models).
 
-If Copilot does not have that model, Modmux uses a similar one, such as another
-Claude model for `claude-3-5-sonnet-20241022`. The `model` in the answer is
-still the one you asked for.
+If Copilot does not have that model, Modmux uses the newest one of the same
+kind, such as the newest Sonnet for `claude-3-5-sonnet-20241022`. For a name
+that is not a Claude or OpenAI model, it uses the newest Sonnet. The
+[rules for OpenAI models](./openai-proxy.md#model-support) are the same as on
+the other endpoints. The `model` in the answer is still the one you asked for.
 
 If Modmux has not been able to get Copilot's list of models yet, it sends the
 model you ask for. It only changes Claude names to Copilot's spelling, such as
