@@ -109,7 +109,8 @@ certificate was in the System keychain, on Windows in the computer's "Root" stor
   system's certificates. A test on Windows failed because of that. A line in
   `go.mod` (`godebug x509sslcertoverrideplatform=0`) turns it off.
 - **Both `SSL_CERT_FILE` and `SSL_CERT_DIR`** on Linux: both programs then stop
-  using the system's certificates.
+  using the system's certificates. Go reads the two variables only once per
+  program. A test that changed them failed at random until it allowed for that.
 - **No list of certificates**: with `golang.org/x/crypto/x509roots/fallback`, a
   small Go program could connect from `debian:stable-slim`. It adds 139 kB, and
   needs updates as Bun does. It is not in the client yet.
@@ -127,7 +128,7 @@ certificate was in the System keychain, on Windows in the computer's "Root" stor
 | - | ---------- | -- |
 | Lines of source | 1,721 | 1,547 |
 | Without comments and empty lines | 1,358 | 1,317 |
-| Lines of tests | 1,116 in the five closest files | 1,071 |
+| Lines of tests | 1,116 in the five closest files | 1,078 |
 | Packages | None for this part | None. One for the list of certificates and one for the proxy variables, if they are added |
 | Workarounds | `--use-system-ca` when compiling | The line in `go.mod`, and signing darwin-x64 on a Mac |
 | Tools | Node, pnpm, Bun | Go, which includes formatter, checks, tests and builds for other platforms |
@@ -160,9 +161,9 @@ elsewhere in TypeScript or in Bun.
 
 ## Remaining Work (Criterion 8)
 
-The code, tests, comparison and these findings took Claude about 45 minutes on
-2026-12-31, from 16:40 to 17:25 UTC. The maintainer's time to read them is not
-included.
+The code, tests, comparison and these findings took Claude about 75 minutes on
+2026-12-31, from 16:40 to 17:55 UTC, including waiting for reviews and GitHub's
+checks. The maintainer's time to read them is not included.
 
 Missing:
 
