@@ -1,5 +1,6 @@
 {
   "name": "modmux",
+  "version": "0.8.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -7,12 +8,11 @@
     "check": "deno check",
     "compile": "deno run -A scripts/compile.ts",
     "compile:bun": "bun scripts/compile-bun.ts",
-    "dev": "deno run -A cli/src/main.ts",
+    "dev": "bun --use-system-ca cli/src/bun/main.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint && deno lint",
     "quality": "pnpm lint && pnpm fmt:check && pnpm check && pnpm typecheck && pnpm test",
-    "sync-version": "deno run -A scripts/sync-version.ts && oxfmt cli/deno.json",
     "test": "vitest run",
     "test:bun": "bun --bun vitest run --project bun",
     "typecheck": "tsc --noEmit"
@@ -23,7 +23,6 @@
     "@modmux/platform": "workspace:*",
     "@modmux/providers": "workspace:*",
     "@std/assert": "jsr:1.0.19",
-    "@std/cli": "jsr:^1.0.32",
     "@std/path": "jsr:^1.1.6",
     "@std/toml": "jsr:^1.0.11",
     "@types/node": "26.6.12",

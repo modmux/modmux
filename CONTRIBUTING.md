@@ -134,7 +134,6 @@ pnpm compile                         # Compile binary → bin/modmux
 pnpm compile:bun                     # Compile with Bun → bin/modmux-<platform>
 pnpm compile:bun all                 # The same for every platform, on macOS
 node scripts/smoke-test.ts bin/modmux-<platform>  # Test a compiled program
-pnpm sync-version                    # Sync version across artifacts
 gh workflow run build.yml            # Build the release files without publishing
 
 # Specs
@@ -144,7 +143,7 @@ lean-spec validate                   # Validate all specs
 
 ## Releasing
 
-1. Check that `version` in `deno.json` matches the tag you will push, such as
+1. Check that `version` in `package.json` matches the tag you will push, such as
    `0.9.0` for `v0.9.0`.
 2. Push the tag. `release.yml` runs `Quality` and the Windows and macOS tests,
    builds the programs, tests each one on its own system and publishes them.

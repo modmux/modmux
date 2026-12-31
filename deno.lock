@@ -6,7 +6,6 @@
     "jsr:@cliffy/keycode@^1.3.1": "1.3.1",
     "jsr:@cliffy/keypress@^1.3.1": "1.3.1",
     "jsr:@std/assert@1.0.19": "1.0.19",
-    "jsr:@std/cli@^1.0.32": "1.0.32",
     "jsr:@std/collections@^1.1.3": "1.4.0",
     "jsr:@std/encoding@^1.0.11": "1.0.11",
     "jsr:@std/fmt@^1.0.10": "1.0.10",
@@ -45,9 +44,6 @@
       "dependencies": [
         "jsr:@std/internal@^1.0.12"
       ]
-    },
-    "@std/cli@1.0.32": {
-      "integrity": "188b3a100d6202d64e3f5bd3d799c7fa4f6d77f92cc65eb7f641c1fa0aa92a66"
     },
     "@std/collections@1.2.0": {
       "integrity": "47627a21d3a13138b77fd0e4d790ba9d2e603c3510b686cde6b132fe9aa98a88"
@@ -91,7 +87,6 @@
       "jsr:@cliffy/ansi@^1.3.1",
       "jsr:@cliffy/keypress@^1.3.1",
       "jsr:@std/assert@1.0.19",
-      "jsr:@std/cli@^1.0.32",
       "jsr:@std/fmt@^1.0.10",
       "jsr:@std/path@^1.1.6",
       "jsr:@std/toml@^1.0.11",
@@ -100,7 +95,6 @@
     "packageJson": {
       "dependencies": [
         "npm:@jsr/std__assert@1.0.19",
-        "npm:@jsr/std__cli@^1.0.32",
         "npm:@jsr/std__path@^1.1.6",
         "npm:@jsr/std__toml@^1.0.11",
         "npm:@types/node@26.6.12",

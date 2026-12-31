@@ -1,4 +1,6 @@
-import { parseArgs } from "@std/cli/parse-args";
+import { readFile, stat } from "node:fs/promises";
+import process from "node:process";
+import { parseArgs } from "node:util";
 
 interface ValidationResult {
   version: string;
@@ -34,7 +36,7 @@ interface Issue {
 }
 
 async function validateFile(filePath: string): Promise<FileResult> {
-  const content = await Deno.readTextFile(filePath);
+  const content = await readFile(filePath, "utf8");
   const issues: Issue[] = [];
 
   // Basic metrics
@@ -42,7 +44,7 @@ async function validateFile(filePath: string): Promise<FileResult> {
     .split(/\s+/)
     .filter((word) => word.length > 0).length;
   const readingTime = Math.ceil(wordCount / 200);
-  const stat = await Deno.stat(filePath);
+  const { mtime } = await stat(filePath);
 
   // Terminology validation
   const terminologyIssues = await validateTerminology(content, filePath);
@@ -62,7 +64,7 @@ async function validateFile(filePath: string): Promise<FileResult> {
     metrics: {
       wordCount,
       readingTime,
-      lastModified: stat.mtime?.toISOString() || new Date().toISOString(),
+      lastModified: mtime.toISOString(),
     },
   };
 }
@@ -73,7 +75,7 @@ async function validateTerminology(
 ): Promise<Issue[]> {
   try {
     const terminologyDB = JSON.parse(
-      await Deno.readTextFile("scripts/docs/terminology.json"),
+      await readFile("scripts/docs/terminology.json", "utf8"),
     );
 
     const issues: Issue[] = [];
@@ -147,7 +149,7 @@ async function validateMarkdown(
 
         // Remove anchor fragments for file existence check
         const pathWithoutAnchor = resolvedPath.split("#")[0];
-        await Deno.stat(pathWithoutAnchor);
+        await stat(pathWithoutAnchor);
       }
     } catch {
       issues.push({
@@ -180,12 +182,13 @@ async function validateMarkdown(
 }
 
 async function main() {
-  const flags = parseArgs(Deno.args, {
-    boolean: ["help", "json"],
-    string: ["format", "config", "severity"],
-    default: {
-      format: "human",
-      severity: "all",
+  const { values: flags, positionals: files } = parseArgs({
+    allowPositionals: true,
+    options: {
+      help: { type: "boolean" },
+      format: { type: "string", default: "human" },
+      config: { type: "string" },
+      severity: { type: "string", default: "all" },
     },
   });
 
@@ -193,7 +196,7 @@ async function main() {
     console.log(`
 Documentation Validation Tool
 
-Usage: deno run --allow-read validate.ts [options] [files...]
+Usage: node validate.ts [options] [files...]
 
 Options:
   --format json|human    Output format (default: human)
@@ -201,13 +204,12 @@ Options:
   --severity error|warning|all  Filter by severity
   --help                Show this help
     `);
-    Deno.exit(0);
+    process.exit(0);
   }
 
-  const files = flags._ as string[];
   if (files.length === 0) {
     console.error("No files specified");
-    Deno.exit(1);
+    process.exit(1);
   }
 
   const results: FileResult[] = [];
@@ -282,7 +284,7 @@ Options:
   }
 
   // Exit with error if there are blocking issues
-  Deno.exit(errorCount > 0 ? 1 : warningCount > 0 ? 2 : 0);
+  process.exit(errorCount > 0 ? 1 : warningCount > 0 ? 2 : 0);
 }
 
 if (import.meta.main) {

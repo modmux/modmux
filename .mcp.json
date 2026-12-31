@@ -5,8 +5,8 @@
       "command": "npx"
     },
     "github": {
-      "command": "deno",
-      "args": ["run", "-A", "./scripts/github-mcp.ts"],
+      "command": "node",
+      "args": ["./scripts/github-mcp.ts"],
       "transport": "stdio"
     }
   }

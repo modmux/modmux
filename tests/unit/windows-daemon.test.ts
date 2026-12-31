@@ -51,6 +51,7 @@ test.each([
     String.raw`"C:\deno.exe" run --allow-all "C:\Jane Doe\cli\src\main.ts" --daemon`,
     true,
   ],
+  [String.raw`"C:\bun.exe" C:\modmux\cli\src\bun\main.ts --daemon`, true],
   [String.raw`"C:\deno.exe" run C:\other\main.ts --daemon`, false],
   [String.raw`"C:\deno.exe" run C:\modmux\cli\src\main.ts status`, false],
   ["", false],
