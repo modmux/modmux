@@ -16,9 +16,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.x
       - uses: ./.github/actions/setup
       - name: Install from source
         env:

@@ -72,7 +72,6 @@ function stubOpenStream({ copilotEvent }: Endpoint, onStop: () => void): void {
         new ReadableStream({
           start: (controller) =>
             controller.enqueue(new TextEncoder().encode(copilotEvent)),
-          // Under Deno, aborting the signal may not stop an open stream.
           cancel: onStop,
         }),
       ),

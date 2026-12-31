@@ -1,13 +1,10 @@
 [
   {
     "adapter": "JavaScript",
-    "label": "Deno",
+    "label": "modmux",
+    "type": "node",
     "request": "launch",
-    "type": "node-terminal",
-    "cwd": "$ZED_WORKTREE_ROOT",
-    "program": "$ZED_FILE",
-    "runtimeExecutable": "deno",
-    "runtimeArgs": ["run", "--inspect-wait", "-A", "src/cli/main.ts"],
-    "attachSimplePort": 9229
+    "program": "$ZED_WORKTREE_ROOT/cli/src/main.ts",
+    "cwd": "$ZED_WORKTREE_ROOT"
   }
 ]

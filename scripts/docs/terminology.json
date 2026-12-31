@@ -15,13 +15,6 @@
       "caseSensitive": true
     },
     {
-      "canonical": "Deno",
-      "incorrect": [],
-      "category": "technology",
-      "caseSensitive": true,
-      "note": "Commands use lowercase, product names use uppercase"
-    },
-    {
       "canonical": "Claude Code",
       "incorrect": ["claude code", "Claude code"],
       "category": "brand",

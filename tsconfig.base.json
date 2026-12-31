@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    // Deno's type-checking defaults, stated explicitly (specs/032-deno-migration, ADR-001).
+    // Stated explicitly, because some differ from tsc's defaults (specs/032-deno-migration, ADR-001).
     "strict": true,
     "isolatedModules": true,
     "noImplicitOverride": true,
@@ -11,7 +11,7 @@
     "moduleResolution": "nodenext",
     "target": "esnext",
 
-    // Off in Deno too. Turning one on is a separate change from the migration.
+    // Off, because the code does not follow these.
     "noFallthroughCasesInSwitch": false,
     "noImplicitReturns": false,
     "noUncheckedIndexedAccess": false,
@@ -25,7 +25,7 @@
     // Node runs the sources by removing their types, so types must not affect output.
     "erasableSyntaxOnly": true,
 
-    // DOM supplies the web standard globals (fetch, streams, crypto) that deno.window did.
+    // DOM supplies the web standard globals, such as fetch, streams and crypto.
     "lib": ["ESNext", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "types": [],
 

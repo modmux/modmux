@@ -12,7 +12,10 @@ import { DEFAULT_CONFIG, loadConfig } from "./store.ts";
 /** Also matches a download that is still named after its platform. */
 const MODMUX_PROGRAM = /^modmux[^\\/]*$/i;
 const MODMUX_SOURCE = /(^|[\\/])cli[\\/]src[\\/](bun[\\/])?main\.ts$/;
-/** These run modmux from source, so their name does not identify it. */
+/**
+ * These run modmux from source, so their name does not identify it. A daemon of
+ * version 0.8.0 or earlier can still run under Deno.
+ */
 const RUNTIME_IMAGE = /^(deno|node|bun)\.exe$/i;
 const RUNTIME_WITH_ARGUMENTS = /(^|[\\/])(deno|node|bun)(\.exe)? /i;
 
@@ -95,7 +98,7 @@ async function isDaemonCommand(
   if (normalized === startCommand) return true;
 
   const [command, ...rest] = normalized
-    .replace(" run --allow-all ", " ") // How Deno runs modmux from source
+    .replace(" run --allow-all ", " ") // How Deno ran modmux from source
     .split(/ --daemon(?=\s|$)/);
   // With other options first, the name can be an argument of another program.
   if (rest.length === 0 || /\s-/.test(command)) return false;
@@ -132,7 +135,7 @@ function readCommandLine(pid: number): Promise<string | null> {
       ...["ps", "-ww", "-o", "command=", "-p", String(pid)],
     ]);
   }
-  // Minimal containers have no `ps`. Deno lets only `--allow-all` read /proc.
+  // Minimal containers have no `ps`.
   return outputOf("cat", [`/proc/${pid}/cmdline`]).then(
     (output) => output?.replaceAll("\0", " ") ?? null,
   );
