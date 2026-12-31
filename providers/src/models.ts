@@ -66,19 +66,14 @@ function uniq(values: string[]): string[] {
   return values.filter((value, index, array) => array.indexOf(value) === index);
 }
 
+/** The ways to write the name of this model, starting with the name as given. */
 function modelIdVariants(modelId: string): string[] {
-  if (modelFamily(modelId) !== "claude") return [modelId];
+  const dashed = (name: string) => name.replaceAll(".", "-");
+  if (modelFamily(modelId) !== "claude") return [modelId, dashed(modelId)];
 
-  const dotted = modelId.replace(
-    /^(claude-(?:opus|sonnet|haiku)-\d)-(\d)(?=-|$)/,
-    "$1.$2",
-  );
-  const dashed = modelId.replace(
-    /^(claude-(?:opus|sonnet|haiku)-\d)\.(\d)(?=-|$)/,
-    "$1-$2",
-  );
-
-  return uniq([modelId, dotted, dashed]);
+  const undated = modelId.replace(/-\d{8}(?=-|$)/, "");
+  const dotted = undated.replace(/-(\d{1,2})-(\d{1,2})(?=-|$)/, "-$1.$2");
+  return [modelId, inCopilotSpelling(modelId), dotted, dashed(undated)];
 }
 
 /**
@@ -96,7 +91,11 @@ export function inCopilotSpelling(modelId: string): string {
   return version + suffix;
 }
 
-function resolveAvailableModelId(
+/**
+ * Finds a model in Copilot's list, also if the list spells its name in another
+ * way. It never finds another model.
+ */
+export function findListedModelId(
   requestedModel: string,
   available: Set<string>,
 ): string | null {
@@ -327,7 +326,7 @@ export async function resolveModelCandidates(
   const candidates: string[] = [];
   const family = modelFamily(anthropicModel);
 
-  const exactMatch = resolveAvailableModelId(anthropicModel, available);
+  const exactMatch = findListedModelId(anthropicModel, available);
   if (exactMatch) {
     candidates.push(exactMatch);
   }
@@ -353,7 +352,7 @@ export async function resolveModelCandidates(
     if (!match) continue;
 
     const candidate = anthropicModel.replace(pattern, template);
-    const availableCandidate = resolveAvailableModelId(candidate, available);
+    const availableCandidate = findListedModelId(candidate, available);
     if (availableCandidate) {
       candidates.push(availableCandidate);
     }
@@ -367,14 +366,14 @@ export async function resolveModelCandidates(
         : [];
 
   for (const preferred of fallbackPreference) {
-    const availableCandidate = resolveAvailableModelId(preferred, available);
+    const availableCandidate = findListedModelId(preferred, available);
     if (availableCandidate) {
       candidates.push(availableCandidate);
     }
   }
 
   if (candidates.length === 0) {
-    const defaultCandidate = resolveAvailableModelId(
+    const defaultCandidate = findListedModelId(
       DEFAULT_COPILOT_MODEL,
       available,
     );

@@ -1,6 +1,7 @@
 import { DEFAULT_MODEL_MAP } from "./models.ts";
 import {
   fetchModelEndpointSets,
+  findListedModelId,
   inCopilotSpelling,
   lastModelEndpointSets,
   type ModelEndpointSets,
@@ -86,9 +87,11 @@ async function getModelEndpointSets(): Promise<ModelEndpointSets | null> {
  * Build an ordered fallback list from the endpoint-compatible live model set.
  *
  * Ordering:
- * 1. capability tier: powerful > versatile > lightweight > unspecified
- * 2. family preference: codex models first for codex-like requests, last otherwise
- * 3. stable tiebreaker: reverse lexicographic (higher version strings win)
+ * 1. for Claude: the requested kind (Opus, Sonnet or Haiku)
+ * 2. capability tier: powerful > versatile > lightweight > unspecified
+ * 3. for OpenAI: the requested generation, then codex models first for
+ *    codex-like requests, last otherwise
+ * 4. stable tiebreaker: reverse lexicographic (higher version strings win)
  */
 function buildFallbackOrder(
   requestedModel: string,
@@ -105,13 +108,14 @@ function buildFallbackOrder(
   const sorted = sets.all
     .filter((m) => endpointSet.has(m.id) && modelFamily(m.id) === family)
     .sort((a, b) => {
+      const subfamilyDiff =
+        subfamilyRank(requestedModel, b.id) -
+        subfamilyRank(requestedModel, a.id);
+      if (family === "claude" && subfamilyDiff !== 0) return subfamilyDiff;
       const rankDiff =
         categoryRank(b.model_picker_category) -
         categoryRank(a.model_picker_category);
       if (rankDiff !== 0) return rankDiff;
-      const subfamilyDiff =
-        subfamilyRank(requestedModel, b.id) -
-        subfamilyRank(requestedModel, a.id);
       if (subfamilyDiff !== 0) return subfamilyDiff;
       const aCodex = isCodexLike(a.id);
       const bCodex = isCodexLike(b.id);
@@ -210,10 +214,11 @@ export async function resolveModelForEndpoint(
     };
   }
 
-  // 2. Exact match in endpoint set.
-  if (endpointSet.has(requestedModel)) {
+  // 2. The requested model itself, in any spelling.
+  const listedModel = findListedModelId(requestedModel, endpointSet);
+  if (listedModel !== null) {
     const candidateModels = withFallbackCandidates(
-      [requestedModel],
+      [listedModel],
       requestedModel,
       endpointSet,
       sets,
@@ -221,32 +226,13 @@ export async function resolveModelForEndpoint(
     return {
       requestedModel,
       resolvedModel: candidateModels[0],
-      strategy: "exact",
+      strategy:
+        listedModel === requestedModel ? "exact" : "alias-or-normalized",
       candidateModels,
     };
   }
 
-  // 3. Normalized form (dots → dashes) in endpoint set.
-  const normalizedDashed = requestedModel.replaceAll(".", "-");
-  if (
-    normalizedDashed !== requestedModel &&
-    endpointSet.has(normalizedDashed)
-  ) {
-    const candidateModels = withFallbackCandidates(
-      [normalizedDashed],
-      requestedModel,
-      endpointSet,
-      sets,
-    );
-    return {
-      requestedModel,
-      resolvedModel: candidateModels[0],
-      strategy: "alias-or-normalized",
-      candidateModels,
-    };
-  }
-
-  // 4. Built-in alias — only if the alias target is usable for this endpoint.
+  // 3. Built-in alias — only if the alias target is usable for this endpoint.
   //    Skipped when alias target is chat-only and we need responses (and vice versa).
   const builtInAlias = DEFAULT_MODEL_MAP[requestedModel];
   if (builtInAlias !== undefined && endpointSet.has(builtInAlias)) {
@@ -264,7 +250,7 @@ export async function resolveModelForEndpoint(
     };
   }
 
-  // 5. Dynamic fallback from the live endpoint-compatible model set,
+  // 4. Dynamic fallback from the live endpoint-compatible model set,
   //    ordered by capability tier and model family.
   const dynamicFallbacks = buildFallbackOrder(
     requestedModel,
@@ -280,7 +266,7 @@ export async function resolveModelForEndpoint(
     };
   }
 
-  // 6. Static fallback (no model of this family for the endpoint).
+  // 5. Static fallback (no model of this family for the endpoint).
   const staticCandidates = staticFallbackCandidates(
     endpoint,
     requestedModel,
@@ -295,7 +281,7 @@ export async function resolveModelForEndpoint(
     };
   }
 
-  // 7. Passthrough — let Copilot accept or reject the model name directly.
+  // 6. Passthrough — let Copilot accept or reject the model name directly.
   return {
     requestedModel,
     resolvedModel: requestedModel,

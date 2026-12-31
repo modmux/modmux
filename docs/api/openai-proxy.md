@@ -288,9 +288,15 @@ uses the last one it got. Before it has one, those models are missing.
 
 ## Model Support
 
-If Copilot does not have the model you ask for, Modmux uses a similar one. The
-`model` in the answer usually says which one, but not always: Modmux can still
-change to another model when Copilot refuses the first or is not available.
+You can write a Claude name with a dot, with a dash or with a date:
+`claude-haiku-4.5`, `claude-haiku-4-5` and `claude-haiku-4-5-20251001` are the
+same model. The policy `strict` needs the name exactly as Copilot writes it.
+
+If Copilot does not have the model you ask for, Modmux uses a similar one. For a
+Claude model, it looks for the same kind first, such as another Haiku for a
+Haiku. The `model` in the answer usually says which one, but not always: Modmux
+can still change to another model when Copilot refuses the first or is not
+available.
 
 To get an error for a model that is not in Copilot's list, run
 `modmux model-policy strict`.
