@@ -119,7 +119,7 @@ describe.runIf(onWindows)("addToWindowsUserPath", TIME_LIMIT, () => {
     );
     onTestFinished(() => {
       powershell("Remove-Item $env:KEY");
-    });
+    }, TIME_LIMIT.timeout);
   }
 
   /** Returns PATH without replacing its variables. */
