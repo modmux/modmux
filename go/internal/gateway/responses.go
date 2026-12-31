@@ -30,7 +30,7 @@ func (g *Gateway) responses(c *call) answer {
 		request["tools"] = withoutUnsupportedTools(request["tools"])
 	}
 	c.body.fields = request
-	models, err := g.modelsFor(c, responsesEndpoint)
+	models, _, err := g.modelsFor(c, responsesEndpoint)
 	if err != nil {
 		return invalidForOpenAI(err.Error())
 	}
@@ -74,19 +74,7 @@ func refusedForOpenAI(status int, header http.Header, text string) answer {
 		header.Set("Content-Type", "application/json")
 		return answer{status: status, header: header, body: []byte(text)}
 	}
-	kind, code := "api_error", "upstream_error"
-	switch status {
-	case http.StatusBadRequest:
-		kind, code = "invalid_request_error", "invalid_value"
-	case http.StatusUnauthorized:
-		kind, code = "authentication_error", "invalid_api_key"
-	case http.StatusForbidden:
-		kind, code = "permission_error", "permission_denied"
-	case http.StatusTooManyRequests:
-		kind, code = "rate_limit_error", "rate_limit_exceeded"
-	case http.StatusServiceUnavailable:
-		code = "service_unavailable"
-	}
+	kind, code := openAIErrorKind(status)
 	return openAIError(status, cmp.Or(text, "Service unavailable"), kind, code)
 }
 

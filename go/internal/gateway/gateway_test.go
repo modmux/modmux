@@ -88,6 +88,13 @@ func TestChatCompletionKeepsToolCalls(t *testing.T) {
 	}
 }
 
+func TestImageThatCannotBeReadIsLeftOut(t *testing.T) {
+	g := newTestGateway(t, &fakeCopilot{models: offers("gpt-4o"), answer: replyHello}, validSignIn, "")
+	expect(t, ask(g, "POST", "/v1/chat/completions",
+		`{"model":"gpt-4o","messages":[{"role":"user","content":[{"type":"image_url","image_url":"https://example.com/a.png"},{"type":"text","text":"Hi"}]}]}`),
+		http.StatusOK, "Hello")
+}
+
 func TestWrongTypesAreTheClientsMistake(t *testing.T) {
 	g := newTestGateway(t, &fakeCopilot{models: offers("gpt-4o")}, validSignIn, "")
 	for _, test := range []struct{ path, body string }{

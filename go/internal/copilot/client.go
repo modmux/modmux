@@ -112,27 +112,11 @@ type refusal struct {
 }
 
 func (r *refusal) Error() string {
-	text := fmt.Sprintf("Error: %s (HTTP %d)", r.anthropicType(), r.status)
+	text := fmt.Sprintf("Error: %s (HTTP %d)", anthropicErrorType(r.status), r.status)
 	if r.body != "" {
 		text += " — " + r.body
 	}
 	return text
-}
-
-func (r *refusal) anthropicType() string {
-	switch r.status {
-	case http.StatusBadRequest:
-		return "invalid_request_error"
-	case http.StatusUnauthorized:
-		return "authentication_error"
-	case http.StatusForbidden:
-		return "permission_error"
-	case http.StatusTooManyRequests:
-		return "rate_limit_error"
-	case http.StatusServiceUnavailable:
-		return "overloaded_error"
-	}
-	return "api_error"
 }
 
 // allowsAnotherModel reports whether Copilot refused only the model.
@@ -161,54 +145,80 @@ var noAccessTexts = []string{
 	"no access to model",
 }
 
-// postToFirstModel sends the same request for one model after another, until
+// candidate is a model to try, and where Copilot offers it.
+type candidate struct {
+	model    string
+	endpoint string // chatEndpoint or responsesEndpoint
+	// isReplacement is true for another model than the requested one.
+	isReplacement bool
+}
+
+const (
+	chatEndpoint      = "/chat/completions"
+	responsesEndpoint = "/responses"
+)
+
+// post is a request for an answer.
+type post struct {
+	body        any
+	isAgentCall bool
+	hasImage    bool
+}
+
+// postToFirstModel sends the same request for one candidate after another, until
 // Copilot accepts one or gives an error that another model would not solve. If no
-// model works, the error is a *refusal.
+// model works, the error is a *refusal. It also returns the endpoint of the answer.
 func (c *Client) postToFirstModel(
 	ctx context.Context,
-	url string,
-	isAgentCall bool,
-	models []string,
-	bodyFor func(model string) any,
-) (*http.Response, error) {
+	candidates []candidate,
+	postFor func(candidate) post,
+) (response *http.Response, endpoint string, err error) {
 	var refused *refusal
-	for _, model := range models {
-		body, err := marshal(bodyFor(model))
+	for _, candidate := range candidates {
+		post := postFor(candidate)
+		body, err := marshal(post.body)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		response, err := c.sendWithToken(ctx, func(token string) (*http.Response, error) {
-			return c.postWithRetry(ctx, url, token, isAgentCall, body)
+			return c.postWithRetry(ctx, candidate.endpoint, token, post, body)
 		})
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		if isOK(response) {
-			return response, nil
+			return response, candidate.endpoint, nil
 		}
 		refused = readRefusal(response)
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		if !refused.allowsAnotherModel() {
 			break
 		}
 	}
-	return nil, refused
+	return nil, "", refused
 }
 
 // retryDelays are the pauses after an answer of "too many requests".
 var retryDelays = []time.Duration{100 * time.Millisecond, 200 * time.Millisecond}
 
 func (c *Client) postWithRetry(
-	ctx context.Context, url, copilotToken string, isAgentCall bool, body []byte,
+	ctx context.Context, endpoint, copilotToken string, post post, body []byte,
 ) (*http.Response, error) {
+	url := chatURL
+	if endpoint == responsesEndpoint {
+		url = responsesURL
+	}
 	for attempt := 0; ; attempt++ {
 		request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 		if err != nil {
 			return nil, err
 		}
-		setAnswerHeaders(request.Header, copilotToken, isAgentCall)
+		setAnswerHeaders(request.Header, copilotToken, post.isAgentCall)
+		if post.hasImage {
+			request.Header.Set("Copilot-Vision-Request", "true")
+		}
 		response, err := c.do(request)
 		if err != nil || response.StatusCode != http.StatusTooManyRequests {
 			return response, err

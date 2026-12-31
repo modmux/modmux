@@ -2,10 +2,13 @@ package gateway
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 
+	"github.com/modmux/modmux/go/internal/copilot"
 	"github.com/modmux/modmux/go/internal/service"
 )
 
@@ -135,6 +138,32 @@ type openAIErrorDetail struct {
 
 func openAIError(status int, message, kind, code string) answer {
 	return jsonAnswer(status, openAIErrorBody{openAIErrorDetail{message, kind, code}})
+}
+
+func openAIErrorKind(status int) (kind, code string) {
+	switch status {
+	case http.StatusBadRequest:
+		return "invalid_request_error", "invalid_value"
+	case http.StatusUnauthorized:
+		return "authentication_error", "invalid_api_key"
+	case http.StatusForbidden:
+		return "permission_error", "permission_denied"
+	case http.StatusTooManyRequests:
+		return "rate_limit_error", "rate_limit_exceeded"
+	case http.StatusServiceUnavailable:
+		return "api_error", "service_unavailable"
+	}
+	return "api_error", "upstream_error"
+}
+
+// failureForOpenAI tells a client why there is no answer.
+func failureForOpenAI(err error) answer {
+	failure := new(copilot.Failure)
+	if !errors.As(err, &failure) {
+		return unavailableForOpenAI(err)
+	}
+	kind, code := openAIErrorKind(failure.Status)
+	return openAIError(failure.Status, failure.Message, kind, cmp.Or(failure.Code, code))
 }
 
 func invalidForOpenAI(message string) answer {

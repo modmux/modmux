@@ -19,12 +19,15 @@ func (c *Client) Responses(ctx context.Context, body map[string]json.RawMessage,
 		_ = json.Unmarshal(body["model"], &requested)
 		models = []string{requested}
 	}
-	response, err := c.postToFirstModel(ctx, responsesURL, false, models,
-		func(model string) any {
-			forModel := maps.Clone(body)
-			forModel["model"], _ = marshal(model)
-			return forModel
-		})
+	var candidates []candidate
+	for _, model := range models {
+		candidates = append(candidates, candidate{model: model, endpoint: responsesEndpoint})
+	}
+	response, _, err := c.postToFirstModel(ctx, candidates, func(candidate candidate) post {
+		forModel := maps.Clone(body)
+		forModel["model"], _ = marshal(candidate.model)
+		return post{body: forModel}
+	})
 	if refused := new(refusal); errors.As(err, &refused) {
 		return &http.Response{
 			StatusCode: refused.status,
