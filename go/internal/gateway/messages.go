@@ -33,7 +33,7 @@ func (g *Gateway) messages(c *call) answer {
 	}
 	if request.Stream {
 		return eventStream(func(client io.Writer) error {
-			for event, err := range g.copilot.Stream(c.ctx, request) {
+			for event, err := range g.copilot.Stream(c.ctx, request, copilot.ChatOptions{}) {
 				if err != nil {
 					return writeEvent(client, "error", newAnthropicError("service_error", err.Error(), ""))
 				}
@@ -45,7 +45,7 @@ func (g *Gateway) messages(c *call) answer {
 		})
 	}
 
-	response, err := g.copilot.Chat(c.ctx, request)
+	response, err := g.copilot.Chat(c.ctx, request, copilot.ChatOptions{})
 	if err != nil {
 		if c.ctx.Err() == nil {
 			fmt.Fprintln(os.Stderr, "A request to /v1/messages failed:", err)

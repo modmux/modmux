@@ -1,13 +1,14 @@
 package copilot
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
 	"net/http"
-	"regexp"
 	"slices"
-	"strings"
+	"time"
 )
 
 // Model is a model that Copilot offers.
@@ -19,6 +20,9 @@ type Model struct {
 	// /chat/completions.
 	SupportedEndpoints []string `json:"supported_endpoints"`
 	PickerCategory     string   `json:"model_picker_category"`
+	// PickerEnabled is false for models that Copilot doesn't show in its own menus.
+	PickerEnabled *bool `json:"model_picker_enabled"`
+	Preview       bool  `json:"preview"`
 }
 
 // Answers reports whether the model answers at an endpoint, such as "/responses".
@@ -29,36 +33,145 @@ func (m Model) Answers(endpoint string) bool {
 	return slices.Contains(m.SupportedEndpoints, endpoint)
 }
 
-// Models asks Copilot for its models, in Copilot's order. It returns none if
-// Copilot answers with an HTTP error. Like for a token, it ignores that ctx is
-// cancelled.
-func (c *Client) Models(ctx context.Context) ([]Model, error) {
+const (
+	// listTimeout keeps an outage of the list from slowing down every message.
+	listTimeout = 5 * time.Second
+	// retryListAfter is how long a failure lasts before Copilot is asked again.
+	retryListAfter = 10 * time.Second
+)
+
+// modelList is what the client knows about Copilot's models. A failure does not remove
+// the last good list.
+type modelList struct {
+	models    []Model // nil until they are known
+	fetchedAt time.Time
+
+	failure  error // of the last request, or nil
+	failedAt time.Time
+}
+
+// Models returns Copilot's models, in Copilot's order. It asks Copilot unless there is
+// a list that is not older than maxAge, and fails at once for a short time after a
+// failure. It never returns an empty list without an error. Like for a token, it
+// ignores that ctx is cancelled.
+func (c *Client) Models(ctx context.Context, maxAge time.Duration) ([]Model, error) {
 	ctx = context.WithoutCancel(ctx)
 	generation := c.currentGeneration()
-	response, err := c.sendWithToken(ctx, func(token string) (*http.Response, error) {
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, modelsURL, nil)
-		if err != nil {
-			return nil, err
+	if models, err := c.keptModels(maxAge); models != nil || err != nil {
+		return models, err
+	}
+	models, err := c.shareListRequest(ctx, generation, maxAge)
+	if errors.Is(err, errTokenRefused) {
+		models, err = c.shareListRequest(ctx, generation, maxAge)
+	}
+	if errors.Is(err, errTokenRefused) {
+		c.keepModels(generation, nil, err)
+	}
+	return models, err
+}
+
+// shareListRequest fails with errTokenRefused if Copilot must be asked again with a
+// new token.
+func (c *Client) shareListRequest(ctx context.Context, generation int, maxAge time.Duration) ([]Model, error) {
+	// Not shared: it can wait for the user to unlock the credential store.
+	token, err := c.copilotToken(ctx)
+	if err != nil {
+		c.keepModels(generation, nil, err)
+		return nil, err
+	}
+	return c.listRequests.do(generation, func() ([]Model, error) {
+		// Another request can have finished while this one waited for the token.
+		if models, err := c.keptModels(maxAge); models != nil || err != nil {
+			return models, err
 		}
-		setEditorHeaders(request.Header)
-		request.Header.Set("Authorization", "Bearer "+token)
-		return c.do(request)
+		models, err := c.requestModels(ctx, token)
+		if errors.Is(err, errTokenRefused) {
+			c.discard(token)
+		} else {
+			c.keepModels(generation, models, err)
+		}
+		return models, err
 	})
+}
+
+// keptModels returns nothing if Copilot must be asked.
+func (c *Client) keptModels(maxAge time.Duration) ([]Model, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch kept := c.list; {
+	case kept.models != nil && time.Since(kept.fetchedAt) < maxAge:
+		return kept.models, nil
+	case kept.failure != nil && time.Since(kept.failedAt) < retryListAfter:
+		return nil, kept.failure
+	}
+	return nil, nil
+}
+
+func (c *Client) keepModels(generation int, models []Model, err error) {
+	c.keepIfCurrent(generation, func() {
+		switch {
+		case err == nil:
+			c.list = modelList{models: models, fetchedAt: time.Now()}
+		case !waitsForUser(err):
+			c.list.failure, c.list.failedAt = err, time.Now()
+		}
+	})
+}
+
+// waitsForUser reports whether signing in, or unlocking the credential store, solves
+// the problem. That must work at once.
+func waitsForUser(err error) bool {
+	problem := new(AuthError)
+	return errors.As(err, &problem) && (problem.Code == TokenInvalid || problem.Code == SignInUnreadable)
+}
+
+// LastModels returns the latest list that any request got, or nil if there is none yet.
+func (c *Client) LastModels() []Model {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.list.models
+}
+
+var errTokenRefused = errors.New("GitHub Copilot did not accept its token for the model list.")
+
+func (c *Client) requestModels(ctx context.Context, copilotToken string) ([]Model, error) {
+	ctx, cancel := context.WithTimeout(ctx, listTimeout)
+	defer cancel()
+	models, err := c.downloadModels(ctx, copilotToken)
+	if err != nil && ctx.Err() != nil {
+		return nil, errors.New("GitHub Copilot did not send its model list in time.")
+	}
+	return models, err
+}
+
+func (c *Client) downloadModels(ctx context.Context, copilotToken string) ([]Model, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, modelsURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	setEditorHeaders(request.Header)
+	request.Header.Set("Authorization", "Bearer "+copilotToken)
+	response, err := c.do(request)
 	if err != nil {
 		return nil, err
 	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusUnauthorized {
+		return nil, errTokenRefused
+	}
 	if !isOK(response) {
-		return nil, nil
+		return nil, fmt.Errorf("Could not fetch model list from GitHub Copilot (HTTP %d).", response.StatusCode)
 	}
 
 	var list struct {
 		Data []Model `json:"data"`
 	}
 	if err := json.NewDecoder(response.Body).Decode(&list); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("Copilot's model list cannot be read: %w", err)
 	}
-	c.keepIfCurrent(generation, func() { c.modelIDs = idsOf(list.Data) })
+	if len(list.Data) == 0 {
+		return nil, errors.New("GitHub Copilot sent an empty model list.")
+	}
 	return list.Data, nil
 }
 
@@ -70,188 +183,48 @@ func idsOf(models []Model) []string {
 	return ids
 }
 
-// availableModelIDs keeps its first result until Forget, also if that is an empty
-// list after an HTTP error.
-func (c *Client) availableModelIDs(ctx context.Context) ([]string, error) {
-	c.mu.Lock()
-	ids, generation := c.modelIDs, c.generation
-	c.mu.Unlock()
-	if ids != nil {
-		return ids, nil
-	}
-	models, err := c.Models(ctx)
+// ChatOptions changes which models a chat can use. The zero value is for
+// /v1/messages.
+type ChatOptions struct {
+	// PassUnknownNames sends a name that modmux cannot replace with a similar model to
+	// Copilot, instead of choosing a Claude model. "default" then means an OpenAI
+	// model.
+	PassUnknownNames bool
+}
+
+// chatCandidates returns the models to try for a chat, best first: the requested model
+// if Copilot has it, and then similar ones. Without a list, it is only the requested
+// model, in Copilot's spelling. There is always at least one.
+func (c *Client) chatCandidates(ctx context.Context, requested string, options ChatOptions) []string {
+	const anyAge = math.MaxInt64
+	models, err := c.Models(ctx, anyAge)
 	if err != nil {
-		return nil, err
+		return []string{InCopilotSpelling(requested)}
 	}
-	ids = idsOf(models)
-	c.keepIfCurrent(generation, func() { c.modelIDs = ids })
-	return ids, nil
+	return chooseModels(requested, models, options)
 }
 
-// defaultModel is used when Copilot's list of models is not known.
-const defaultModel = "claude-sonnet-4-6"
-
-// Family says which company's models a model belongs with. Modmux never replaces a
-// model with one of another family.
-type Family string
-
-const (
-	UnknownFamily Family = "unknown"
-	ClaudeFamily  Family = "claude"
-	OpenAIFamily  Family = "openai"
-)
-
-var oSeries = regexp.MustCompile(`^o[134]\b`)
-
-// FamilyOf tells the family from the name of a model.
-func FamilyOf(model string) Family {
-	lower := strings.ToLower(model)
+func chooseModels(requested string, models []Model, options ChatOptions) []string {
+	offered := filter(models, func(m Model) bool { return m.Answers("/chat/completions") })
+	if len(offered) == 0 {
+		offered = models
+	}
+	listed := ListedID(requested, offered)
+	similar := SimilarModels(requested, offered, listed)
 	switch {
-	case strings.Contains(lower, "claude"):
-		return ClaudeFamily
-	case strings.Contains(lower, "codex"), strings.HasPrefix(lower, "gpt"), oSeries.MatchString(lower):
-		return OpenAIFamily
+	case listed != "":
+		return append([]string{listed}, similar...)
+	case len(similar) > 0:
+		return similar
+	case options.PassUnknownNames && requested != "default":
+		return []string{requested}
 	}
-	return UnknownFamily
+	families := []Family{ClaudeFamily, OpenAIFamily}
+	if options.PassUnknownNames {
+		slices.Reverse(families)
+	}
+	if defaults := DefaultModels(offered, families...); len(defaults) > 0 {
+		return defaults
+	}
+	return []string{offered[0].ID}
 }
-
-// fallbacks are the models to try after the requested one, best first.
-var fallbacks = map[Family][]string{
-	ClaudeFamily: {
-		"claude-sonnet-4-6",
-		"claude-sonnet-4-5",
-		"claude-sonnet-4",
-		"claude-opus-4-6",
-		"claude-opus-4-5",
-		"claude-haiku-4-5",
-	},
-	OpenAIFamily: {"gpt-41-copilot", "gpt-4.1", "gpt-4o", "gpt-4o-mini"},
-}
-
-// newerNames gives Copilot's name for models that Anthropic calls otherwise. What
-// follows the pattern, such as a date, stays in the name.
-var newerNames = []struct {
-	pattern *regexp.Regexp
-	name    string
-}{
-	{regexp.MustCompile(`^claude-(opus|sonnet|haiku)-4-6`), "claude-${1}-4-6"},
-	{regexp.MustCompile(`^claude-(opus|sonnet|haiku)-4-5`), "claude-${1}-4-5"},
-	{regexp.MustCompile(`^claude-(opus|sonnet)-4(-0)?$`), "claude-${1}-4"},
-	{regexp.MustCompile(`^claude-3-7-sonnet`), "claude-sonnet-4-5"},
-	{regexp.MustCompile(`^claude-3-5-haiku`), "claude-haiku-4-5"},
-	{regexp.MustCompile(`^claude-3-5-sonnet`), "claude-sonnet-4-5"},
-	{regexp.MustCompile(`^claude-3-opus`), "claude-opus-4-5"},
-	{regexp.MustCompile(`^claude-3-(sonnet|haiku)`), "claude-sonnet-4-5"},
-}
-
-// modelCandidates returns the models to try for the requested one, best first.
-// There is always at least one.
-func modelCandidates(requested string, available []string) []string {
-	var candidates []string
-	add := func(ids ...string) {
-		for _, id := range ids {
-			if !slices.Contains(candidates, id) {
-				candidates = append(candidates, id)
-			}
-		}
-	}
-	addIfAvailable := func(model string) {
-		for _, spelling := range spellings(model) {
-			if slices.Contains(available, spelling) {
-				add(spelling)
-				return
-			}
-		}
-	}
-
-	addIfAvailable(requested)
-	for _, spelling := range spellings(requested) {
-		for _, id := range available {
-			if strings.HasPrefix(spelling, id) {
-				add(id)
-			}
-		}
-	}
-	add(claudeTier(requested, available)...)
-	for _, newer := range newerNames {
-		if newer.pattern.MatchString(requested) {
-			addIfAvailable(newer.pattern.ReplaceAllString(requested, newer.name))
-		}
-	}
-	family := FamilyOf(requested)
-	for _, fallback := range fallbacks[family] {
-		addIfAvailable(fallback)
-	}
-	if len(candidates) > 0 {
-		return candidates
-	}
-
-	addIfAvailable(defaultModel)
-	if len(candidates) > 0 {
-		return candidates
-	}
-	if len(available) == 0 {
-		return []string{defaultModel}
-	}
-	sameFamily := slices.IndexFunc(available, func(id string) bool { return FamilyOf(id) == family })
-	return []string{available[max(sameFamily, 0)]}
-}
-
-var (
-	dashedVersion = regexp.MustCompile(`^(claude-(?:opus|sonnet|haiku)-\d)-(\d)(-|$)`)
-	dottedVersion = regexp.MustCompile(`^(claude-(?:opus|sonnet|haiku)-\d)\.(\d)(-|$)`)
-)
-
-// spellings returns the name with its version written as given, 4.5 and 4-5.
-func spellings(model string) []string {
-	if FamilyOf(model) != ClaudeFamily {
-		return []string{model}
-	}
-	return []string{
-		model,
-		dashedVersion.ReplaceAllString(model, "${1}.${2}${3}"),
-		dottedVersion.ReplaceAllString(model, "${1}-${2}${3}"),
-	}
-}
-
-// claudeTier returns the models for a name without a version, such as "opus",
-// newest first.
-func claudeTier(requested string, available []string) []string {
-	tier := strings.TrimPrefix(strings.ToLower(requested), "claude-")
-	if tier != "opus" && tier != "sonnet" && tier != "haiku" {
-		return nil
-	}
-	newestOf := func(tier string) []string {
-		var ids []string
-		for _, id := range available {
-			if strings.HasPrefix(id, "claude-") && strings.Contains(id, "-"+tier+"-") {
-				ids = append(ids, id)
-			}
-		}
-		slices.SortStableFunc(ids, func(a, b string) int { return compareVersions(b, a) })
-		return ids
-	}
-	if tier == "opus" {
-		return append(newestOf("opus"), newestOf("sonnet")...)
-	}
-	return newestOf(tier)
-}
-
-var digitsOrOther = regexp.MustCompile(`\d+|\D`)
-
-// compareVersions compares names so that 4.10 comes after 4.9.
-func compareVersions(a, b string) int {
-	return slices.CompareFunc(
-		digitsOrOther.FindAllString(strings.ToLower(a), -1),
-		digitsOrOther.FindAllString(strings.ToLower(b), -1),
-		func(a, b string) int {
-			if isDigit(a[0]) && isDigit(b[0]) {
-				a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
-				return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b))
-			}
-			return cmp.Compare(a, b)
-		},
-	)
-}
-
-func isDigit(b byte) bool { return b >= '0' && b <= '9' }

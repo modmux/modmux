@@ -21,12 +21,8 @@ const healthPath = "/health"
 type Gateway struct {
 	version string
 	copilot *copilot.Client
-	// As in 0.9.0, the names of models and the choice of a model have their own lists,
-	// so that a failure in one does not affect the other.
-	resolving *catalog
-	routing   *catalog
-	quota     *quotaCache
-	usage     *usage
+	quota   *quotaCache
+	usage   *usage
 	// endpoints has the handlers by method and path. /health is not there, because
 	// it accepts every method.
 	endpoints map[string]func(*call) answer
@@ -36,12 +32,10 @@ type Gateway struct {
 // tell how much of Copilot is used. version is what /health answers.
 func New(client *copilot.Client, signIns credentials.Store, version string) *Gateway {
 	g := &Gateway{
-		version:   version,
-		copilot:   client,
-		resolving: &catalog{client: client},
-		routing:   &catalog{client: client},
-		quota:     &quotaCache{client: client, signIns: signIns},
-		usage:     newUsage(),
+		version: version,
+		copilot: client,
+		quota:   &quotaCache{client: client, signIns: signIns},
+		usage:   newUsage(),
 	}
 	g.endpoints = map[string]func(*call) answer{
 		"POST /v1/messages":              g.messages,
@@ -112,8 +106,6 @@ func (g *Gateway) forgetSignIn(c *call) answer {
 		return anthropicError(http.StatusForbidden, "permission_error", "Not allowed", "")
 	}
 	g.copilot.Forget()
-	g.resolving.forget()
-	g.routing.forget()
 	g.quota.forget()
 	return jsonAnswer(http.StatusOK, service.ForgetAnswer{
 		Status:            "forgotten",

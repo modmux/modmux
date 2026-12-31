@@ -23,7 +23,7 @@ func textAnswer(w http.ResponseWriter, _ *http.Request) { sendText(w, "Hello!") 
 
 func TestChat(t *testing.T) {
 	fake := &fakeCopilot{models: claudeAndGPT, answer: textAnswer}
-	answer, err := newTestClient(t, fake).Chat(t.Context(), Request{Model: "gpt-4.1", Messages: userSays("Hi")})
+	answer, err := newTestClient(t, fake).Chat(t.Context(), Request{Model: "gpt-4.1", Messages: userSays("Hi")}, ChatOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestWhatCopilotReceives(t *testing.T) {
 			}
 			request.Model = "gpt-4.1"
 			fake := &fakeCopilot{models: claudeAndGPT, answer: textAnswer}
-			if _, err := newTestClient(t, fake).Chat(t.Context(), request); err != nil {
+			if _, err := newTestClient(t, fake).Chat(t.Context(), request, ChatOptions{}); err != nil {
 				t.Fatal(err)
 			}
 			sent := fake.sentTo(chatURL)[0].body
@@ -136,7 +136,7 @@ func TestChatWithToolCalls(t *testing.T) {
 			{"id":"2","function":{"name":"b","arguments":"{\"x"}}]},"finish_reason":"tool_calls"}],
 			"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
 	}}
-	answer, err := newTestClient(t, fake).Chat(t.Context(), Request{Model: "gpt-4.1"})
+	answer, err := newTestClient(t, fake).Chat(t.Context(), Request{Model: "gpt-4.1"}, ChatOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestModelFallback(t *testing.T) {
 				}
 				textAnswer(w, r)
 			}
-			if _, err := newTestClient(t, fake).Chat(t.Context(), Request{Model: test.model}); err != nil {
+			if _, err := newTestClient(t, fake).Chat(t.Context(), Request{Model: test.model}, ChatOptions{}); err != nil {
 				t.Fatal(err)
 			}
 			if got := fake.modelsAsked(); !slices.Equal(got, test.want) {
@@ -191,12 +191,12 @@ func TestRefusalIsAnAnswer(t *testing.T) {
 	} {
 		client := newTestClient(t, &fakeCopilot{models: claudeAndGPT, answer: refuseWith(status, "why")})
 		request := Request{Model: "gpt-4.1"}
-		answer, err := client.Chat(t.Context(), request)
+		answer, err := client.Chat(t.Context(), request, ChatOptions{})
 		if err != nil || answer.Content[0].Text != want || answer.StopReason != nil {
 			t.Errorf("Chat: got %v, %v", answer, err)
 		}
 		var types []string
-		for event, err := range client.Stream(t.Context(), request) {
+		for event, err := range client.Stream(t.Context(), request, ChatOptions{}) {
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -220,7 +220,7 @@ func TestRetriesAfterTooManyRequests(t *testing.T) {
 			asked = append(asked, time.Since(start))
 			refuseWith(429, "slow down")(w, r)
 		}}
-		answer, err := NewClient(inMemory{fake}, signedIn).Chat(t.Context(), Request{Model: "gpt-4.1"})
+		answer, err := NewClient(inMemory{fake}, signedIn).Chat(t.Context(), Request{Model: "gpt-4.1"}, ChatOptions{})
 		if err != nil || answer.Content[0].Text != "Error: rate_limit_error (HTTP 429)" {
 			t.Errorf("got %v, %v", answer, err)
 		}
@@ -233,7 +233,7 @@ func TestRetriesAfterTooManyRequests(t *testing.T) {
 func TestIncompleteAnswer(t *testing.T) {
 	for _, body := range []string{"", "not JSON", `{"choices":[]}`, `{"choices":[{"message":{"content":"x"}}]}`} {
 		fake := &fakeCopilot{models: claudeAndGPT, answer: refuseWith(200, body)}
-		if answer, err := newTestClient(t, fake).Chat(t.Context(), Request{Model: "gpt-4.1"}); err == nil {
+		if answer, err := newTestClient(t, fake).Chat(t.Context(), Request{Model: "gpt-4.1"}, ChatOptions{}); err == nil {
 			t.Errorf("%s: got %v", body, answer)
 		}
 	}
@@ -262,7 +262,7 @@ func TestStream(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			fake := &fakeCopilot{models: claudeAndGPT, answer: refuseWith(200, test.stream)}
-			events := newTestClient(t, fake).Stream(t.Context(), Request{Model: "gpt-4.1", Messages: userSays("Hey")})
+			events := newTestClient(t, fake).Stream(t.Context(), Request{Model: "gpt-4.1", Messages: userSays("Hey")}, ChatOptions{})
 			var got []string
 			for event, err := range events {
 				got = append(got, describe(event, err))
@@ -332,7 +332,7 @@ func TestStreamStops(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			var lastErr error
-			for event, err := range client.Stream(ctx, Request{Model: "gpt-4.1"}) {
+			for event, err := range client.Stream(ctx, Request{Model: "gpt-4.1"}, ChatOptions{}) {
 				lastErr = err
 				// Arrives although the answer has not ended.
 				if event.Type == "content_block_delta" && !leave(cancel) {
@@ -359,7 +359,7 @@ func TestStreamWhoseConnectionBreaks(t *testing.T) {
 		panic(http.ErrAbortHandler)
 	}}
 	var got []string
-	for event, err := range NewClient(serve(t, fake), signedIn).Stream(t.Context(), Request{Model: "gpt-4.1"}) {
+	for event, err := range NewClient(serve(t, fake), signedIn).Stream(t.Context(), Request{Model: "gpt-4.1"}, ChatOptions{}) {
 		got = append(got, describe(event, err))
 	}
 	if got := strings.Join(got, " "); got != "start(0) 0:text 0+Hi error" {

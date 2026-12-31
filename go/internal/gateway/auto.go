@@ -59,7 +59,7 @@ func (g *Gateway) chooseModel(c *call, at endpoint, settings config.AutoRouting)
 		family = copilot.OpenAIFamily
 	}
 	effort := effortOf(c.body, at)
-	model := bestOfTier(g.routing.forRouting(c.ctx, settings), at, family, effort.tier().preferences(settings))
+	model := bestOfTier(g.modelsForRouting(c.ctx, settings), at, family, effort.tier().preferences(settings))
 	if model == "" {
 		return "", fmt.Errorf("No compatible live %s models available for endpoint %s.", family, at)
 	}
@@ -93,6 +93,10 @@ func bestOfTier(models []copilot.Model, at endpoint, family copilot.Family, pref
 		return cmp.Or(cmp.Compare(rank(a), rank(b)), compareNames(b, a))
 	})
 }
+
+// compareNames has the same order as localeCompare in TypeScript for names of
+// letters, digits, dots and dashes.
+func compareNames(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }
 
 func tierOf(model string) tier {
 	id := strings.ToLower(model)

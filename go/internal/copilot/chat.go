@@ -16,7 +16,7 @@ import (
 
 // Chat returns Copilot's whole answer. If Copilot refuses the request, that is an
 // answer too, with the reason as its text.
-func (c *Client) Chat(ctx context.Context, request Request) (*Response, error) {
+func (c *Client) Chat(ctx context.Context, request Request, options ChatOptions) (*Response, error) {
 	answer := &Response{
 		ID:      NewMessageID(),
 		Type:    "message",
@@ -24,7 +24,7 @@ func (c *Client) Chat(ctx context.Context, request Request) (*Response, error) {
 		Content: []Block{},
 		Model:   request.Model,
 	}
-	response, err := c.postChat(ctx, request, false)
+	response, err := c.postChat(ctx, request, options, false)
 	if refused := new(refusal); errors.As(err, &refused) {
 		answer.Content = append(answer.Content, Block{Type: "text", Text: refused.Error()})
 		return answer, nil
@@ -74,9 +74,9 @@ func ToolInput(arguments string) json.RawMessage {
 // Stream returns the parts of Copilot's answer as they arrive. It reads from
 // Copilot only when the caller asks for the next part. Cancelling ctx or leaving
 // the loop stops the request to Copilot. An error is the last thing it yields.
-func (c *Client) Stream(ctx context.Context, request Request) iter.Seq2[Event, error] {
+func (c *Client) Stream(ctx context.Context, request Request, options ChatOptions) iter.Seq2[Event, error] {
 	return func(yield func(Event, error) bool) {
-		response, err := c.postChat(ctx, request, true)
+		response, err := c.postChat(ctx, request, options, true)
 		if refused := new(refusal); errors.As(err, &refused) {
 			for _, event := range refusalEvents(request.Model, refused) {
 				if !yield(event, nil) {
@@ -116,19 +116,15 @@ func (c *Client) Stream(ctx context.Context, request Request) iter.Seq2[Event, e
 	}
 }
 
-func (c *Client) postChat(ctx context.Context, request Request, stream bool) (*http.Response, error) {
+func (c *Client) postChat(ctx context.Context, request Request, options ChatOptions, stream bool) (*http.Response, error) {
 	// A problem with the sign-in must not look like one with the list of models.
 	if _, err := c.copilotToken(ctx); err != nil {
-		return nil, err
-	}
-	available, err := c.availableModelIDs(ctx)
-	if err != nil {
 		return nil, err
 	}
 	isAgentCall := slices.ContainsFunc(request.Messages, func(m Message) bool { return m.Role == "assistant" })
 	body := toChatRequest(request, stream)
 	return c.postToFirstModel(ctx, chatURL, isAgentCall,
-		modelCandidates(request.Model, available),
+		c.chatCandidates(ctx, request.Model, options),
 		func(model string) any {
 			body.Model = model
 			return body
