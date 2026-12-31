@@ -1,6 +1,9 @@
+import { constants, createGzip } from "node:zlib";
 import { beforeEach, test } from "vitest";
 import { stubCopilot } from "../support/copilot.ts";
+import { startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
+import { testedProgram } from "../support/tested-program.ts";
 import { assertEquals } from "@std/assert";
 import { handleResponses } from "../../gateway/src/responses-handler.ts";
 
@@ -14,9 +17,26 @@ function sse(event: Event): string {
   return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
 }
 
+async function sendToGateway(body: string): Promise<Response> {
+  const { port } = await startGateway();
+  return fetch(`http://127.0.0.1:${port}/v1/responses`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+  });
+}
+
+/** Shows more than a client sees, such as why the answer was cancelled. */
+function callHandler(body: string): Promise<Response> {
+  return handleResponses(
+    new Request("http://localhost/v1/responses", { method: "POST", body }),
+  );
+}
+
 async function withUpstream(
   upstream: Response,
   check: (response: Response) => Promise<void>,
+  send = sendToGateway,
 ) {
   let requests = 0;
   stubCopilot({
@@ -27,14 +47,11 @@ async function withUpstream(
       return upstream;
     },
   });
-  const response = await handleResponses(
-    new Request("http://localhost/v1/responses", {
-      method: "POST",
-      body: JSON.stringify({
-        model: "gpt-5.3-codex",
-        input: "Say hello",
-        stream: true,
-      }),
+  const response = await send(
+    JSON.stringify({
+      model: "gpt-5.3-codex",
+      input: "Say hello",
+      stream: true,
     }),
   );
   assertEquals(response.status, 200);
@@ -275,28 +292,82 @@ test("Responses preserves separate messages with identical text and repairs inco
 });
 
 for (const newline of ["\n", "\r"]) {
-  test(`Responses streams ${JSON.stringify(
-    newline,
-  )} frames before EOF and propagates cancellation upstream`, async () => {
-    const wire = sse({
-      type: "response.output_item.added",
-      output_index: 0,
-      item: { id: "live", type: "message" },
-    }).replaceAll("\n", newline);
-    const cancelled = Promise.withResolvers<unknown>();
+  test.skipIf(testedProgram)(
+    `Responses streams ${JSON.stringify(
+      newline,
+    )} frames before EOF and propagates cancellation upstream`,
+    async () => {
+      const wire = sse({
+        type: "response.output_item.added",
+        output_index: 0,
+        item: { id: "live", type: "message" },
+      }).replaceAll("\n", newline);
+      const cancelled = Promise.withResolvers<unknown>();
+      const upstream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(wire));
+        },
+        cancel(reason) {
+          cancelled.resolve(reason);
+        },
+      });
+      await withUpstream(
+        new Response(upstream, {
+          headers: {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Content-Length": "999",
+            "Content-Encoding": "gzip",
+            "X-Request-Id": "keep-me",
+          },
+        }),
+        async (response) => {
+          assertEquals(response.headers.get("Content-Length"), null);
+          assertEquals(response.headers.get("Content-Encoding"), null);
+          assertEquals(response.headers.get("X-Request-Id"), "keep-me");
+          const reader = response.body!.getReader();
+          let timeoutId: ReturnType<typeof setTimeout> | undefined;
+          try {
+            const first = await Promise.race([
+              reader.read(),
+              new Promise<never>((_, reject) => {
+                timeoutId = setTimeout(
+                  () => reject(new Error("Frame was not streamed before EOF")),
+                  1000,
+                );
+              }),
+            ]);
+            assertEquals(new TextDecoder().decode(first.value), wire);
+            await reader.cancel("client disconnected");
+            assertEquals(await cancelled.promise, "client disconnected");
+          } finally {
+            if (timeoutId !== undefined) clearTimeout(timeoutId);
+            await reader.cancel();
+          }
+        },
+        callHandler,
+      );
+    },
+  );
+}
+
+test.runIf(testedProgram)(
+  "Responses unpacks a compressed stream before EOF and propagates cancellation upstream",
+  { timeout: 5000 },
+  async () => {
+    const wire = sse({ type: "response.output_text.delta", delta: "live" });
+    const cancelled = Promise.withResolvers<void>();
+    const gzip = createGzip();
+    gzip.write(wire);
+    gzip.flush(constants.Z_SYNC_FLUSH);
     const upstream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(wire));
-      },
-      cancel(reason) {
-        cancelled.resolve(reason);
-      },
+      start: (controller) =>
+        void gzip.on("data", (data: Buffer) => controller.enqueue(data)),
+      cancel: () => cancelled.resolve(),
     });
     await withUpstream(
       new Response(upstream, {
         headers: {
           "Content-Type": "text/event-stream; charset=utf-8",
-          "Content-Length": "999",
           "Content-Encoding": "gzip",
           "X-Request-Id": "keep-me",
         },
@@ -306,28 +377,14 @@ for (const newline of ["\n", "\r"]) {
         assertEquals(response.headers.get("Content-Encoding"), null);
         assertEquals(response.headers.get("X-Request-Id"), "keep-me");
         const reader = response.body!.getReader();
-        let timeoutId: ReturnType<typeof setTimeout> | undefined;
-        try {
-          const first = await Promise.race([
-            reader.read(),
-            new Promise<never>((_, reject) => {
-              timeoutId = setTimeout(
-                () => reject(new Error("Frame was not streamed before EOF")),
-                1000,
-              );
-            }),
-          ]);
-          assertEquals(new TextDecoder().decode(first.value), wire);
-          await reader.cancel("client disconnected");
-          assertEquals(await cancelled.promise, "client disconnected");
-        } finally {
-          if (timeoutId !== undefined) clearTimeout(timeoutId);
-          await reader.cancel();
-        }
+        const { value } = await reader.read();
+        assertEquals(new TextDecoder().decode(value), wire);
+        await reader.cancel();
+        await cancelled.promise;
       },
     );
-  });
-}
+  },
+);
 
 test("Responses preserves malformed data and error events", async () => {
   const wire =

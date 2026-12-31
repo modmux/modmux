@@ -1,33 +1,46 @@
 import { beforeEach, test } from "vitest";
 import { hideSavedSignIn } from "../support/copilot.ts";
-import { startGateway } from "../support/gateway.ts";
+import { type Gateway, startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
 import { assert, assertEquals } from "@std/assert";
-import {
-  DEFAULT_CONFIG,
-  getUsageMetricsSnapshot,
-  handleRequest,
-  saveConfig,
-} from "@modmux/gateway";
+import { DEFAULT_CONFIG, saveConfig } from "@modmux/gateway";
 
-const BASE = "http://localhost";
+let gateway: Gateway;
+let baseUrl: string;
 
 beforeEach(async () => {
   await useTempHome();
   hideSavedSignIn();
+  await saveConfig(DEFAULT_CONFIG);
+  gateway = await startGateway();
+  baseUrl = `http://127.0.0.1:${gateway.port}`;
 });
 
-function postJSON(path: string, body: unknown): Request {
-  return new Request(`${BASE}${path}`, {
+function countTokens(headers: Record<string, string> = {}): Promise<Response> {
+  return postJSON(
+    "/v1/messages/count_tokens",
+    {
+      model: "claude-3-5-sonnet-20241022",
+      messages: [{ role: "user", content: "hello" }],
+    },
+    headers,
+  );
+}
+
+function postJSON(
+  path: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+): Promise<Response> {
+  return fetch(`${baseUrl}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 }
 
 test("GET /v1/usage returns expected top-level contract", async () => {
-  await saveConfig(DEFAULT_CONFIG);
-  const response = await handleRequest(new Request(`${BASE}/v1/usage`));
+  const response = await fetch(`${baseUrl}/v1/usage`);
   assertEquals(response.status, 200);
   assertEquals(response.headers.get("Content-Type"), "application/json");
 
@@ -49,25 +62,20 @@ test("GET /v1/usage returns expected top-level contract", async () => {
 });
 
 test("usage metrics counters track endpoint calls, status buckets, and latency", async () => {
-  const initial = getUsageMetricsSnapshot();
+  const initial = await gateway.usage();
   const initialRequests = initial.totals.requests;
 
-  const okRequest = postJSON("/v1/messages/count_tokens", {
-    model: "claude-3-5-sonnet-20241022",
-    messages: [{ role: "user", content: "hello" }],
-  });
-  const okResponse = await handleRequest(okRequest);
+  const okResponse = await countTokens();
   assertEquals(okResponse.status, 200);
 
-  const badRequest = postJSON("/v1/messages", {
+  const badResponse = await postJSON("/v1/messages", {
     model: "claude-3-5-sonnet-20241022",
     messages: [{ role: "user", content: "hello" }],
     max_tokens: 0,
   });
-  const badResponse = await handleRequest(badRequest);
   assertEquals(badResponse.status, 400);
 
-  const snapshot = getUsageMetricsSnapshot();
+  const snapshot = await gateway.usage();
   assert(snapshot.totals.requests > initialRequests);
 
   const tokenEndpoint = snapshot.endpoints["/v1/messages/count_tokens"];
@@ -87,32 +95,26 @@ test("usage metrics counters track endpoint calls, status buckets, and latency",
 });
 
 test("usage endpoint reflects live updates on a real server", async () => {
-  await saveConfig(DEFAULT_CONFIG);
-  const initial = getUsageMetricsSnapshot();
+  const initial = await gateway.usage();
   const initialCountTokensCalls =
     initial.endpoints["/v1/messages/count_tokens"]?.calls ?? 0;
 
-  const { port } = await startGateway();
-
-  const firstUsage = await fetch(`http://127.0.0.1:${port}/v1/usage`);
+  const firstUsage = await fetch(`${baseUrl}/v1/usage`);
   assertEquals(firstUsage.status, 200);
   await firstUsage.body?.cancel();
 
-  const tokenRes = await fetch(
-    `http://127.0.0.1:${port}/v1/messages/count_tokens`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "claude-3-5-sonnet-20241022",
-        messages: [{ role: "user", content: "usage check" }],
-      }),
-    },
-  );
+  const tokenRes = await fetch(`${baseUrl}/v1/messages/count_tokens`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-3-5-sonnet-20241022",
+      messages: [{ role: "user", content: "usage check" }],
+    }),
+  });
   assertEquals(tokenRes.status, 200);
   await tokenRes.body?.cancel();
 
-  const secondUsage = await fetch(`http://127.0.0.1:${port}/v1/usage`);
+  const secondUsage = await fetch(`${baseUrl}/v1/usage`);
   assertEquals(secondUsage.status, 200);
   const payload = (await secondUsage.json()) as {
     endpoints: Record<string, { calls: number }>;
@@ -131,16 +133,11 @@ test.each([
   ["Anthropic/JS 0.70.0", "claude-code"],
   ["codex_cli_rs/0.150.0 (Mac OS 27.3.0; arm64)", "codex"],
 ])("GET /v1/usage counts %s as %s", async (userAgent, agent) => {
-  const requestsBefore = getUsageMetricsSnapshot().agents[agent] ?? 0;
+  const requestsBefore = (await gateway.usage()).agents[agent] ?? 0;
 
-  const request = postJSON("/v1/messages/count_tokens", {
-    model: "claude-3-5-sonnet-20241022",
-    messages: [{ role: "user", content: "hello" }],
-  });
-  request.headers.set("User-Agent", userAgent);
-  await handleRequest(request);
+  await countTokens({ "User-Agent": userAgent });
 
-  const response = await handleRequest(new Request(`${BASE}/v1/usage`));
+  const response = await fetch(`${baseUrl}/v1/usage`);
   const { agents } = (await response.json()) as {
     agents: Record<string, number>;
   };
@@ -148,11 +145,9 @@ test.each([
 });
 
 test("GET /v1/usage leaves out agents that it does not recognize", async () => {
-  const agentsBefore = getUsageMetricsSnapshot().agents;
+  const agentsBefore = (await gateway.usage()).agents;
 
-  await handleRequest(
-    new Request(`${BASE}/v1/models`, { headers: { "User-Agent": "curl/8" } }),
-  );
+  await fetch(`${baseUrl}/v1/models`, { headers: { "User-Agent": "curl/8" } });
 
-  assertEquals(getUsageMetricsSnapshot().agents, agentsBefore);
+  assertEquals((await gateway.usage()).agents, agentsBefore);
 });
