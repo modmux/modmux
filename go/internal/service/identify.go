@@ -42,6 +42,12 @@ func newIdentifier() *identifier {
 // modmuxProgram also matches a download that is still named after its platform.
 var modmuxProgram = regexp.MustCompile(`(?i)^modmux[^\\/]*$`)
 
+// These run modmux from source, so their name does not identify it.
+var (
+	runtimeImage         = regexp.MustCompile(`(?i)^(deno|node|bun)\.exe$`)
+	runtimeWithArguments = regexp.MustCompile(`(?i)(^|[\\/])(deno|node|bun)(\.exe)? `)
+)
+
 // isDaemon fails if it cannot tell. startCommand is the recorded command line of
 // the daemon, or "". It identifies a daemon whose program is not called modmux.
 func (i *identifier) isDaemon(pid int, startCommand string) (bool, error) {
@@ -54,7 +60,10 @@ func (i *identifier) isDaemon(pid int, startCommand string) (bool, error) {
 		if err == nil && i.isModmuxProgram(found) {
 			return true, nil
 		}
-		image = found
+		couldRunSource := startCommand == "" && runtimeImage.MatchString(found)
+		if !couldRunSource {
+			image = found
+		}
 	}
 	commandLine, err := i.commandLine(pid)
 	switch {
@@ -94,7 +103,8 @@ var daemonOption = regexp.MustCompile(` --daemon(\s|$)`)
 // tell.
 func (i *identifier) isDaemonCommand(pid int, commandLine, startCommand string) (bool, error) {
 	commandLine = normalizeCommandLine(commandLine)
-	if commandLine == startCommand {
+	// A process that has ended can still have its PID, but no command line.
+	if startCommand != "" && commandLine == startCommand {
 		return true, nil
 	}
 	// How Deno ran version 0.8.0 and earlier from source.
@@ -108,8 +118,9 @@ func (i *identifier) isDaemonCommand(pid int, commandLine, startCommand string) 
 	if i.isModmuxProgram(program[strings.LastIndexAny(program, `\/`)+1:]) || modmuxSource.MatchString(program) {
 		return true, nil
 	}
-	couldBeRenamed := startCommand == "" && option[1] == len(commandLine)
-	if couldBeRenamed && i.isAnyModmuxPortListening() {
+	hasOtherArguments := option[1] < len(commandLine)
+	couldBeRenamed := !hasOtherArguments && !runtimeWithArguments.MatchString(program)
+	if startCommand == "" && couldBeRenamed && i.isAnyModmuxPortListening() {
 		return false, unknownProcessError(pid)
 	}
 	return false, nil
