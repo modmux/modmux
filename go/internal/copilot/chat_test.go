@@ -97,6 +97,9 @@ func TestWhatCopilotReceives(t *testing.T) {
 		"blocks of unknown types, and a number with a point": {
 			`{"max_tokens":4096.0,"messages":[{"role":"user","content":[{"type":"web_fetch_tool_result","text":1,"content":{"type":"x"}},{"type":"text","text":"A"}]}]}`,
 			`{"messages":[{"role":"user","content":"A"}],"max_tokens":4096}`},
+		"other roles": {
+			`{"messages":[{"role":"system","content":"S"},{"role":"system","content":[{"type":"text","text":"L"}]}]}`,
+			`{"messages":[{"role":"system","content":"S"},{"role":"user","content":"L"}],"max_tokens":4096}`},
 		"no tools": {
 			`{"tools":null,"tool_choice":{"type":"none"},"messages":[]}`,
 			`{"messages":[],"max_tokens":4096}`},

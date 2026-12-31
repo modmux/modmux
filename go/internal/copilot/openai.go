@@ -126,7 +126,7 @@ func toChatMessages(request Request) []chatMessage {
 		if message.Role == "assistant" {
 			messages = append(messages, toAssistantMessage(message.Content))
 		} else {
-			messages = append(messages, toUserMessages(message.Content)...)
+			messages = append(messages, toOtherMessages(message)...)
 		}
 	}
 	return messages
@@ -154,10 +154,10 @@ func toAssistantMessage(blocks Blocks) chatMessage {
 	return message
 }
 
-// toUserMessages puts the results of tools before the text, as OpenAI's API needs.
-func toUserMessages(blocks Blocks) []chatMessage {
+// toOtherMessages puts the results of tools before the text, as OpenAI's API needs.
+func toOtherMessages(message Message) []chatMessage {
 	var messages []chatMessage
-	for _, block := range blocks {
+	for _, block := range message.Content {
 		if block.Type == "tool_result" {
 			messages = append(messages, chatMessage{
 				Role:       "tool",
@@ -166,8 +166,8 @@ func toUserMessages(blocks Blocks) []chatMessage {
 			})
 		}
 	}
-	if texts := blocks.texts(); len(texts) > 0 {
-		messages = append(messages, chatMessage{Role: "user", Content: strings.Join(texts, "\n")})
+	if texts := message.Content.texts(); len(texts) > 0 {
+		messages = append(messages, chatMessage{Role: message.Role, Content: strings.Join(texts, "\n")})
 	}
 	return messages
 }

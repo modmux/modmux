@@ -16,6 +16,7 @@ func NewTransport() *http.Transport {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = &tls.Config{RootCAs: trustedCertificates()}
 	transport.MaxIdleConnsPerHost = transport.MaxIdleConns
+	transport.TLSHandshakeTimeout = 0 // maxSilence limits it
 	// Bun, which runs modmux 0.9.0, sends no HTTP/2 requests either.
 	transport.Protocols = new(http.Protocols)
 	transport.Protocols.SetHTTP1(true)

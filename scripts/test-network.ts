@@ -91,6 +91,7 @@ await printTable("Proxy settings", {
   "NO_PROXY=api.github.com,…": { ...proxied, NO_PROXY: EXACT_HOSTS },
   "no_proxy=api.github.com,…": { ...proxied, no_proxy: EXACT_HOSTS },
   "NO_PROXY with spaces": { ...proxied, NO_PROXY: HOSTS.join(" , ") },
+  "NO_PROXY with only spaces": { ...proxied, NO_PROXY: HOSTS.join(" ") },
   "NO_PROXY=api.github.com:443,…": {
     ...proxied,
     NO_PROXY: HOSTS.map((host) => `${host}:443`).join(","),
