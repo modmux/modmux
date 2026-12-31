@@ -24,8 +24,13 @@ export const PROGRAM_TESTS = [
   "tests/contract/cli-install-service.test.ts",
   "tests/contract/cli-interface.test.ts",
   "tests/contract/client-disconnect.test.ts",
+  "tests/contract/error.test.ts",
   "tests/contract/openai-proxy.test.ts",
+  "tests/contract/proxy.test.ts",
+  "tests/contract/responses-stream.test.ts",
+  "tests/contract/server.test.ts",
   "tests/contract/slow-client.test.ts",
   "tests/contract/streaming-performance.test.ts",
+  "tests/contract/usage-endpoint.test.ts",
   "tests/integration/daemon.test.ts",
 ];

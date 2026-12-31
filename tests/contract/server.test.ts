@@ -4,7 +4,8 @@ import { afterEach, beforeEach, test } from "vitest";
 import { hideSavedSignIn } from "../support/copilot.ts";
 import { startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
-import { assert, assertEquals } from "@std/assert";
+import { testedProgram } from "../support/tested-program.ts";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
 import {
   DEFAULT_CONFIG,
@@ -47,18 +48,30 @@ test("Server - starts on configured port and accepts connections", async () => {
 });
 
 test("Server - /health endpoint returns 200 with status ok", async () => {
-  const { port } = await startGateway();
+  const { port, pid } = await startGateway();
   const res = await fetch(`http://127.0.0.1:${port}/health`);
   assertEquals(res.status, 200);
   const body = (await res.json()) as Record<string, unknown>;
-  assertEquals(body, { status: "ok", pid: process.pid, version: VERSION });
+  assertEquals(body, { status: "ok", pid, version: VERSION });
 });
 
-test("Server - hostname is always 127.0.0.1 (never 0.0.0.0)", async () => {
-  // Verify that the server module always binds to loopback
-  const config = await getConfig();
-  assertEquals(config.hostname, "127.0.0.1");
-});
+test.skipIf(testedProgram)(
+  "Server - hostname is always 127.0.0.1 (never 0.0.0.0)",
+  async () => {
+    // Verify that the server module always binds to loopback
+    const config = await getConfig();
+    assertEquals(config.hostname, "127.0.0.1");
+  },
+);
+
+// Only Linux has more loopback addresses to try without a network.
+test.runIf(testedProgram && process.platform === "linux")(
+  "Server - refuses connections to other addresses than 127.0.0.1",
+  async () => {
+    const { port } = await startGateway();
+    await assertRejects(() => fetch(`http://127.0.0.2:${port}/health`));
+  },
+);
 
 test("Server - handles concurrent requests correctly", async () => {
   const { port } = await startGateway();
@@ -119,35 +132,44 @@ test("Server - graceful shutdown stops accepting new connections", async () => {
   assert(refused, "Expected connection to be refused after shutdown");
 });
 
-test("Server runtime initializes config and shuts down runtime services", async () => {
-  await saveConfig(DEFAULT_CONFIG);
-
-  const stopped: string[] = [];
-
-  __setServerTestDeps({
-    shutdownUsageMetrics: () => {
-      stopped.push("metrics");
-      return Promise.resolve();
-    },
-    stopClient: () => {
-      stopped.push("client");
-      return Promise.resolve();
-    },
-    log: () => Promise.resolve(),
-  });
-
-  await initializeServerRuntime();
-  const config = await loadConfig();
-
-  assert(config.lastStarted !== null);
-  assertEquals(typeof config.lastStarted, "string");
-
-  const configFile = await readFile(
-    join(homeDir, ".modmux", "config.json"),
-    "utf8",
-  );
-  assert(configFile.includes('"lastStarted"'));
-
-  await shutdown();
-  assertEquals(stopped, ["metrics", "client"]);
+test.runIf(testedProgram)("Server - saves when it was started", async () => {
+  await startGateway();
+  const { lastStarted } = await loadConfig();
+  assertEquals(typeof lastStarted, "string");
 });
+
+test.skipIf(testedProgram)(
+  "Server runtime initializes config and shuts down runtime services",
+  async () => {
+    await saveConfig(DEFAULT_CONFIG);
+
+    const stopped: string[] = [];
+
+    __setServerTestDeps({
+      shutdownUsageMetrics: () => {
+        stopped.push("metrics");
+        return Promise.resolve();
+      },
+      stopClient: () => {
+        stopped.push("client");
+        return Promise.resolve();
+      },
+      log: () => Promise.resolve(),
+    });
+
+    await initializeServerRuntime();
+    const config = await loadConfig();
+
+    assert(config.lastStarted !== null);
+    assertEquals(typeof config.lastStarted, "string");
+
+    const configFile = await readFile(
+      join(homeDir, ".modmux", "config.json"),
+      "utf8",
+    );
+    assert(configFile.includes('"lastStarted"'));
+
+    await shutdown();
+    assertEquals(stopped, ["metrics", "client"]);
+  },
+);
