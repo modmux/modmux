@@ -37,6 +37,10 @@ export interface FakeGitHub {
   online: boolean;
   /** The latest release. Null if there is none. */
   release: FakeRelease | null;
+  /** What GitHub calls each account, by its token. */
+  accounts: Record<string, string>;
+  /** The token that a sign-in with a device code gives. */
+  signInToken: string;
   /** A streamed answer waits for this before it sends its second part. */
   secondPartAllowed: Promise<void>;
 }
@@ -87,6 +91,8 @@ export async function startFakeGitHub(dir: string): Promise<FakeGitHub> {
     },
     online: true,
     release: null,
+    accounts: {},
+    signInToken: GITHUB_TOKEN,
     secondPartAllowed: Promise.resolve(),
   };
   return github;
@@ -98,13 +104,32 @@ export async function startFakeGitHub(dir: string): Promise<FakeGitHub> {
     response: ServerResponse,
   ): Promise<void> {
     switch (url) {
-      case "https://api.github.com/copilot_internal/v2/token":
-        if (authorization !== `token ${GITHUB_TOKEN}`) break;
+      case "https://github.com/login/device/code":
+        return sendJson(response, {
+          device_code: "made-up",
+          user_code: "MADE-UP",
+          // A person would open this. It must not lead to GitHub.
+          verification_uri: "http://127.0.0.1:1/",
+          expires_in: 60,
+          interval: 0,
+        });
+      case "https://github.com/login/oauth/access_token":
+        return sendJson(response, { access_token: github.signInToken });
+      case "https://api.github.com/user": {
+        const token = authorization?.replace(/^token /, "") ?? "";
+        const login = github.accounts[token];
+        if (!login) break;
+        return sendJson(response, { login });
+      }
+      case "https://api.github.com/copilot_internal/v2/token": {
+        const known = [GITHUB_TOKEN, ...Object.keys(github.accounts)];
+        if (!known.some((token) => authorization === `token ${token}`)) break;
         return sendJson(response, {
           token: COPILOT_TOKEN,
           expires_at: new Date(Date.now() + HOUR_MS).toISOString(),
           refresh_in: 3000,
         });
+      }
       case "https://api.githubcopilot.com/models":
         return sendJson(response, { data: [{ id: "gpt-4o" }] });
       case "https://api.githubcopilot.com/chat/completions":
