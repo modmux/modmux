@@ -12,7 +12,7 @@ import {
 } from "@modmux/platform";
 import { join } from "@std/path";
 import { isWindowsDaemon } from "../daemon-process.ts";
-import { findServiceProgram } from "./service-program.ts";
+import { findServiceProgram, NOT_ON_PATH_MESSAGE } from "./service-program.ts";
 import type {
   ServiceInstallOptions,
   ServiceInstallResult,
@@ -249,9 +249,7 @@ export class WindowsServiceManager implements ServiceManager {
   ): Promise<ServiceInstallResult> {
     const modmuxPath = await findServiceProgram();
     if (!modmuxPath && !opts.dryRun) {
-      throw new Error(
-        "'modmux' is not installed globally. Run: deno task install",
-      );
+      throw new Error(NOT_ON_PATH_MESSAGE);
     }
 
     const binaryPath = modmuxPath ?? "modmux";

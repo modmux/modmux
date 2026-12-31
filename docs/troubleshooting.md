@@ -29,6 +29,24 @@ git clone https://github.com/modmux/modmux.git && cd modmux
 deno task install
 ```
 
+## Modmux cannot write to your home folder
+
+Modmux keeps its settings and log in `~/.modmux`. If it cannot create that
+folder, for example in a container, set `MODMUX_CONFIG_DIR` to a folder that it
+can write to:
+
+```bash
+export MODMUX_CONFIG_DIR=/data/modmux
+modmux start
+```
+
+Set it wherever you run `modmux`, or `modmux status` and `modmux stop` look in
+the wrong folder. The login service from `modmux install-service` does not get
+this variable.
+
+If nobody can sign in there, set `MODMUX_GITHUB_TOKEN` too. See
+[Start Modmux](getting-started.md#2-start-modmux).
+
 ## Authentication failed
 
 Check which GitHub account Modmux uses, and that it has Copilot access:
@@ -233,8 +251,9 @@ Modmux.
 
 ### Versions up to 0.8.0 and installs from source
 
-These use Deno. The background service already uses the system's certificate
-store, but other commands need this variable:
+These use Deno. After `modmux start`, Modmux already uses the system's
+certificate store in the background, but the commands themselves need this
+variable:
 
 ```bash
 DENO_TLS_CA_STORE=system modmux auth login
@@ -246,6 +265,9 @@ To set it permanently, export it in your shell profile:
 ```bash
 export DENO_TLS_CA_STORE=system
 ```
+
+The login service from `modmux install-service` does not get this variable. Use
+`modmux start` instead, or install a release after 0.8.0.
 
 See
 [Deno's certificate store documentation](https://docs.deno.com/runtime/fundamentals/security/#certificate-stores)
