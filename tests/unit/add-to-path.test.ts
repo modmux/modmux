@@ -1,7 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { beforeEach, describe, expect, onTestFinished, test } from "vitest";
+import {
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import {
   addToUnixProfile,
   addToWindowsUserPath,
@@ -9,6 +17,19 @@ import {
 import { useTempHome } from "../support/temp-dir.ts";
 
 const onWindows = process.platform === "win32";
+
+// For each call to PowerShell, and each test that makes them. The calls need a
+// limit of their own because Vitest cannot interrupt a synchronous call.
+const TIME_LIMIT = { timeout: 20_000 };
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const original = await importOriginal<typeof import("node:child_process")>();
+  return {
+    ...original,
+    spawnSync: (command: string, args: string[], options: object) =>
+      original.spawnSync(command, args, { ...options, ...TIME_LIMIT }),
+  };
+});
 
 describe("addToUnixProfile", () => {
   let profile: string;
@@ -69,7 +90,7 @@ describe("addToUnixProfile", () => {
   );
 });
 
-describe.runIf(onWindows)("addToWindowsUserPath", () => {
+describe.runIf(onWindows)("addToWindowsUserPath", TIME_LIMIT, () => {
   const KEY = `Software\\modmux-test-${process.pid}`;
   const LONG_PATH = Array.from(
     { length: 400 },
@@ -80,8 +101,15 @@ describe.runIf(onWindows)("addToWindowsUserPath", () => {
     return execFileSync("powershell", ["-NoProfile", "-Command", script], {
       encoding: "utf8",
       env: { ...process.env, KEY: `HKCU:\\${KEY}`, ...env },
+      ...TIME_LIMIT,
     }).trim();
   }
+
+  // The first start on a new CI runner can take several seconds. If PowerShell
+  // hangs, the run fails here instead of in one test after another.
+  beforeAll(() => {
+    powershell("exit");
+  }, TIME_LIMIT.timeout);
 
   /** Creates the key, with `path` as its PATH if given. */
   function setPath(path?: string, type = "ExpandString"): void {
@@ -91,7 +119,7 @@ describe.runIf(onWindows)("addToWindowsUserPath", () => {
     );
     onTestFinished(() => {
       powershell("Remove-Item $env:KEY");
-    });
+    }, TIME_LIMIT.timeout);
   }
 
   /** Returns PATH without replacing its variables. */
