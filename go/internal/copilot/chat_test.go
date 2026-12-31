@@ -242,6 +242,7 @@ func TestStream(t *testing.T) {
 	for name, test := range map[string]struct{ stream, want string }{
 		"text":                {hi + hi + length + usage + done, "start(1) 0:text 0+Hi 0+Hi 0. max_tokens(7,3) stop"},
 		"Windows line ends":   {strings.ReplaceAll(hi+length+done, "\n", "\r\n"), "start(1) 0:text 0+Hi 0. max_tokens(1,0) stop"},
+		"usage first":         {usage + hi + done, "start(1) 0:text 0+Hi 0. end_turn(7,3) stop"},
 		"no last newline":     {strings.TrimSpace(hi), "start(1) 0:text 0+Hi 0. end_turn(1,0) stop"},
 		"no [DONE]":           {hi + length, "start(1) 0:text 0+Hi 0. end_turn(1,0) stop"},
 		"nothing":             {"", "start(1) end_turn(1,0) stop"},

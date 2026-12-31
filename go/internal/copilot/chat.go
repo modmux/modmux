@@ -157,6 +157,7 @@ func messageStart(model string, inputTokens int) Event {
 // eventStream turns the lines of one streamed answer into Anthropic's events.
 type eventStream struct {
 	model      string
+	estimate   int // of the tokens in the request, until Copilot sends the real number
 	usage      Usage
 	stopReason string
 	started    bool
@@ -168,9 +169,11 @@ type eventStream struct {
 }
 
 func newEventStream(request Request) *eventStream {
+	estimate := estimateInputTokens(request)
 	return &eventStream{
 		model:      request.Model,
-		usage:      Usage{InputTokens: estimateInputTokens(request)},
+		estimate:   estimate,
+		usage:      Usage{InputTokens: estimate},
 		toolBlocks: map[int]int{},
 	}
 }
@@ -225,7 +228,7 @@ func (s *eventStream) start() []Event {
 		return nil
 	}
 	s.started = true
-	return []Event{messageStart(s.model, s.usage.InputTokens)}
+	return []Event{messageStart(s.model, s.estimate)}
 }
 
 func (s *eventStream) text(text string) []Event {

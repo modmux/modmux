@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 )
 
 // NewTransport returns the connection to the internet that modmux uses. It follows
-// HTTPS_PROXY and NO_PROXY, and trusts the system's certificates and those in the
-// file NODE_EXTRA_CA_CERTS.
+// HTTPS_PROXY and NO_PROXY, and trusts the system's certificates and those that
+// NODE_EXTRA_CA_CERTS, SSL_CERT_FILE and SSL_CERT_DIR name.
 func NewTransport() *http.Transport {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = &tls.Config{RootCAs: trustedCertificates()}
@@ -21,22 +22,34 @@ func NewTransport() *http.Transport {
 	return transport
 }
 
-// trustedCertificates returns nil, which means the system's certificates, if there
-// are no others.
+// trustedCertificates adds the user's certificates to the system's. It returns nil,
+// which means the system's certificates, if there are no others.
 func trustedCertificates() *x509.CertPool {
-	path := os.Getenv("NODE_EXTRA_CA_CERTS")
-	if path == "" {
-		return nil
+	var added []byte
+	if path := os.Getenv("NODE_EXTRA_CA_CERTS"); path != "" {
+		certificates, err := os.ReadFile(path)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: Ignoring the certificates in NODE_EXTRA_CA_CERTS: %v\n", err)
+		}
+		added = append(added, certificates...)
 	}
-	extra, err := os.ReadFile(path)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: Ignoring the certificates in NODE_EXTRA_CA_CERTS: %v\n", err)
-		return nil
+	// Go itself reads these only on Linux.
+	paths := []string{os.Getenv("SSL_CERT_FILE")}
+	for _, folder := range filepath.SplitList(os.Getenv("SSL_CERT_DIR")) {
+		files, _ := filepath.Glob(filepath.Join(folder, "*"))
+		paths = append(paths, files...)
 	}
+	for _, path := range paths {
+		certificates, _ := os.ReadFile(path)
+		added = append(append(added, '\n'), certificates...)
+	}
+
 	pool, err := x509.SystemCertPool()
 	if err != nil {
 		pool = x509.NewCertPool()
 	}
-	pool.AppendCertsFromPEM(extra)
+	if !pool.AppendCertsFromPEM(added) {
+		return nil
+	}
 	return pool
 }
