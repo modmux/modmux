@@ -8,7 +8,7 @@ import {
   writeFile,
 } from "@modmux/platform";
 import { join } from "@std/path";
-import { findServiceProgram } from "./service-program.ts";
+import { findServiceProgram, NOT_ON_PATH_MESSAGE } from "./service-program.ts";
 import { UnsupportedPlatformError } from "../autostart.ts";
 import type {
   ServiceInstallOptions,
@@ -207,9 +207,7 @@ export class LinuxServiceManager implements ServiceManager {
           configContent,
         };
       }
-      throw new Error(
-        "'modmux' is not installed globally. Run: deno task install",
-      );
+      throw new Error(NOT_ON_PATH_MESSAGE);
     }
 
     const configContent = generateUnit(modmuxPath, lp);
