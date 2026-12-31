@@ -24,7 +24,11 @@ func transportTo(server *httptest.Server) *http.Transport {
 func TestTrustedCertificates(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer server.Close()
-	file := filepath.Join(t.TempDir(), "certificate.pem")
+	folder := filepath.Join(t.TempDir(), "certificates [test]")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(folder, "certificate.pem")
 	certificate := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
 	if err := os.WriteFile(file, certificate, 0o600); err != nil {
 		t.Fatal(err)

@@ -94,6 +94,9 @@ func TestWhatCopilotReceives(t *testing.T) {
 			  "messages":[
 				{"role":"assistant","content":null,"tool_calls":[{"id":"1","type":"function","function":{"name":"look","arguments":"{\"z\":1,\"a\":\"<\"}"}}]},
 				{"role":"tool","tool_call_id":"1","content":"R1\nR2"},{"role":"tool","tool_call_id":"2","content":"R3"},{"role":"user","content":"T"}],"max_tokens":4096}`},
+		"blocks of unknown types, and a number with a point": {
+			`{"max_tokens":4096.0,"messages":[{"role":"user","content":[{"type":"web_fetch_tool_result","text":1,"content":{"type":"x"}},{"type":"text","text":"A"}]}]}`,
+			`{"messages":[{"role":"user","content":"A"}],"max_tokens":4096}`},
 		"no tools": {
 			`{"tools":null,"tool_choice":{"type":"none"},"messages":[]}`,
 			`{"messages":[],"max_tokens":4096}`},
@@ -384,10 +387,14 @@ func TestResponses(t *testing.T) {
 			t.Errorf("got %v", sent)
 		}
 	})
+	slowDown := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "9")
+		refuseWith(429, "slow down")(w, r)
+	}
 	t.Run("gives the status after too many requests", func(t *testing.T) {
-		response := askResponses(t, &fakeCopilot{answer: refuseWith(429, "")}, body, nil)
-		if response.StatusCode != 429 {
-			t.Errorf("got %d", response.StatusCode)
+		response := askResponses(t, &fakeCopilot{answer: slowDown}, body, nil)
+		if response.StatusCode != 429 || response.Header.Get("Content-Length") != "" {
+			t.Errorf("got %d, %v", response.StatusCode, response.Header)
 		}
 	})
 }

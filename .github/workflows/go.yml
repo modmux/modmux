@@ -89,16 +89,6 @@ jobs:
           go -C go build -o "../modmux-go${{ matrix.extension }}" ./cmd/modmux
           gh release download v0.9.0 -p "$RELEASED"
           chmod +x "$RELEASED"
-      - name: Public certificate without the system's list (one-off)
-        if: runner.os == 'Linux'
-        run: |
-          mkdir probe && cat > probe/main.go <<'X'
-          package main
-          import ("fmt";"net/http")
-          func main() { r, err := http.Get("https://api.github.com/repos/modmux/modmux/releases/latest"); if err != nil { fmt.Println(err); return }; fmt.Println(r.Status) }
-          X
-          (cd probe && go mod init probe && go get golang.org/x/crypto/x509roots/fallback && CGO_ENABLED=0 go build -ldflags "-s -w" -o get main.go && ls -l get && cat go.mod && sed 's|import (|import (_ "golang.org/x/crypto/x509roots/fallback";|' main.go > two.go && CGO_ENABLED=0 go build -ldflags "-s -w" -o get2 two.go && ls -l get2)
-          docker run --rm -v "$PWD:/p:ro" debian:stable-slim sh -c 'ls /etc/ssl/certs; echo "--- 0.9.0"; HOME=/tmp /p/modmux-linux-x64 upgrade; echo "--- Go"; /p/probe/get; echo "--- Go with its list"; /p/probe/get2'
       - name: Send GitHub's names to this computer
         run: |
           names="127.0.0.1 api.github.com api.githubcopilot.com"

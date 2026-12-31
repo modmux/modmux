@@ -33,11 +33,13 @@ func trustedCertificates() *x509.CertPool {
 		}
 		added = append(added, certificates...)
 	}
-	// Go itself reads these only on Linux.
+	// Go itself reads these only on Linux, where both together replace the system's.
 	paths := []string{os.Getenv("SSL_CERT_FILE")}
 	for _, folder := range filepath.SplitList(os.Getenv("SSL_CERT_DIR")) {
-		files, _ := filepath.Glob(filepath.Join(folder, "*"))
-		paths = append(paths, files...)
+		files, _ := os.ReadDir(folder)
+		for _, file := range files {
+			paths = append(paths, filepath.Join(folder, file.Name()))
+		}
 	}
 	for _, path := range paths {
 		certificates, _ := os.ReadFile(path)

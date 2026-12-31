@@ -205,6 +205,7 @@ func (c *Client) postWithRetry(
 		response.Body.Close()
 		if attempt == len(retryDelays) {
 			response.Body = http.NoBody
+			response.Header.Del("Content-Length")
 			return response, nil
 		}
 		select {

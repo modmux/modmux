@@ -15,7 +15,7 @@ type Request struct {
 	Messages []Message `json:"messages"`
 	// System is text or a list of blocks. Copilot gets it unchanged.
 	System      json.RawMessage `json:"system,omitempty"`
-	MaxTokens   *int            `json:"max_tokens,omitempty"`
+	MaxTokens   *float64        `json:"max_tokens,omitempty"`
 	Temperature *float64        `json:"temperature,omitempty"`
 	TopP        *float64        `json:"top_p,omitempty"`
 	Tools       []Tool          `json:"tools,omitempty"`
@@ -43,7 +43,8 @@ func (b *Blocks) UnmarshalJSON(data []byte) error {
 	return json.Unmarshal(data, (*[]Block)(b))
 }
 
-// Block is a part of a message. Its type says which other fields it has.
+// Block is a part of a message. Its type says which other fields it has. Of a type
+// that is not known, it has nothing else.
 type Block struct {
 	Type string `json:"type"`
 
@@ -55,6 +56,22 @@ type Block struct {
 
 	ToolUseID string `json:"tool_use_id,omitempty"` // tool_result
 	Content   Blocks `json:"content,omitempty"`
+}
+
+func (b *Block) UnmarshalJSON(data []byte) error {
+	var kind struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(data, &kind); err != nil {
+		return err
+	}
+	switch kind.Type {
+	case "text", "tool_use", "tool_result":
+		type plainBlock Block // has no UnmarshalJSON
+		return json.Unmarshal(data, (*plainBlock)(b))
+	}
+	*b = Block{Type: kind.Type}
+	return nil
 }
 
 func (b Blocks) texts() []string {
