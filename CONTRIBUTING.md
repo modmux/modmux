@@ -14,7 +14,7 @@ modmux/
 │       ├── main.ts        # Entry point + all sub-command handlers
 │       ├── auth.ts        # Authentication handling
 │       ├── bun/           # Bun-only code, and where the Bun build starts
-│       └── version.ts     # VERSION constant
+│       └── version.ts     # VERSION, read from package.json
 ├── gateway/               # HTTP proxy server
 │   └── src/
 │       ├── router.ts      # Request routing — /v1/messages, /v1/chat/completions, /v1/models, /health
@@ -34,13 +34,18 @@ modmux/
 │       ├── client.ts      # API client + fetchWithRetry (429 exponential backoff)
 │       ├── models.ts      # Model ID resolution + fetchModelList()
 │       └── token.ts       # Token management
+├── docs/                  # User documentation
+├── scripts/               # Compiling, installing from source, release tests
 ├── specs/                 # Feature specifications (LeanSpec, README-first)
 ├── tests/
+│   ├── auth/              # Sign-in and logout tests
+│   ├── bun/               # Tests of the Bun-only code
 │   ├── contract/          # External interface and API contract tests
 │   ├── integration/       # Component interaction tests (file I/O, config round-trips)
 │   ├── support/           # Shared Vitest helpers (temp directories, fake Copilot)
 │   └── unit/              # Module tests (detector, translate, model-map)
-└── site/                  # Documentation website
+├── site/                  # The website, modmux.dev
+└── site-redirect/         # Sends visitors of the old address to modmux.dev
 ```
 
 ## Design Principles
@@ -52,9 +57,10 @@ modmux/
   identical inputs. No hidden behavior.
 - **Separation of concerns** — the daemon proxies; the config manager writes;
   the TUI controls. The CLI dispatches and contains no business logic.
-- **Reversibility** — all agent config writes create a `.modmux-backup` file
-  first. `modmux unconfigure` restores the original exactly.
-- **Security** — bind to `127.0.0.1` only. No external telemetry. No logging of
+- **Reversibility** — before `modmux configure` changes an agent's config file,
+  it saves a `.modmux-backup` copy. `modmux unconfigure` puts that copy back, or
+  deletes the file if there was none before.
+- **Security** — bind to `127.0.0.1` only. No external telemetry. Never log
   tokens, request bodies, or sensitive headers. No Copilot CLI or SDK
   dependency.
 - **Contract testing** — tests verify external interfaces and API contracts, not
@@ -134,9 +140,8 @@ pnpm compile:bun all                 # The same for every platform, on macOS
 node scripts/smoke-test.ts bin/modmux-<platform>  # Test a compiled program
 gh workflow run build.yml            # Build the release files without publishing
 
-# Specs
-lean-spec board                      # View spec status
-lean-spec validate                   # Validate all specs
+# Specs (npm install -g @leanspec/cli)
+leanspec board                       # View spec status
 ```
 
 ## Releasing
@@ -184,7 +189,7 @@ cannot do, import a wrapper from `@modmux/platform` instead of using `node:*` or
 ### Specifications
 
 All feature work starts with a spec under `specs/`. Each spec's `README.md` is
-the canonical entrypoint. Run `lean-spec board` to see current project state
+the canonical entrypoint. Run `leanspec board` to see current project state
 before starting.
 
 ### Documentation
