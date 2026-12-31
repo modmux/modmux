@@ -3,6 +3,7 @@ import {
   openAIServiceUnavailable,
   parseOpenAIRequestBody,
   resolveOpenAIModelCandidates,
+  statusToOpenAIError,
   validateOpenAIModelField,
 } from "./openai-handler-utils.ts";
 import { openAIErrorResponse } from "./response-utils.ts";
@@ -69,25 +70,6 @@ function hasValidInput(
     }
     return false;
   });
-}
-
-function statusToOpenAIError(status: number): { type: string; code: string } {
-  if (status === 400) {
-    return { type: "invalid_request_error", code: "invalid_value" };
-  }
-  if (status === 401) {
-    return { type: "authentication_error", code: "invalid_api_key" };
-  }
-  if (status === 403) {
-    return { type: "permission_error", code: "permission_denied" };
-  }
-  if (status === 429) {
-    return { type: "rate_limit_error", code: "rate_limit_exceeded" };
-  }
-  if (status === 503) {
-    return { type: "api_error", code: "service_unavailable" };
-  }
-  return { type: "api_error", code: "upstream_error" };
 }
 
 async function normalizeUpstreamError(upstream: Response): Promise<Response> {

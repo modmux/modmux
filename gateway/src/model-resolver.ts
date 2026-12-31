@@ -18,6 +18,8 @@ export interface ModelResolution {
   resolvedModel: string;
   strategy: string;
   candidateModels?: string[];
+  /** Whether the user's policy allows no other model. */
+  isStrict?: boolean;
   rejected?: boolean;
   rejectReason?: string;
 }
@@ -82,15 +84,18 @@ export async function resolveModelForEndpoint(
     };
   }
 
-  const endpointSet = endpoint === "responses" ? sets.responses : sets.chat;
+  const replacements = endpoint === "responses" ? sets.responses : sets.chat;
+  // For a chat, Modmux translates to the Responses API if it has to.
+  const usable = sets.responses.union(replacements);
 
   if (policy === "strict") {
-    if (endpointSet.has(requestedModel)) {
+    if (usable.has(requestedModel)) {
       return {
         requestedModel,
         resolvedModel: requestedModel,
         strategy: "exact",
         candidateModels: [requestedModel],
+        isStrict: true,
       };
     }
     return {
@@ -103,8 +108,8 @@ export async function resolveModelForEndpoint(
   }
 
   // 2. The requested model itself, in any spelling, and then similar ones.
-  const offered = sets.all.filter(({ id }) => endpointSet.has(id));
-  const listedModel = findListedModelId(requestedModel, endpointSet);
+  const offered = sets.all.filter(({ id }) => replacements.has(id));
+  const listedModel = findListedModelId(requestedModel, usable);
   if (listedModel !== null) {
     return {
       requestedModel,

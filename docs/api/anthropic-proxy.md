@@ -44,6 +44,7 @@ Each message in the `messages` array has:
 
 Content can be a simple string or an array of content blocks. Modmux leaves out
 other blocks, such as images, without saying so.
+[Newer OpenAI models](./openai-proxy.md#newer-openai-models) do get images.
 
 **Text Block:**
 
@@ -263,6 +264,7 @@ Control tool usage with `tool_choice`:
 | `end_turn`   | Natural end of response     |
 | `max_tokens` | Hit max_tokens limit        |
 | `tool_use`   | Response includes tool call |
+| `refusal`    | Copilot filtered the answer |
 | `null`       | No reason, see below        |
 
 ## Streaming Response
@@ -323,6 +325,10 @@ If Modmux has not been able to get Copilot's list of models yet, it sends the
 model you ask for. It only changes Claude names to Copilot's spelling, such as
 `claude-sonnet-4-5-20250929` to `claude-sonnet-4.5`.
 
+You can also use the newer OpenAI models that Copilot has only on its Responses
+API. [Some settings](./openai-proxy.md#newer-openai-models) work differently for
+them.
+
 The model `auto` lets Modmux choose. It is off by default: set
 [`autoRouting.enabled`](../settings.md) to `true` to use it.
 
@@ -362,6 +368,10 @@ For example, when nobody is signed in. The HTTP status is 503. With
 If Copilot refuses the request, the HTTP status is 200, and the text of the
 answer starts with `Error:`. The `stop_reason` is `null`, or `end_turn` with
 `stream: true`. An answer that Copilot filtered can also have `null`.
+
+For [newer OpenAI models](./openai-proxy.md#newer-openai-models), you get
+Copilot's HTTP status and an error in the format above. With `stream: true`, the
+status is 200, and the error comes as an `error` event.
 
 ## cURL Examples
 

@@ -7,6 +7,7 @@ export {
   messagesToText,
   proxyResponses,
 } from "./client.ts";
+export { CopilotError, statusToAnthropicError } from "./copilot-error.ts";
 export { clearTokenCache, getToken } from "./token.ts";
 export {
   type CopilotModel,

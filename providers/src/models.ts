@@ -250,6 +250,12 @@ export interface ResolveModelOptions {
   passUnknownNames?: boolean;
 }
 
+/** A model to try, and where Copilot offers it. */
+export interface ModelCandidate {
+  id: string;
+  endpoint: "/chat/completions" | "/responses";
+}
+
 /**
  * The Copilot models to try for a chat, best first: the requested model if
  * Copilot has it, and then similar ones. Without a list, it is only the
@@ -258,11 +264,29 @@ export interface ResolveModelOptions {
 export async function resolveModelCandidates(
   requestedModel: string,
   { token, passUnknownNames = false }: ResolveModelOptions = {},
-): Promise<string[]> {
+): Promise<ModelCandidate[]> {
   const models = await getAvailableModels({ token });
-  if (!models) return [inCopilotSpelling(requestedModel)];
+  if (!models) {
+    const id = inCopilotSpelling(requestedModel);
+    return [{ id, endpoint: "/chat/completions" }];
+  }
 
-  const { chat } = toEndpointSets(models);
+  const { chat, responses } = toEndpointSets(models);
+  const isResponsesOnly = (id: string) => responses.has(id) && !chat.has(id);
+  return chooseModels(requestedModel, models, chat, passUnknownNames).map(
+    (id) => ({
+      id,
+      endpoint: isResponsesOnly(id) ? "/responses" : "/chat/completions",
+    }),
+  );
+}
+
+function chooseModels(
+  requestedModel: string,
+  models: CopilotModel[],
+  chat: Set<string>,
+  passUnknownNames: boolean,
+): string[] {
   const chatModels = models.filter(({ id }) => chat.has(id));
   const offered = chatModels.length > 0 ? chatModels : models;
 
@@ -288,5 +312,5 @@ export async function resolveModel(
   opts?: ResolveModelOptions,
 ): Promise<string> {
   const [candidate] = await resolveModelCandidates(requestedModel, opts);
-  return candidate;
+  return candidate.id;
 }

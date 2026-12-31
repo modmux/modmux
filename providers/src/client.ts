@@ -19,7 +19,18 @@ import {
   type ToolChoice,
   VSCODE_VERSION,
 } from "./types.ts";
-import { type ResolveModelOptions, resolveModelCandidates } from "./models.ts";
+import { CopilotError, statusToAnthropicError } from "./copilot-error.ts";
+import {
+  type ModelCandidate,
+  type ResolveModelOptions,
+  resolveModelCandidates,
+} from "./models.ts";
+import {
+  fromResponsesAnswer,
+  fromResponsesStream,
+  hasImages,
+  toResponsesRequest,
+} from "./responses-translate.ts";
 import { getToken } from "./token.ts";
 
 // ---------------------------------------------------------------------------
@@ -181,16 +192,6 @@ function isAgentCall(req: ProxyRequest): boolean {
   return req.messages.some((m) => m.role === "assistant");
 }
 
-/** Maps an HTTP error status from the Copilot chat API to an Anthropic error type string. */
-function statusToAnthropicError(status: number): string {
-  if (status === 400) return "invalid_request_error";
-  if (status === 401) return "authentication_error";
-  if (status === 403) return "permission_error";
-  if (status === 429) return "rate_limit_error";
-  if (status === 503) return "overloaded_error";
-  return "api_error";
-}
-
 // ---------------------------------------------------------------------------
 // 429 Retry with exponential backoff
 // ---------------------------------------------------------------------------
@@ -243,6 +244,8 @@ function isModelNotSupported(status: number, errorBody: string): boolean {
 
 interface ModelAttemptResult {
   ok: boolean;
+  /** Where the last request went, which decides the form of the answer. */
+  endpoint: ModelCandidate["endpoint"];
   response?: Response;
   status: number;
   errorBody: string;
@@ -256,32 +259,83 @@ function shouldRetryCandidate(status: number, errorBody: string): boolean {
   );
 }
 
+function toChatRequest(
+  request: ProxyRequest,
+  stream: boolean,
+): OpenAIChatRequest {
+  return {
+    model: request.model,
+    messages: toOpenAIMessages(request),
+    max_tokens: request.max_tokens ?? 4096,
+    stream,
+    ...(stream && { stream_options: { include_usage: true } }),
+    ...(request.temperature !== undefined && {
+      temperature: request.temperature,
+    }),
+    ...(request.top_p !== undefined && { top_p: request.top_p }),
+    ...toOpenAIToolFields(request),
+  };
+}
+
+function toCopilotRequest(
+  request: ProxyRequest,
+  { id, endpoint }: ModelCandidate,
+  stream: boolean,
+  copilotToken: string,
+): { url: string; headers: Record<string, string>; body: string } {
+  const headers = buildHeaders(copilotToken, isAgentCall(request));
+  if (endpoint === "/chat/completions") {
+    const body = { ...toChatRequest(request, stream), model: id };
+    return { url: COPILOT_CHAT_URL, headers, body: JSON.stringify(body) };
+  }
+  const body = toResponsesRequest(request, stream);
+  return {
+    url: COPILOT_RESPONSES_URL,
+    headers: hasImages(body)
+      ? { ...headers, "Copilot-Vision-Request": "true" }
+      : headers,
+    body: JSON.stringify({ model: id, ...body }),
+  };
+}
+
+/**
+ * @throws {CopilotError} if Copilot refuses every model and has the first one
+ * only on /responses.
+ */
 async function postWithModelFallback(
   request: ProxyRequest,
-  body: OpenAIChatRequest,
+  stream: boolean,
   copilotToken: string,
   opts?: ChatOptions,
 ): Promise<ModelAttemptResult> {
-  const candidates = await resolveModelCandidates(request.model, {
+  const resolved = await resolveModelCandidates(request.model, {
     token: opts?.token,
     passUnknownNames: opts?.passUnknownNames,
   });
+  const mustKeepModel =
+    opts?.keepResponsesModel && resolved[0].endpoint === "/responses";
+  const candidates = mustKeepModel ? [resolved[0]] : resolved;
 
   for (let index = 0; index < candidates.length; index++) {
     const candidate = candidates[index];
-    const response = await fetchWithRetry(COPILOT_CHAT_URL, {
+    const { endpoint } = candidate;
+    const { url, headers, body } = toCopilotRequest(
+      request,
+      candidate,
+      stream,
+      copilotToken,
+    );
+    const response = await fetchWithRetry(url, {
       method: "POST",
-      headers: buildHeaders(copilotToken, isAgentCall(request)),
-      body: JSON.stringify({
-        ...body,
-        model: candidate,
-      }),
+      headers,
+      body,
       signal: opts?.signal,
     });
 
     if (response.ok) {
       return {
         ok: true,
+        endpoint,
         response,
         status: response.status,
         errorBody: "",
@@ -296,8 +350,12 @@ async function postWithModelFallback(
       continue;
     }
 
+    if (candidates[0].endpoint === "/responses") {
+      throw CopilotError.fromBody(response.status, errorBody);
+    }
     return {
       ok: false,
+      endpoint,
       status: response.status,
       errorBody,
     };
@@ -305,6 +363,7 @@ async function postWithModelFallback(
 
   return {
     ok: false,
+    endpoint: "/chat/completions",
     status: 503,
     errorBody: "No compatible Copilot model available",
   };
@@ -390,29 +449,28 @@ export interface ChatOptions extends ResolveModelOptions {
    * other clients.
    */
   signal?: AbortSignal;
+  /**
+   * Tries no other model if Copilot has the requested one only on /responses.
+   */
+  keepResponsesModel?: boolean;
 }
 
+/**
+ * Asks Copilot for an answer. If it refuses a chat model, that is the text of
+ * the answer.
+ *
+ * @throws {CopilotError} if it refuses a model that it has only on /responses,
+ * or if the answer of such a model fails.
+ */
 export async function chat(
   request: ProxyRequest,
   opts?: ChatOptions,
 ): Promise<ProxyResponse> {
   const copilotToken = await getToken({ getGitHubToken: opts?.getGitHubToken });
 
-  const body: OpenAIChatRequest = {
-    model: request.model,
-    messages: toOpenAIMessages(request),
-    max_tokens: request.max_tokens ?? 4096,
-    stream: false,
-    ...(request.temperature !== undefined && {
-      temperature: request.temperature,
-    }),
-    ...(request.top_p !== undefined && { top_p: request.top_p }),
-    ...toOpenAIToolFields(request),
-  };
-
   const result = await postWithModelFallback(
     request,
-    body,
+    false,
     copilotToken.token,
     opts,
   );
@@ -441,6 +499,10 @@ export async function chat(
         cache_creation_input_tokens: 0,
       },
     };
+  }
+
+  if (result.endpoint === "/responses") {
+    return fromResponsesAnswer(await result.response!.json(), request.model);
   }
 
   const data = (await result.response!.json()) as OpenAIChatResponse;
@@ -496,7 +558,7 @@ export async function chat(
 /**
  * Streams Copilot's answer. It reads from Copilot only when the caller asks for
  * the next event. A caller that stops early must call `return()`, as `for await`
- * does, which stops the request to Copilot.
+ * does, which stops the request to Copilot. Errors are as for {@link chat}.
  */
 export async function* chatStream(
   request: ProxyRequest,
@@ -504,22 +566,9 @@ export async function* chatStream(
 ): AsyncGenerator<StreamEvent, void> {
   const copilotToken = await getToken({ getGitHubToken: opts?.getGitHubToken });
 
-  const body: OpenAIChatRequest = {
-    model: request.model,
-    messages: toOpenAIMessages(request),
-    max_tokens: request.max_tokens ?? 4096,
-    stream: true,
-    stream_options: { include_usage: true },
-    ...(request.temperature !== undefined && {
-      temperature: request.temperature,
-    }),
-    ...(request.top_p !== undefined && { top_p: request.top_p }),
-    ...toOpenAIToolFields(request),
-  };
-
   const result = await postWithModelFallback(
     request,
-    body,
+    true,
     copilotToken.token,
     opts,
   );
@@ -571,6 +620,15 @@ export async function* chatStream(
       delta: { type: "stop_reason", stop_reason: "end_turn" },
     };
     yield { type: "message_stop" };
+    return;
+  }
+
+  if (result.endpoint === "/responses") {
+    yield* fromResponsesStream(result.response!.body!, {
+      model: request.model,
+      estimatedInputTokens: estimateInputTokens(request),
+      signal: opts?.signal,
+    });
     return;
   }
 

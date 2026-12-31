@@ -28,6 +28,8 @@ POST /v1/chat/completions
 
 Modmux ignores all other fields. Of a message, it passes on only the text and
 tool calls: it leaves out images without saying so.
+[Newer OpenAI models](#newer-openai-models) also get images and some more
+fields.
 
 ### Message Format
 
@@ -243,12 +245,13 @@ Unlike OpenAI, Modmux doesn't add `"usage": null` to the other chunks.
 
 ### Finish Reasons
 
-| Value        | Description            |
-| ------------ | ---------------------- |
-| `stop`       | Natural completion     |
-| `length`     | Hit max_tokens limit   |
-| `tool_calls` | Function call required |
-| `null`       | No reason, see below   |
+| Value            | Description                 |
+| ---------------- | --------------------------- |
+| `stop`           | Natural completion          |
+| `length`         | Hit max_tokens limit        |
+| `tool_calls`     | Function call required      |
+| `content_filter` | Copilot filtered the answer |
+| `null`           | No reason, see below        |
 
 ## Models
 
@@ -305,8 +308,9 @@ it chooses one from Copilot's list:
 | `default`                                                      | The same                                             |
 | Any other name                                                 | No replacement: Copilot decides                      |
 
-Copilot has its newer OpenAI models only on `/v1/responses`. If you ask for one
-on `/v1/chat/completions`, you get an older model, such as `gpt-4.1`.
+On `/v1/chat/completions`, Modmux chooses only from the models that Copilot
+offers for chat. The newest versatile OpenAI model there can be an old one, such
+as `gpt-4.1`.
 
 If there is no model of that kind, you get the newest Sonnet or versatile OpenAI
 model. Modmux chooses a preview model only if there is no finished model of that
@@ -335,6 +339,27 @@ The model `auto` lets Modmux choose, by the length of the request, its tools and
 some words in it. It is off by default: set
 [`autoRouting.enabled`](../settings.md) to `true` to use it. Until then, `auto`
 gets an error with HTTP status 400.
+
+## Newer OpenAI models
+
+Copilot has some models, such as its newer OpenAI ones, only on its Responses
+API. You can use them on `/v1/chat/completions` and
+[`/v1/messages`](./anthropic-proxy.md) too: Modmux translates the request and
+the answer. For these models:
+
+- **Token limit:** it includes the model's reasoning. An answer can stop with
+  `length` before it has any text, so set it high or leave it out. There is no
+  default. A limit below 16 becomes 16, the lowest that OpenAI accepts.
+- **More fields:** Modmux passes on `max_completion_tokens`, which replaces
+  `max_tokens`, and `reasoning_effort`.
+- **`temperature` and `top_p`:** Modmux leaves them out, because OpenAI can
+  refuse them when a model reasons.
+- **Images:** Modmux passes them on. Audio and files are left out.
+- **Reasoning:** it is not in the answer, and the model does not get it back
+  with the result of a tool.
+- **Refusals:** they are normal text in the answer.
+- **Errors:** they have Copilot's HTTP status, see
+  [below](#errors-from-copilot).
 
 ## Error Responses
 
@@ -371,6 +396,10 @@ For example, when nobody is signed in. The HTTP status is 503. With
 If Copilot refuses the request, the HTTP status is 200, and the text of the
 answer starts with `Error:`. The `finish_reason` is `null`, or `stop` with
 `stream: true`. An answer that Copilot filtered can also have `null`.
+
+For [newer OpenAI models](#newer-openai-models), you get Copilot's HTTP status
+and an error in the format above. With `stream: true`, the status is 200, and
+the error comes as a `data:` line without `[DONE]` after it.
 
 ## cURL Examples
 

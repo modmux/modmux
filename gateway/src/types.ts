@@ -3,6 +3,14 @@ export interface TextContentBlock {
   text: string;
 }
 
+export interface ImageContentBlock {
+  type: "image";
+  source:
+    | { type: "base64"; media_type: string; data: string }
+    | { type: "url"; url: string }
+    | { type: "file" };
+}
+
 export interface ToolUseContentBlock {
   type: "tool_use";
   id: string;
@@ -13,12 +21,13 @@ export interface ToolUseContentBlock {
 export interface ToolResultContentBlock {
   type: "tool_result";
   tool_use_id: string;
-  content: string | TextContentBlock[];
+  content: string | (TextContentBlock | ImageContentBlock)[];
   is_error?: boolean;
 }
 
 export type ContentBlock =
   | TextContentBlock
+  | ImageContentBlock
   | ToolUseContentBlock
   | ToolResultContentBlock;
 
@@ -49,7 +58,12 @@ export type ToolChoice =
 export interface ProxyRequest {
   model: string;
   messages: Message[];
-  max_tokens: number;
+  /** Without it, chat models get a limit of 4096. */
+  max_tokens?: number;
+  /** Counts reasoning too. Only for models that Copilot has on /responses alone. */
+  max_completion_tokens?: number;
+  /** Only for models that Copilot has on /responses alone. */
+  reasoning_effort?: string;
   system?: string;
   stream?: boolean;
   temperature?: number;
@@ -71,7 +85,7 @@ export interface ProxyResponse {
   role: "assistant";
   content: ContentBlock[];
   model: string;
-  stop_reason: "end_turn" | "max_tokens" | "tool_use" | null;
+  stop_reason: "end_turn" | "max_tokens" | "tool_use" | "refusal" | null;
   stop_sequence: string | null;
   usage: Usage;
 }
@@ -223,7 +237,8 @@ export function generateMessageId(): string {
 export type OpenAIContentPart =
   | { type: "text"; text: string }
   | { type: "refusal"; refusal: string }
-  | { type: "image_url" | "input_audio" | "file" };
+  | { type: "image_url"; image_url?: { url?: string } }
+  | { type: "input_audio" | "file" };
 
 /** A message in a request. */
 export interface OpenAIChatRequestMessage {
@@ -265,6 +280,8 @@ export interface OpenAIChatRequest {
   model: string;
   messages: OpenAIChatRequestMessage[];
   max_tokens?: number;
+  max_completion_tokens?: number;
+  reasoning_effort?: string;
   temperature?: number;
   top_p?: number;
   stream?: boolean;

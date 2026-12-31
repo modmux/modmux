@@ -1,3 +1,4 @@
+import { CopilotError } from "@modmux/providers";
 import { loadConfig } from "./store.ts";
 import { DEFAULT_CONFIG } from "./store.ts";
 import { log } from "./log.ts";
@@ -9,7 +10,7 @@ import {
 import { resolveAutoModel } from "./auto-router.ts";
 import type { AgentHint } from "./agent-hint.ts";
 import { isNonEmptyString, isRecord, readJsonBody } from "./request-utils.ts";
-import { openAIErrorResponse } from "./response-utils.ts";
+import { openAIErrorBody, openAIErrorResponse } from "./response-utils.ts";
 
 export async function parseOpenAIRequestBody(
   req: Request,
@@ -49,27 +50,6 @@ export function validateOpenAIModelField(
   }
 
   return null;
-}
-
-export async function resolveOpenAIModel(
-  requestedModel: string,
-  endpoint: ModelEndpoint,
-  requestPath: string,
-  options?: {
-    requestBody?: Record<string, unknown>;
-    agentHint?: AgentHint;
-  },
-): Promise<string | Response> {
-  const resolutionOrResponse = await resolveOpenAIModelCandidates(
-    requestedModel,
-    endpoint,
-    requestPath,
-    options,
-  );
-  if (resolutionOrResponse instanceof Response) {
-    return resolutionOrResponse;
-  }
-  return resolutionOrResponse.resolvedModel;
 }
 
 export async function resolveOpenAIModelCandidates(
@@ -147,6 +127,48 @@ export async function resolveOpenAIModelCandidates(
   }
 
   return modelResolution;
+}
+
+/** The OpenAI error type and code for an HTTP error status from Copilot. */
+export function statusToOpenAIError(status: number): {
+  type: string;
+  code: string;
+} {
+  if (status === 400) {
+    return { type: "invalid_request_error", code: "invalid_value" };
+  }
+  if (status === 401) {
+    return { type: "authentication_error", code: "invalid_api_key" };
+  }
+  if (status === 403) {
+    return { type: "permission_error", code: "permission_denied" };
+  }
+  if (status === 429) {
+    return { type: "rate_limit_error", code: "rate_limit_exceeded" };
+  }
+  if (status === 503) {
+    return { type: "api_error", code: "service_unavailable" };
+  }
+  return { type: "api_error", code: "upstream_error" };
+}
+
+/** The HTTP status and the body that tell a client why there is no answer. */
+export function toOpenAIFailure(err: unknown): {
+  status: number;
+  body: Record<string, unknown>;
+} {
+  if (err instanceof CopilotError) {
+    const { type, code } = statusToOpenAIError(err.status);
+    return {
+      status: err.status,
+      body: openAIErrorBody(err.message, type, err.code ?? code),
+    };
+  }
+  const message = err instanceof Error ? err.message : "Service unavailable";
+  return {
+    status: 503,
+    body: openAIErrorBody(message, "api_error", "service_unavailable"),
+  };
 }
 
 export function openAIServiceUnavailable(err: unknown): Response {
