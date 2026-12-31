@@ -39,8 +39,10 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
-	isText := len(raw.Content) > 0 && raw.Content[0] == '"'
-	if !isText && m.Role != "assistant" {
+	if len(raw.Content) == 0 {
+		return nil
+	}
+	if isText := raw.Content[0] == '"'; !isText && m.Role != "assistant" {
 		m.Role = "user"
 	}
 	return json.Unmarshal(raw.Content, &m.Content)
