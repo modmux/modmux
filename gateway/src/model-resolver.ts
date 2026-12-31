@@ -1,8 +1,7 @@
-import { SignInUnreadableError, TokenInvalidError } from "./errors.ts";
 import { DEFAULT_MODEL_MAP } from "./models.ts";
 import {
-  type CopilotModel,
   fetchModelEndpointSets,
+  inCopilotSpelling,
   type ModelEndpointSets,
 } from "../../providers/src/models.ts";
 import {
@@ -31,8 +30,8 @@ let cacheExpiresAt = 0;
 let cacheGeneration = 0;
 
 /**
- * Emergency static fallbacks used only when the /models API is unavailable.
- * Under normal operation, fallbacks are derived from the live endpoint sets.
+ * Static fallbacks for when no model of the requested family supports the
+ * endpoint. Otherwise, fallbacks are derived from the live endpoint sets.
  */
 const CHAT_COMPAT_FALLBACKS: string[] = [
   "gpt-41-copilot",
@@ -65,31 +64,21 @@ function categoryRank(category?: string): number {
   }
 }
 
-async function getModelEndpointSets(): Promise<ModelEndpointSets> {
+/** The latest list that Copilot gave, or null if there is none yet. */
+async function getModelEndpointSets(): Promise<ModelEndpointSets | null> {
   if (cachedSets && Date.now() < cacheExpiresAt) return cachedSets;
 
   const generation = cacheGeneration;
-  let sets: ModelEndpointSets = {
-    chat: new Set<string>(),
-    responses: new Set<string>(),
-    all: [] as CopilotModel[],
-  };
   try {
-    sets = await fetchModelEndpointSets();
-  } catch (error) {
-    // Signing in, or unlocking the credential store, must work at once.
-    if (
-      error instanceof TokenInvalidError ||
-      error instanceof SignInUnreadableError
-    ) {
-      return sets;
+    const sets = await fetchModelEndpointSets();
+    if (generation === cacheGeneration) {
+      cachedSets = sets;
+      cacheExpiresAt = Date.now() + CACHE_TTL_MS;
     }
+    return sets;
+  } catch {
+    return cachedSets;
   }
-  if (generation === cacheGeneration) {
-    cachedSets = sets;
-    cacheExpiresAt = Date.now() + CACHE_TTL_MS;
-  }
-  return sets;
 }
 
 /**
@@ -160,7 +149,7 @@ function staticFallbackCandidates(
 
   return staticList.filter((candidate) => {
     if (modelFamily(candidate) !== family) return false;
-    return allLive.has(candidate) || allLive.size === 0;
+    return allLive.has(candidate);
   });
 }
 
@@ -177,6 +166,29 @@ export async function resolveModelForEndpoint(
   policy: ModelMappingPolicy = "compatible",
 ): Promise<ModelResolution> {
   const sets = await getModelEndpointSets();
+
+  // 1. User override: honor unconditionally — the user knows what they want.
+  const userAlias = userOverrides[requestedModel];
+  if (policy !== "strict" && userAlias !== undefined) {
+    return {
+      requestedModel,
+      resolvedModel: userAlias,
+      strategy: "alias-or-normalized",
+      candidateModels: [userAlias],
+    };
+  }
+
+  // Without a list, only Copilot can tell whether it has the model.
+  if (!sets) {
+    const copilotName = inCopilotSpelling(requestedModel);
+    return {
+      requestedModel,
+      resolvedModel: copilotName,
+      strategy: "passthrough",
+      candidateModels: [copilotName],
+    };
+  }
+
   const endpointSet = endpoint === "responses" ? sets.responses : sets.chat;
 
   if (policy === "strict") {
@@ -194,17 +206,6 @@ export async function resolveModelForEndpoint(
       strategy: "strict-reject",
       rejected: true,
       rejectReason: `Model "${requestedModel}" is not endpoint-compatible without remapping`,
-    };
-  }
-
-  // 1. User override: honor unconditionally — the user knows what they want.
-  const userAlias = userOverrides[requestedModel];
-  if (userAlias !== undefined) {
-    return {
-      requestedModel,
-      resolvedModel: userAlias,
-      strategy: "alias-or-normalized",
-      candidateModels: [userAlias],
     };
   }
 
@@ -278,7 +279,7 @@ export async function resolveModelForEndpoint(
     };
   }
 
-  // 6. Emergency static fallback (API unavailable / empty endpoint set).
+  // 6. Static fallback (no model of this family for the endpoint).
   const staticCandidates = staticFallbackCandidates(
     endpoint,
     requestedModel,

@@ -1,3 +1,7 @@
+import {
+  SignInUnreadableError,
+  TokenInvalidError,
+} from "../../gateway/src/errors.ts";
 import { getToken } from "./token.ts";
 import {
   COPILOT_API_VERSION,
@@ -40,21 +44,20 @@ export interface ModelEndpointSets {
 // ---------------------------------------------------------------------------
 
 let cachedModelIds: Set<string> | null = null;
+/** Requests that arrive while the list is on its way wait for the same list. */
+let pendingModels: Promise<CopilotModel[]> | null = null;
+let recentFailure: { error: unknown; retryAt: number } | null = null;
 /** Changes whenever the cache is cleared. */
 let cacheGeneration = 0;
 
-/** Keeps the IDs, unless the cache was cleared since they were requested. */
-function setCachedModelIds(
-  modelIds: Iterable<string>,
-  requestedIn: number,
-): Set<string> {
-  const ids = new Set(modelIds);
-  if (requestedIn === cacheGeneration) cachedModelIds = ids;
-  return ids;
-}
+/** Keeps an outage of the list from slowing down every message. */
+const LIST_TIMEOUT_MS = 5_000;
+const RETRY_LIST_AFTER_MS = 10_000;
 
 export function clearModelIdsCache(): void {
   cachedModelIds = null;
+  pendingModels = null;
+  recentFailure = null;
   cacheGeneration++;
 }
 
@@ -75,6 +78,20 @@ function modelIdVariants(modelId: string): string[] {
   );
 
   return uniq([modelId, dotted, dashed]);
+}
+
+/**
+ * Copilot's usual name for a model, for when its list is not available:
+ * "claude-sonnet-4-5-20250929" becomes "claude-sonnet-4.5". It never names
+ * another model, and returns names in any other form unchanged.
+ */
+export function inCopilotSpelling(modelId: string): string {
+  const match = modelId.match(
+    /^(claude-[a-z]+-\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?$/,
+  );
+  if (!match) return modelId;
+  const [, major, minor] = match;
+  return minor && minor !== "0" ? `${major}.${minor}` : major;
 }
 
 function resolveAvailableModelId(
@@ -150,8 +167,7 @@ function resolveClaudeTierAliasCandidates(
 // Fetch
 // ---------------------------------------------------------------------------
 
-async function fetchModelIds(opts?: { token?: string }): Promise<Set<string>> {
-  const { token } = opts?.token ? { token: opts.token } : await getToken();
+async function requestModels(token: string): Promise<CopilotModel[]> {
   const response = await fetch("https://api.githubcopilot.com/models", {
     headers: {
       Authorization: `Bearer ${token}`,
@@ -161,21 +177,58 @@ async function fetchModelIds(opts?: { token?: string }): Promise<Set<string>> {
       "user-agent": `GitHubCopilotChat/${COPILOT_PLUGIN_VERSION}`,
       "x-github-api-version": COPILOT_API_VERSION,
     },
+    signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
     await response.body?.cancel();
-    return new Set();
+    throw new Error(
+      `Could not fetch model list from GitHub Copilot (HTTP ${response.status}).`,
+    );
   }
 
-  const body = (await response.json()) as CopilotModelsResponse;
-  return new Set(body.data.map((m) => m.id));
+  const { data } = (await response.json()) as CopilotModelsResponse;
+  if (!data?.length) {
+    throw new Error("GitHub Copilot sent an empty model list.");
+  }
+  return data;
+}
+
+async function requestModelsForAccount(): Promise<CopilotModel[]> {
+  const generation = cacheGeneration;
+  const isCurrent = () => generation === cacheGeneration;
+  try {
+    const { token } = await getToken();
+    const models = await requestModels(token);
+    if (isCurrent()) cachedModelIds = new Set(models.map(({ id }) => id));
+    return models;
+  } catch (error) {
+    // Signing in, or unlocking the credential store, must work at once.
+    const waitsForUser =
+      error instanceof TokenInvalidError ||
+      error instanceof SignInUnreadableError;
+    if (isCurrent() && !waitsForUser) {
+      recentFailure = { error, retryAt: Date.now() + RETRY_LIST_AFTER_MS };
+    }
+    throw error;
+  } finally {
+    if (isCurrent()) pendingModels = null;
+  }
+}
+
+/** Rejects at once for a short time after a failure. */
+function fetchModels(opts?: { token?: string }): Promise<CopilotModel[]> {
+  if (opts?.token) return requestModels(opts.token);
+  if (recentFailure && Date.now() < recentFailure.retryAt) {
+    return Promise.reject(recentFailure.error);
+  }
+  pendingModels ??= requestModelsForAccount();
+  return pendingModels;
 }
 
 /**
- * Fetch the full ordered list of Copilot model IDs.
- * Reads from the Copilot /models API and refreshes the shared ID cache when
- * using the default token flow.
+ * Fetch the full ordered list of Copilot model IDs. Rejects if Copilot does not
+ * give its list.
  *
  * @param opts.token - Optional token string. When provided, uses this token directly
  *                    instead of calling getToken(). Useful for tests that mock fetch.
@@ -183,34 +236,12 @@ async function fetchModelIds(opts?: { token?: string }): Promise<Set<string>> {
 export async function fetchModelList(opts?: {
   token?: string;
 }): Promise<string[]> {
-  const generation = cacheGeneration;
-  const { token } = opts?.token ? { token: opts.token } : await getToken();
-  const response = await fetch("https://api.githubcopilot.com/models", {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-      "editor-version": `vscode/${VSCODE_VERSION}`,
-      "editor-plugin-version": `copilot-chat/${COPILOT_PLUGIN_VERSION}`,
-      "user-agent": `GitHubCopilotChat/${COPILOT_PLUGIN_VERSION}`,
-      "x-github-api-version": COPILOT_API_VERSION,
-    },
-  });
-
-  if (!response.ok) {
-    await response.body?.cancel();
-    return [];
-  }
-
-  const body = (await response.json()) as CopilotModelsResponse;
-  const modelIds = body.data.map((m) => m.id);
-  if (!opts?.token) {
-    setCachedModelIds(modelIds, generation);
-  }
-  return modelIds;
+  return (await fetchModels(opts)).map(({ id }) => id);
 }
 
 /**
- * Fetch per-endpoint capability sets from the Copilot /models API.
+ * Fetch per-endpoint capability sets from the Copilot /models API. Rejects if
+ * Copilot does not give its list.
  *
  * Models with no `supported_endpoints` field are treated as chat-only (historical default).
  * Models with `supported_endpoints` containing "/responses" are responses-capable.
@@ -220,28 +251,11 @@ export async function fetchModelList(opts?: {
 export async function fetchModelEndpointSets(opts?: {
   token?: string;
 }): Promise<ModelEndpointSets> {
-  const { token } = opts?.token ? { token: opts.token } : await getToken();
-  const response = await fetch("https://api.githubcopilot.com/models", {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-      "editor-version": `vscode/${VSCODE_VERSION}`,
-      "editor-plugin-version": `copilot-chat/${COPILOT_PLUGIN_VERSION}`,
-      "user-agent": `GitHubCopilotChat/${COPILOT_PLUGIN_VERSION}`,
-      "x-github-api-version": COPILOT_API_VERSION,
-    },
-  });
-
-  if (!response.ok) {
-    await response.body?.cancel();
-    return { chat: new Set(), responses: new Set(), all: [] };
-  }
-
-  const body = (await response.json()) as CopilotModelsResponse;
+  const all = await fetchModels(opts);
   const chat = new Set<string>();
   const responses = new Set<string>();
 
-  for (const model of body.data) {
+  for (const model of all) {
     const ep = model.supported_endpoints;
     if (!ep || ep.includes("/chat/completions")) {
       chat.add(model.id);
@@ -251,21 +265,22 @@ export async function fetchModelEndpointSets(opts?: {
     }
   }
 
-  return { chat, responses, all: body.data };
+  return { chat, responses, all };
 }
 
-/** Returns the cached set of Copilot model IDs, fetching once if needed.
+/** Returns the cached set of Copilot model IDs, fetching once if needed, or null
+ *  if Copilot does not give its list.
  *  When a token is provided, bypasses the cache and fetches directly.
  */
 async function getAvailableModelIds(opts?: {
   token?: string;
-}): Promise<Set<string>> {
-  if (opts?.token) {
-    return await fetchModelIds({ token: opts.token });
+}): Promise<Set<string> | null> {
+  if (!opts?.token && cachedModelIds) return cachedModelIds;
+  try {
+    return new Set(await fetchModelList(opts));
+  } catch {
+    return null;
   }
-  if (cachedModelIds !== null) return cachedModelIds;
-  const generation = cacheGeneration;
-  return setCachedModelIds(await fetchModelIds(), generation);
 }
 
 // ---------------------------------------------------------------------------
@@ -297,6 +312,8 @@ export async function resolveModelCandidates(
   opts?: { token?: string },
 ): Promise<string[]> {
   const available = await getAvailableModelIds({ token: opts?.token });
+  if (!available) return [inCopilotSpelling(anthropicModel)];
+
   const candidates: string[] = [];
   const family = modelFamily(anthropicModel);
 
@@ -356,15 +373,11 @@ export async function resolveModelCandidates(
     }
   }
 
-  if (candidates.length === 0 && available.size > 0) {
+  if (candidates.length === 0) {
     const familyMatch = Array.from(available).find(
       (id) => modelFamily(id) === family,
     );
     candidates.push(familyMatch ?? Array.from(available)[0]);
-  }
-
-  if (candidates.length === 0) {
-    candidates.push(DEFAULT_COPILOT_MODEL);
   }
 
   return uniq(candidates);
@@ -377,7 +390,9 @@ export async function resolveModelCandidates(
  * 1. Exact match in Copilot's /models list
  * 2. Prefix match (e.g., "claude-sonnet-4-5-20250929" → "claude-sonnet-4-5")
  * 3. Family match (e.g., "claude-3-5-sonnet-*" → "claude-sonnet-*")
- * 4. DEFAULT_COPILOT_MODEL
+ * 4. DEFAULT_COPILOT_MODEL, or else another model in the list
+ *
+ * Without a list, it only changes the spelling of the requested model.
  *
  * @param anthropicModel - The Anthropic model ID to resolve
  * @param opts.token - Optional token. When provided, fetches model list directly
