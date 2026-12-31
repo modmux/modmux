@@ -2,7 +2,7 @@ import {
   SignInUnreadableError,
   TokenInvalidError,
 } from "../../gateway/src/errors.ts";
-import { discardRefusedToken, getToken } from "./token.ts";
+import { getToken, sendWithToken } from "./token.ts";
 import {
   COPILOT_API_VERSION,
   COPILOT_PLUGIN_VERSION,
@@ -114,8 +114,8 @@ export function findListedModelId(
 // Fetch
 // ---------------------------------------------------------------------------
 
-async function requestModels(token: string): Promise<CopilotModel[]> {
-  const response = await fetch("https://api.githubcopilot.com/models", {
+function requestModels(token: string): Promise<Response> {
+  return fetch("https://api.githubcopilot.com/models", {
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
@@ -126,9 +126,10 @@ async function requestModels(token: string): Promise<CopilotModel[]> {
     },
     signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
   });
+}
 
+async function readModels(response: Response): Promise<CopilotModel[]> {
   if (!response.ok) {
-    if (response.status === 401) discardRefusedToken(token);
     await response.body?.cancel();
     throw new Error(
       `Could not fetch model list from GitHub Copilot (HTTP ${response.status}).`,
@@ -144,7 +145,7 @@ async function requestModels(token: string): Promise<CopilotModel[]> {
 
 /** Rejects at once for a short time after a failure. */
 async function fetchModels(opts?: { token?: string }): Promise<CopilotModel[]> {
-  if (opts?.token) return requestModels(opts.token);
+  if (opts?.token) return readModels(await requestModels(opts.token));
   if (recentFailure && Date.now() < recentFailure.retryAt) {
     throw recentFailure.error;
   }
@@ -154,8 +155,10 @@ async function fetchModels(opts?: { token?: string }): Promise<CopilotModel[]> {
   try {
     // Not shared: it can wait for the user to unlock the credential store.
     const { token } = await getToken();
-    if (!isCurrent()) return await requestModels(token);
-    pendingModels ??= requestModels(token).finally(() => {
+    const loadModels = () =>
+      sendWithToken(token, requestModels).then(readModels);
+    if (!isCurrent()) return await loadModels();
+    pendingModels ??= loadModels().finally(() => {
       if (isCurrent()) pendingModels = null;
     });
     const models = await pendingModels;

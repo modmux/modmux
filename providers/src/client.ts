@@ -31,7 +31,7 @@ import {
   hasImages,
   toResponsesRequest,
 } from "./responses-translate.ts";
-import { discardRefusedToken, getToken } from "./token.ts";
+import { getToken, sendWithToken } from "./token.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -323,18 +323,21 @@ async function postWithModelFallback(
   for (let index = 0; index < candidates.length; index++) {
     const candidate = candidates[index];
     const { endpoint } = candidate;
-    const { url, headers, body } = toCopilotRequest(
-      request,
-      candidate,
-      stream,
-      copilotToken,
-    );
-    const response = await fetchWithRetry(url, {
-      method: "POST",
-      headers,
-      body,
-      signal: opts?.signal,
-    });
+    const send = (token: string) => {
+      const { url, headers, body } = toCopilotRequest(
+        request,
+        candidate,
+        stream,
+        token,
+      );
+      return fetchWithRetry(url, {
+        method: "POST",
+        headers,
+        body,
+        signal: opts?.signal,
+      });
+    };
+    const response = await sendWithToken(copilotToken, send, opts);
 
     if (response.ok) {
       return {
@@ -346,7 +349,6 @@ async function postWithModelFallback(
       };
     }
 
-    if (response.status === 401) discardRefusedToken(copilotToken);
     const errorBody = await response.text().catch(() => "");
     const canRetry =
       index < candidates.length - 1 &&
@@ -843,7 +845,6 @@ export async function proxyResponses(
   opts?: ChatOptions & { candidateModels?: string[]; isAgentCall?: boolean },
 ): Promise<Response> {
   const tokenData = await getToken({ getGitHubToken: opts?.getGitHubToken });
-  const headers = buildHeaders(tokenData.token, opts?.isAgentCall ?? false);
   const requestedModel = typeof body.model === "string" ? body.model : "";
   const candidates = opts?.candidateModels?.length
     ? opts.candidateModels
@@ -851,21 +852,25 @@ export async function proxyResponses(
 
   for (let index = 0; index < candidates.length; index++) {
     const candidate = candidates[index];
-    const response = await fetchWithRetry(COPILOT_RESPONSES_URL, {
-      method: "POST",
-      headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...body,
-        model: candidate,
-      }),
-      signal: opts?.signal,
-    });
+    const send = (token: string) =>
+      fetchWithRetry(COPILOT_RESPONSES_URL, {
+        method: "POST",
+        headers: {
+          ...buildHeaders(token, opts?.isAgentCall ?? false),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          ...body,
+          model: candidate,
+        }),
+        signal: opts?.signal,
+      });
+    const response = await sendWithToken(tokenData.token, send, opts);
 
     if (response.ok) {
       return response;
     }
 
-    if (response.status === 401) discardRefusedToken(tokenData.token);
     const errorBody = await response
       .clone()
       .text()

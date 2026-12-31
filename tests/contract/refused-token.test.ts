@@ -1,5 +1,5 @@
 /** What happens after Copilot refuses a token that Modmux still kept. */
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { stubCopilot, tokenResponse } from "../support/copilot.ts";
 import { startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
@@ -40,37 +40,42 @@ beforeEach(async () => {
   await useTempHome();
 });
 
-test.each(MESSAGE_ENDPOINTS)(
-  "$path uses a new token after Copilot refused the last one",
-  async ({ path, body }) => {
+async function ask(
+  { path, body }: (typeof MESSAGE_ENDPOINTS)[number],
+  port: number,
+): Promise<string> {
+  const answer = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...body, model: "gpt-4o" }),
+  });
+  return await answer.text();
+}
+
+describe.each(MESSAGE_ENDPOINTS)("$path", (endpoint) => {
+  test("sends a message again with a new token", async () => {
     const copilot = stubRefusals(false);
     const { port } = await startGateway();
-    const ask = async () => {
-      const answer = await fetch(`http://127.0.0.1:${port}${path}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, model: "gpt-4o" }),
-      });
-      return await answer.text();
-    };
-    expect(await ask()).toContain("pong");
+    expect(await ask(endpoint, port)).toContain("pong");
     copilot.accepted = "copilot-2";
-    expect(await ask()).not.toContain("pong");
-    expect(await ask()).toContain("pong");
+    expect(await ask(endpoint, port)).toContain("pong");
     expect(copilot.tokenRequests).toBe(2);
-  },
-);
+  });
 
-test("a refused list of models also leads to a new token", async () => {
+  test("gives up if Copilot refuses the new token too", async () => {
+    const copilot = stubRefusals(false);
+    copilot.accepted = "none";
+    const { port } = await startGateway();
+    expect(await ask(endpoint, port)).toContain("unauthorized");
+    expect(copilot.tokenRequests).toBe(2);
+  });
+});
+
+test("asks for the list of models again with a new token", async () => {
   const copilot = stubRefusals(true);
   copilot.accepted = "copilot-2";
   const { port } = await startGateway();
-  await (await fetch(`http://127.0.0.1:${port}/v1/models`)).text();
-  const answer = await fetch(`http://127.0.0.1:${port}/v1/messages`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages, max_tokens: 10, model: "gpt-4o" }),
-  });
-  expect(await answer.text()).toContain("pong");
+  const answer = await fetch(`http://127.0.0.1:${port}/v1/models`);
+  expect(await answer.text()).toContain("gpt-4o-mini");
   expect(copilot.tokenRequests).toBe(2);
 });
