@@ -5,12 +5,12 @@
  * GET  /health (already covered in server.test.ts, included here for completeness)
  */
 import { beforeEach, test } from "vitest";
+import { eventStream, stubCopilot } from "../support/copilot.ts";
 import {
-  eventStream,
-  hideSavedSignIn,
-  stubCopilot,
-} from "../support/copilot.ts";
-import { startGateway } from "../support/gateway.ts";
+  canSignOut,
+  startGateway,
+  startSignedOutGateway,
+} from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 
@@ -890,11 +890,11 @@ test("OpenAI /v1/responses — flat tool format does not crash (no 'Cannot read 
 // Signed out
 // ---------------------------------------------------------------------------
 
-test.each([
+test.runIf(canSignOut).each([
   ["/v1/chat/completions", { messages: [{ role: "user", content: "ping" }] }],
   ["/v1/responses", { input: "ping" }],
 ])("OpenAI %s — returns 503 when signed out", async (path, request) => {
-  hideSavedSignIn();
+  const { port } = await startSignedOutGateway();
   const res = await post(port, path, { model: "gpt-4o", ...request });
   assertEquals(res.status, 503);
   assertEquals(res.headers.get("content-type"), "application/json");
@@ -903,16 +903,19 @@ test.each([
   assertEquals(body.error.code, "service_unavailable");
 });
 
-test("OpenAI /v1/chat/completions — streaming sends an error when signed out", async () => {
-  hideSavedSignIn();
-  const res = await post(port, "/v1/chat/completions", {
-    model: "gpt-4o",
-    messages: [{ role: "user", content: "ping" }],
-    stream: true,
-  });
-  assertEquals(res.status, 200);
-  assertStringIncludes(await res.text(), '"code":"service_unavailable"');
-});
+test.runIf(canSignOut)(
+  "OpenAI /v1/chat/completions — streaming sends an error when signed out",
+  async () => {
+    const { port } = await startSignedOutGateway();
+    const res = await post(port, "/v1/chat/completions", {
+      model: "gpt-4o",
+      messages: [{ role: "user", content: "ping" }],
+      stream: true,
+    });
+    assertEquals(res.status, 200);
+    assertStringIncludes(await res.text(), '"code":"service_unavailable"');
+  },
+);
 
 // ---------------------------------------------------------------------------
 // GET /v1/models

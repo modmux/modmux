@@ -4,13 +4,11 @@
  * generating an answer that nobody reads.
  */
 
-import { getUsageMetricsSnapshot } from "@modmux/gateway";
-import { exists, readTextFile } from "@modmux/platform";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
-import { getLogPath } from "../../gateway/src/log.ts";
 import { eventStream, stubCopilot } from "../support/copilot.ts";
-import { startGateway } from "../support/gateway.ts";
+import { type Gateway, startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
+import { testedProgram } from "../support/tested-program.ts";
 
 const CHAT_EVENT = `data: ${JSON.stringify({
   choices: [{ index: 0, delta: { content: "Hi" }, finish_reason: null }],
@@ -38,6 +36,13 @@ const RESPONSES = {
 };
 type Endpoint = typeof MESSAGES | typeof CHAT_COMPLETIONS | typeof RESPONSES;
 
+/** Allows for starting a program on a busy computer. */
+const CALL_TIMEOUT_MS = 4000;
+
+async function untilCalled(callback: () => void): Promise<void> {
+  await vi.waitFor(() => expect(callback).toHaveBeenCalled(), CALL_TIMEOUT_MS);
+}
+
 beforeEach(async () => {
   await useTempHome();
 });
@@ -47,13 +52,13 @@ const WITH_AND_WITHOUT_STREAM = [true, false].flatMap((stream) =>
   ENDPOINTS.map((endpoint) => ({ ...endpoint, stream })),
 );
 
-/** Asks a new gateway for an answer. Aborting `client` disconnects. */
+/** Asks for an answer, by default from a new gateway. Aborting `client` disconnects. */
 async function requestAnswer(
   { path, body }: Endpoint,
   client: AbortController,
-  { stream, onDisconnect }: { stream: boolean; onDisconnect?: () => void },
+  { stream, gateway }: { stream: boolean; gateway?: Gateway },
 ): Promise<Response> {
-  const { port } = await startGateway({ onDisconnect });
+  const { port } = gateway ?? (await startGateway());
   // Runs before the gateway stops, which waits for open responses to end.
   onTestFinished(() => client.abort());
   return fetch(`http://127.0.0.1:${port}${path}`, {
@@ -101,11 +106,11 @@ async function stopsWhenClientLeavesMidStream(endpoint: Endpoint) {
   expect(stopped).not.toHaveBeenCalled();
 
   client.abort();
-  await vi.waitFor(() => expect(stopped).toHaveBeenCalled());
+  await untilCalled(stopped);
 }
 
 async function stopsWhenClientLeavesBeforeAnswer(
-  endpoint: Endpoint & { stream: boolean },
+  endpoint: Endpoint & { stream: boolean; gateway?: Gateway },
 ) {
   const asked = vi.fn();
   const stopped = vi.fn();
@@ -118,10 +123,10 @@ async function stopsWhenClientLeavesBeforeAnswer(
   });
   const client = new AbortController();
   requestAnswer(endpoint, client, endpoint).catch(() => {});
-  await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+  await untilCalled(asked);
 
   client.abort();
-  await vi.waitFor(() => expect(stopped).toHaveBeenCalled());
+  await untilCalled(stopped);
 }
 
 test.each(ENDPOINTS)(
@@ -157,7 +162,17 @@ function pause(): { promise: Promise<void>; resume: () => void } {
   return { promise, resume: resolve };
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const settle = () => wait(50);
+
+/**
+ * Waits until the gateway notices that a client left, which calls `noticed`. A
+ * tested program cannot tell, so there it waits long enough for that.
+ */
+async function untilNoticed(noticed: () => void): Promise<void> {
+  if (testedProgram) await wait(250);
+  else await untilCalled(noticed);
+}
 
 describe("keeps work that clients share", () => {
   test.each(
@@ -184,14 +199,15 @@ describe("keeps work that clients share", () => {
     });
     const first = new AbortController();
     const noticed = vi.fn();
-    requestAnswer(endpoint, first, {
-      stream: false,
-      onDisconnect: noticed,
-    }).catch(() => {});
-    await vi.waitFor(() => expect(sharedRequests).toHaveLength(1));
+    const gateway = await startGateway({ onDisconnect: noticed });
+    requestAnswer(endpoint, first, { stream: false, gateway }).catch(() => {});
+    await vi.waitFor(
+      () => expect(sharedRequests).toHaveLength(1),
+      CALL_TIMEOUT_MS,
+    );
 
     first.abort();
-    await vi.waitFor(() => expect(noticed).toHaveBeenCalled());
+    await untilNoticed(noticed);
     expect(sharedRequests[0].signal.aborted).toBe(false);
     sharedAnswer.resume();
     await settle();
@@ -199,6 +215,7 @@ describe("keeps work that clients share", () => {
 
     const second = await requestAnswer(endpoint, new AbortController(), {
       stream: false,
+      gateway,
     });
     expect(second.status).toBe(200);
     expect(await second.text()).toContain("Hi");
@@ -227,13 +244,13 @@ describe("stops asking Copilot when the client disconnects", () => {
       });
       const client = new AbortController();
       requestAnswer(endpoint, client, endpoint).catch(() => {});
-      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      await untilCalled(asked);
 
       client.abort();
       // On a slow computer, a retry can start before the gateway notices.
-      await vi.waitFor(() => expect(stopped).toHaveBeenCalled());
+      await untilNoticed(stopped);
       asked.mockClear();
-      await new Promise((resolve) => setTimeout(resolve, longestRetryDelay));
+      await wait(longestRetryDelay);
       expect(asked).not.toHaveBeenCalled();
     },
   );
@@ -260,11 +277,11 @@ describe("stops asking Copilot when the client disconnects", () => {
       });
       const client = new AbortController();
       requestAnswer(endpoint, client, endpoint).catch(() => {});
-      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      await untilCalled(asked);
       await settle();
 
       client.abort();
-      await vi.waitFor(() => expect(stopped).toHaveBeenCalled());
+      await untilCalled(stopped);
       await settle();
       expect(asked).toHaveBeenCalledOnce();
     },
@@ -277,21 +294,19 @@ test.each(WITH_AND_WITHOUT_STREAM)(
     const consoleError = vi
       .spyOn(console, "error")
       .mockImplementation(() => {});
-    const before = getUsageMetricsSnapshot().totals;
+    const gateway = await startGateway();
+    const callsOf = (usage: Awaited<ReturnType<Gateway["usage"]>>) =>
+      usage.endpoints[endpoint.path]?.calls ?? 0;
+    const before = await gateway.usage();
 
-    await stopsWhenClientLeavesBeforeAnswer(endpoint);
+    await stopsWhenClientLeavesBeforeAnswer({ ...endpoint, gateway });
 
-    await vi.waitFor(() =>
-      expect(getUsageMetricsSnapshot().totals.requests).toBe(
-        before.requests + 1,
-      ),
+    await vi.waitFor(async () =>
+      expect(callsOf(await gateway.usage())).toBe(callsOf(before) + 1),
     );
-    expect(getUsageMetricsSnapshot().totals.errors).toBe(before.errors);
+    expect((await gateway.usage()).totals.errors).toBe(before.totals.errors);
     expect(consoleError).not.toHaveBeenCalled();
-    const logged = (await exists(getLogPath()))
-      ? await readTextFile(getLogPath())
-      : "";
-    expect(logged).toBe("");
+    expect(await gateway.problems()).toBe("");
   },
 );
 
@@ -314,14 +329,15 @@ test("/v1/responses logs nothing when the client leaves during an error answer",
       ),
   });
   const client = new AbortController();
-  requestAnswer(RESPONSES, client, { stream: true }).catch(() => {});
-  await vi.waitFor(() => expect(reading).toHaveBeenCalled());
+  const gateway = await startGateway();
+  requestAnswer(RESPONSES, client, { stream: true, gateway }).catch(() => {});
+  await untilCalled(reading);
   await settle();
 
   client.abort();
-  await vi.waitFor(() => expect(stopped).toHaveBeenCalled());
+  await untilCalled(stopped);
   await settle();
-  expect(await exists(getLogPath())).toBe(false);
+  expect(await gateway.problems()).toBe("");
 });
 
 test.each(ENDPOINTS)(

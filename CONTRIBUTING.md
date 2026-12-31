@@ -107,9 +107,25 @@ modmux/
 - `runProcessFrom()` in `tests/support/programs.ts` answers calls to system
   programs such as `launchctl`. Use it instead of shell scripts on `PATH`, which
   are slow to start on a busy computer.
-- `runModmux("--help")` in `tests/support/run-modmux.ts` runs the CLI from
-  source. Set `MODMUX_UPDATE_CHECK_ENABLED` to `false` to keep it off the
-  network.
+- `runModmux("--help")` in `tests/support/run-modmux.ts` runs the CLI. Set
+  `MODMUX_UPDATE_CHECK_ENABLED` to `false` to keep it off the network.
+
+### Testing a finished program
+
+Some tests can also check a finished modmux from the outside, whichever language
+it is written in. Set `MODMUX_TEST_PROGRAM` to its path, and `pnpm test` runs
+only those tests, which `tests/support/tested-program.ts` lists:
+
+```bash
+pnpm compile:bun linux-x64
+MODMUX_TEST_PROGRAM=bin/modmux-linux-x64 pnpm test
+```
+
+The program gets its answers from the same `stubCopilot()`, through a local
+proxy that `scripts/intercept-https.ts` starts. A check that needs the source
+belongs in `test.skipIf(testedProgram)`. CI does all this on Linux. Do it in a
+container on your own computer: another program may not keep to the temporary
+home folder, and could find your real sign-in.
 
 ## Commands
 

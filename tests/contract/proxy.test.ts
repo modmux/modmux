@@ -1,22 +1,24 @@
 import { beforeEach, test } from "vitest";
+import { eventStream, stubCopilot } from "../support/copilot.ts";
 import {
-  eventStream,
-  hideSavedSignIn,
-  stubCopilot,
-} from "../support/copilot.ts";
+  canSignOut,
+  startGateway,
+  startSignedOutGateway,
+} from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { handleRequest } from "@modmux/gateway";
 
-const BASE = "http://localhost";
+let baseUrl: string;
 
 beforeEach(async () => {
   await useTempHome();
   stubCopilot();
+  const { port } = await startGateway();
+  baseUrl = `http://127.0.0.1:${port}`;
 });
 
-function postJSON(path: string, body: unknown): Request {
-  return new Request(`${BASE}${path}`, {
+function postJSON(path: string, body: unknown): Promise<Response> {
+  return fetch(`${baseUrl}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -32,11 +34,10 @@ const VALID_MESSAGE_BODY = {
 // /v1/messages/count_tokens — pure calculation, no Copilot usage backend needed
 
 test("POST /v1/messages/count_tokens - returns 200 with usage", async () => {
-  const req = postJSON("/v1/messages/count_tokens", {
+  const res = await postJSON("/v1/messages/count_tokens", {
     model: "claude-3-5-sonnet-20241022",
     messages: [{ role: "user", content: "Hello, world!" }],
   });
-  const res = await handleRequest(req);
   assertEquals(res.status, 200);
   assertEquals(res.headers.get("Content-Type"), "application/json");
   const body = await res.json();
@@ -52,11 +53,10 @@ test("POST /v1/messages/count_tokens - returns 200 with usage", async () => {
 
 test("POST /v1/messages/count_tokens - model echoed in response", async () => {
   const model = "claude-3-5-sonnet-20241022";
-  const req = postJSON("/v1/messages/count_tokens", {
+  const res = await postJSON("/v1/messages/count_tokens", {
     model,
     messages: [{ role: "user", content: "Test" }],
   });
-  const res = await handleRequest(req);
   assertEquals(res.status, 200);
   const body = await res.json();
   assertEquals(body.model, model);
@@ -77,8 +77,7 @@ test("POST /v1/messages - non-streaming returns 200", async () => {
         usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
       }),
   });
-  const req = postJSON("/v1/messages", VALID_MESSAGE_BODY);
-  const res = await handleRequest(req);
+  const res = await postJSON("/v1/messages", VALID_MESSAGE_BODY);
   assertEquals(res.status, 200);
   assertEquals(res.headers.get("Content-Type"), "application/json");
 
@@ -92,12 +91,11 @@ test("POST /v1/messages - non-streaming returns 200", async () => {
 });
 
 test("POST /v1/messages - model:auto disabled returns 400", async () => {
-  const req = postJSON("/v1/messages", {
+  const res = await postJSON("/v1/messages", {
     model: "auto",
     messages: [{ role: "user", content: "Hello" }],
     max_tokens: 10,
   });
-  const res = await handleRequest(req);
   assertEquals(res.status, 400);
   const body = await res.json();
   assertEquals(body.type, "error");
@@ -109,11 +107,10 @@ test("POST /v1/messages - model:auto disabled returns 400", async () => {
 
 test("POST /v1/messages - streaming returns SSE headers", async () => {
   stubCopilot({ answer: () => eventStream("data: [DONE]\n\n") });
-  const req = postJSON("/v1/messages", {
+  const res = await postJSON("/v1/messages", {
     ...VALID_MESSAGE_BODY,
     stream: true,
   });
-  const res = await handleRequest(req);
   assertEquals(res.status, 200);
   assertEquals(res.headers.get("Content-Type"), "text/event-stream");
   assertEquals(
@@ -127,39 +124,46 @@ test("POST /v1/messages - streaming returns SSE headers", async () => {
 
 // /v1/messages — signed out
 
-test("POST /v1/messages - non-streaming returns 503 when signed out", async () => {
-  hideSavedSignIn();
-  const res = await handleRequest(postJSON("/v1/messages", VALID_MESSAGE_BODY));
-  assertEquals(res.status, 503);
-  assertEquals(res.headers.get("Content-Type"), "application/json");
-  const body = await res.json();
-  assertEquals(body.type, "error");
-  assertEquals(body.error.type, "service_error");
-});
+test.runIf(canSignOut)(
+  "POST /v1/messages - non-streaming returns 503 when signed out",
+  async () => {
+    const { port } = await startSignedOutGateway();
+    baseUrl = `http://127.0.0.1:${port}`;
+    const res = await postJSON("/v1/messages", VALID_MESSAGE_BODY);
+    assertEquals(res.status, 503);
+    assertEquals(res.headers.get("Content-Type"), "application/json");
+    const body = await res.json();
+    assertEquals(body.type, "error");
+    assertEquals(body.error.type, "service_error");
+  },
+);
 
-test("POST /v1/messages - streaming sends an error event when signed out", async () => {
-  hideSavedSignIn();
-  const res = await handleRequest(
-    postJSON("/v1/messages", { ...VALID_MESSAGE_BODY, stream: true }),
-  );
-  assertEquals(res.status, 200);
-  const text = await res.text();
-  assertStringIncludes(text, "event: error");
-  assertStringIncludes(text, '"type":"service_error"');
-});
+test.runIf(canSignOut)(
+  "POST /v1/messages - streaming sends an error event when signed out",
+  async () => {
+    const { port } = await startSignedOutGateway();
+    baseUrl = `http://127.0.0.1:${port}`;
+    const res = await postJSON("/v1/messages", {
+      ...VALID_MESSAGE_BODY,
+      stream: true,
+    });
+    assertEquals(res.status, 200);
+    const text = await res.text();
+    assertStringIncludes(text, "event: error");
+    assertStringIncludes(text, '"type":"service_error"');
+  },
+);
 
 // Routing
 
 test("GET /v1/messages - wrong method returns 404", async () => {
-  const req = new Request(`${BASE}/v1/messages`, { method: "GET" });
-  const res = await handleRequest(req);
+  const res = await fetch(`${baseUrl}/v1/messages`, { method: "GET" });
   assertEquals(res.status, 404);
   await res.body?.cancel();
 });
 
 test("POST /v1/unknown - unknown path returns 404 with error format", async () => {
-  const req = postJSON("/v1/unknown", {});
-  const res = await handleRequest(req);
+  const res = await postJSON("/v1/unknown", {});
   assertEquals(res.status, 404);
   assertEquals(res.headers.get("Content-Type"), "application/json");
   const body = await res.json();

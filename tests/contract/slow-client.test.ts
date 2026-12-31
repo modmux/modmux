@@ -10,12 +10,18 @@ import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { eventStream, stubCopilot } from "../support/copilot.ts";
 import { startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
+import { testedProgram } from "../support/tested-program.ts";
 
 const MIB = 2 ** 20;
 const TEXT = "x".repeat(64 * 1024);
-const EVENTS = 1024;
-/** Operating systems keep several MiB for a connection, which modmux can't change. */
-const MOST_READ_AHEAD = 24 * MIB;
+/**
+ * Operating systems keep several MiB for a connection, which modmux can't change.
+ * Requests of a tested program pass through more connections, and on a busy
+ * computer Linux can keep over 30 MiB for one.
+ */
+const { EVENTS, MOST_READ_AHEAD } = testedProgram
+  ? { EVENTS: 2048, MOST_READ_AHEAD: 64 * MIB }
+  : { EVENTS: 1024, MOST_READ_AHEAD: 24 * MIB };
 
 /** The empty chunk that ends a response in HTTP/1.1. */
 const END_OF_RESPONSE = "\r\n0\r\n\r\n";
@@ -111,6 +117,7 @@ async function untilReadingStops(copilot: {
 
 test.each(ENDPOINTS)(
   "$path waits for a client that stops reading, then sends the whole answer",
+  { timeout: 15_000 },
   async (endpoint) => {
     const copilot = stubLongAnswer(endpoint);
     const client = await requestWithoutReading(endpoint);
@@ -128,7 +135,7 @@ test.each(ENDPOINTS)(
       end = parts.at(-1)!;
     });
     client.resume();
-    await vi.waitFor(() => expect(end).toContain(END_OF_RESPONSE), 4000);
+    await vi.waitFor(() => expect(end).toContain(END_OF_RESPONSE), 10_000);
     expect(texts).toBe(EVENTS);
     expect(end).toContain(endpoint.lastEvent);
   },

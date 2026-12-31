@@ -33,6 +33,7 @@ jobs:
         run: |
           pnpm compile:bun linux-x64
           node scripts/smoke-test.ts bin/modmux-linux-x64
+          MODMUX_TEST_PROGRAM=bin/modmux-linux-x64 pnpm test
 
   # Lint, format and type checks give the same result on every system, so only the
   # tests run here. macos-tests.yml does the same on macOS.

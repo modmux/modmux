@@ -5,10 +5,13 @@ import {
 import { clearTokenCache, type CopilotModel } from "@modmux/providers";
 import { onTestFinished, vi } from "vitest";
 import { clearModelIdsCache } from "../../providers/src/models.ts";
+import { answerPrograms } from "./copilot-server.ts";
+import { testedProgram } from "./tested-program.ts";
 
 export const FAKE_GITHUB_TOKEN = "ghp_fake_test_token";
 
 const TOKEN_URL = "https://api.github.com/copilot_internal/v2/token";
+const QUOTA_URL = "https://api.github.com/copilot_internal/user";
 const MODELS_URL = "https://api.githubcopilot.com/models";
 const COMPLETION_URLS = [
   "https://api.githubcopilot.com/chat/completions",
@@ -45,7 +48,7 @@ export interface FakeCopilot {
 /**
  * Signs in with a made-up token and answers requests to Copilot, for the rest of
  * the current test. `fetch` still reaches servers on this computer, and rejects
- * for any other address.
+ * for any other address. A tested program gets the same answers.
  */
 export function stubCopilot({
   models = [{ id: "gpt-4o" }, { id: "gpt-4o-mini" }],
@@ -54,24 +57,37 @@ export function stubCopilot({
 }: FakeCopilot = {}): void {
   hideSavedSignIn();
   vi.stubEnv("MODMUX_GITHUB_TOKEN", FAKE_GITHUB_TOKEN);
+
+  const answerCopilot = async (request: Request): Promise<Response> => {
+    const { url } = request;
+    if (url === TOKEN_URL || url === MODELS_URL) {
+      await beforeSetup?.(request);
+      return url === TOKEN_URL
+        ? tokenResponse()
+        : Response.json({ data: models });
+    }
+    if (answer && COMPLETION_URLS.includes(url)) return answer(request);
+    throw new Error(`Unexpected request in a test: ${url}`);
+  };
+  if (testedProgram) {
+    answerPrograms((request) =>
+      request.url === QUOTA_URL ? quotaResponse() : answerCopilot(request),
+    );
+    return;
+  }
+
   // Under Node, the signal of a garbage-collected Request never aborts.
   const requests: Request[] = [];
   vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     if (new URL(url).hostname === "127.0.0.1") return realFetch(input, init);
     init?.signal?.throwIfAborted();
-    if (url === TOKEN_URL || url === MODELS_URL) {
-      await beforeSetup?.(new Request(url, init));
-      return url === TOKEN_URL
-        ? tokenResponse()
-        : Response.json({ data: models });
-    }
-    if (answer && COMPLETION_URLS.includes(url)) {
-      const request = new Request(url, init);
-      requests.push(request);
-      return Promise.race([answer(request), rejectOnAbort(request.signal)]);
-    }
-    throw new Error(`Unexpected request in a test: ${url}`);
+    const request = new Request(url, init);
+    requests.push(request);
+    return await Promise.race([
+      answerCopilot(request),
+      rejectOnAbort(request.signal),
+    ]);
   });
 }
 
@@ -87,6 +103,22 @@ export function tokenResponse(): Response {
     token: "tid=mock-copilot-token",
     expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
     refresh_in: 1500,
+  });
+}
+
+/** What GitHub says when a program asks how much of Copilot is used. */
+function quotaResponse(): Response {
+  return Response.json({
+    quota_snapshots: {
+      premium_interactions: {
+        entitlement: 300,
+        remaining: 200,
+        unlimited: false,
+        overage_count: 0,
+        overage_permitted: false,
+        percent_remaining: 66.7,
+      },
+    },
   });
 }
 
