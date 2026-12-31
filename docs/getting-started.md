@@ -141,16 +141,15 @@ This changes `~/.claude/settings.json`.
 modmux configure codex
 ```
 
-This changes `~/.codex/config.toml`, and makes Codex ask for the model `auto`.
-Modmux refuses that model until you turn it on:
+This changes `~/.codex/config.toml`. Restart Codex if it is open.
 
-1. In `~/.modmux/config.json`, find `autoRouting` and set its first `enabled` to
-   `true`.
-2. Run `modmux restart`.
+Codex keeps the model you chose, or uses its own default. That can be an
+expensive one: see
+[GitHub's prices](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing).
+To choose another, use `/model` in Codex.
 
-Or put a GPT model that works with Codex, such as `gpt-5.4`, in
-`~/.codex/config.toml`. If Modmux has to change its port, it sets the model back
-to `auto`.
+If Copilot does not offer your account that model, Modmux uses a similar one.
+`modmux models` lists what it offers.
 
 ### Undo it
 

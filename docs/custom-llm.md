@@ -88,8 +88,6 @@ modmux configure codex
 modmux doctor
 ```
 
-Codex needs [one more step](./getting-started.md#codex).
-
 ## 4. Validate the endpoint
 
 ```bash
