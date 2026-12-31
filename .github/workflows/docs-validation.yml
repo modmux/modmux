@@ -96,36 +96,3 @@ jobs:
             cat validation-stderr.log >> $GITHUB_STEP_SUMMARY
             echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
           fi
-
-  progressive-disclosure:
-    runs-on: ubuntu-latest
-    if:
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.actor != 'github-actions[bot]'
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 26.15.1 # keep in sync with .mise.toml
-
-      - name: Generate Progressive Disclosure
-        run: |
-          node scripts/docs/generate-disclosure.ts README.md
-
-      - name: Commit Changes
-        run: |
-          git config --local user.email "action@github.com"
-          git config --local user.name "GitHub Action"
-          git add README.md
-
-          if ! git diff --cached --exit-code; then
-            git commit -m "docs: auto-update progressive disclosure formatting"
-            git push
-          else
-            echo "No changes to commit"
-          fi
