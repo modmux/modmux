@@ -122,3 +122,37 @@ test("usage endpoint reflects live updates on a real server", async () => {
   assert(countTokensMetrics !== undefined);
   assert(countTokensMetrics.calls > initialCountTokensCalls);
 });
+
+test.each([
+  ["claude-cli/2.1.358 (external, cli)", "claude-code"],
+  ["claude-cli/2.1.358 (external, claude-vscode)", "claude-code"],
+  ["claude-cli/2.1.358 (external, sdk-ts, agent-sdk/0.3.1)", "claude-code"],
+  ["claude-code/1.0", "claude-code"],
+  ["Anthropic/JS 0.70.0", "claude-code"],
+  ["codex_cli_rs/0.150.0 (Mac OS 27.3.0; arm64)", "codex"],
+])("GET /v1/usage counts %s as %s", async (userAgent, agent) => {
+  const requestsBefore = getUsageMetricsSnapshot().agents[agent] ?? 0;
+
+  const request = postJSON("/v1/messages/count_tokens", {
+    model: "claude-3-5-sonnet-20241022",
+    messages: [{ role: "user", content: "hello" }],
+  });
+  request.headers.set("User-Agent", userAgent);
+  await handleRequest(request);
+
+  const response = await handleRequest(new Request(`${BASE}/v1/usage`));
+  const { agents } = (await response.json()) as {
+    agents: Record<string, number>;
+  };
+  assertEquals(agents[agent], requestsBefore + 1);
+});
+
+test("GET /v1/usage leaves out agents that it does not recognize", async () => {
+  const agentsBefore = getUsageMetricsSnapshot().agents;
+
+  await handleRequest(
+    new Request(`${BASE}/v1/models`, { headers: { "User-Agent": "curl/8" } }),
+  );
+
+  assertEquals(getUsageMetricsSnapshot().agents, agentsBefore);
+});
