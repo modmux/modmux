@@ -73,10 +73,15 @@ func (g *Gateway) chooseModel(c *call, at endpoint, settings config.AutoRouting)
 
 // bestOfTier returns "" if there is no model of the family. A tier that is not in
 // preferences comes last.
+// isForAuto leaves out models that need a translation to the Responses API.
+func isForAuto(model copilot.Model, at endpoint) bool {
+	return at.isAnsweredBy(model) && (at == responsesEndpoint || model.Answers("/chat/completions"))
+}
+
 func bestOfTier(models []copilot.Model, at endpoint, family copilot.Family, preferences []tier) string {
 	var fitting []string
 	for _, model := range models {
-		if at.isAnsweredBy(model) && copilot.FamilyOf(model.ID) == family {
+		if isForAuto(model, at) && copilot.FamilyOf(model.ID) == family {
 			fitting = append(fitting, model.ID)
 		}
 	}

@@ -6,6 +6,9 @@ import (
 	"github.com/modmux/modmux/go/internal/copilot"
 )
 
+// familyFallback is the strategy that replaces a missing model with a similar one.
+const familyFallback = "family-fallback"
+
 // resolver finds Copilot's models for a name that a client asks for.
 type resolver struct {
 	models   []copilot.Model // is nil if Copilot's list is not known
@@ -49,7 +52,7 @@ func (r resolver) resolve(requested string) (models []string, strategy string, e
 		models = copilot.SimilarModels(requested, offered, "")
 	}
 	if len(models) > 0 {
-		return models, "family-fallback", nil
+		return models, familyFallback, nil
 	}
 	return []string{requested}, "passthrough", nil
 }

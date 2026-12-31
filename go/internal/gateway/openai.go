@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"regexp"
 	"strings"
 	"time"
 
@@ -13,14 +14,18 @@ import (
 
 // chatRequest is a request in the format of OpenAI's Chat Completions API.
 type chatRequest struct {
-	Messages      []chatMessage   `json:"messages"`
-	MaxTokens     *float64        `json:"max_tokens"`
-	Temperature   *float64        `json:"temperature"`
-	TopP          *float64        `json:"top_p"`
-	Stream        bool            `json:"stream"`
-	Tools         []chatTool      `json:"tools"`
-	ToolChoice    json.RawMessage `json:"tool_choice"`
-	StreamOptions json.RawMessage `json:"stream_options"`
+	Messages  []chatMessage `json:"messages"`
+	MaxTokens *float64      `json:"max_tokens"`
+	// MaxCompletionTokens and Effort are only for models that Copilot has on /responses
+	// alone.
+	MaxCompletionTokens *float64        `json:"max_completion_tokens"`
+	Effort              string          `json:"reasoning_effort"`
+	Temperature         *float64        `json:"temperature"`
+	TopP                *float64        `json:"top_p"`
+	Stream              bool            `json:"stream"`
+	Tools               []chatTool      `json:"tools"`
+	ToolChoice          json.RawMessage `json:"tool_choice"`
+	StreamOptions       json.RawMessage `json:"stream_options"`
 }
 
 // includesUsage ignores options that have another type.
@@ -55,22 +60,22 @@ type chatTool struct {
 	} `json:"function"`
 }
 
-// chatContent is text or a list of parts. Only parts with text are kept, so images
-// are lost, as in 0.9.0.
+// chatContent is text or a list of parts. Only text and images are kept.
 type chatContent struct {
-	texts  []string
+	parts  copilot.Blocks
 	isList bool
 }
 
 func (c *chatContent) UnmarshalJSON(data []byte) error {
 	if text, isText := asText(data); isText {
-		c.texts = []string{text}
+		c.parts = textBlocks(text)
 		return nil
 	}
 	var parts []struct {
-		Type    string  `json:"type"`
-		Text    *string `json:"text"`
-		Refusal *string `json:"refusal"`
+		Type    string          `json:"type"`
+		Text    *string         `json:"text"`
+		Refusal *string         `json:"refusal"`
+		Image   json.RawMessage `json:"image_url"`
 	}
 	if err := json.Unmarshal(data, &parts); err != nil {
 		return err
@@ -79,26 +84,41 @@ func (c *chatContent) UnmarshalJSON(data []byte) error {
 	for _, part := range parts {
 		switch {
 		case part.Type == "text" && part.Text != nil:
-			c.texts = append(c.texts, *part.Text)
+			c.parts = append(c.parts, textBlocks(*part.Text)...)
 		case part.Type == "refusal" && part.Refusal != nil:
-			c.texts = append(c.texts, *part.Refusal)
+			c.parts = append(c.parts, textBlocks(*part.Refusal)...)
+		case part.Type == "image_url":
+			image, _ := asObject(part.Image)
+			if url := textOf(image["url"]); url != "" {
+				c.parts = append(c.parts, copilot.Block{Type: "image", Source: toImageSource(url)})
+			}
 		}
 	}
 	return nil
 }
 
 func (c chatContent) blocks() copilot.Blocks {
-	if !c.isList && len(c.texts) == 0 {
+	if !c.isList && len(c.parts) == 0 {
 		return textBlocks("")
 	}
-	return textBlocks(c.texts...)
+	return c.parts
+}
+
+var inlineImage = regexp.MustCompile(`^data:([^;,]+);base64,`)
+
+func toImageSource(url string) *copilot.ImageSource {
+	inline := inlineImage.FindStringSubmatch(url)
+	if inline == nil {
+		return &copilot.ImageSource{Type: "url", URL: url}
+	}
+	return &copilot.ImageSource{Type: "base64", MediaType: inline[1], Data: url[len(inline[0]):]}
 }
 
 func (c chatContent) nonEmptyTexts() []string {
 	var texts []string
-	for _, text := range c.texts {
-		if text != "" {
-			texts = append(texts, text)
+	for _, part := range c.parts {
+		if part.Type == "text" && part.Text != "" {
+			texts = append(texts, part.Text)
 		}
 	}
 	return texts
@@ -115,10 +135,12 @@ func textBlocks(texts ...string) copilot.Blocks {
 // toAnthropic leaves the model for the caller to choose.
 func (r chatRequest) toAnthropic() (copilot.Request, error) {
 	request := copilot.Request{
-		MaxTokens:   r.MaxTokens,
-		Temperature: r.Temperature,
-		TopP:        r.TopP,
-		Stream:      r.Stream,
+		MaxTokens:           r.MaxTokens,
+		MaxCompletionTokens: r.MaxCompletionTokens,
+		ReasoningEffort:     r.Effort,
+		Temperature:         r.Temperature,
+		TopP:                r.TopP,
+		Stream:              r.Stream,
 	}
 	var system []string
 	for _, message := range r.Messages {
@@ -302,6 +324,8 @@ func toFinishReason(stopReason string) *string {
 		return new("length")
 	case "tool_use":
 		return new("tool_calls")
+	case "refusal":
+		return new("content_filter")
 	}
 	return nil
 }

@@ -23,18 +23,22 @@ type Request struct {
 	Tools       []Tool          `json:"tools,omitempty"`
 	ToolChoice  *ToolChoice     `json:"tool_choice,omitempty"`
 	Stream      bool            `json:"stream,omitempty"`
+
+	// These two are only for models that Copilot has on /responses alone.
+
+	MaxCompletionTokens *float64 `json:"max_completion_tokens,omitempty"` // with reasoning
+	ReasoningEffort     string   `json:"reasoning_effort,omitempty"`
 }
 
 type Message struct {
 	Role    string `json:"role"`
 	Content Blocks `json:"content"`
+	// isStructured is false for content that was missing or just text.
+	isStructured bool
 }
 
-// UnmarshalJSONFrom keeps roles such as "system" only for content that is just text.
-// 0.9.0 sends Copilot every list of blocks as the user's or the assistant's.
-//
-// It and the one of Blocks read from the decoder, because messages are most of a
-// request, and UnmarshalJSON would scan them again at each level.
+// UnmarshalJSONFrom and the one of Blocks read from the decoder, because messages are
+// most of a request, and UnmarshalJSON would scan them again at each level.
 func (m *Message) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 	var raw struct {
 		Role    string         `json:"role"`
@@ -43,16 +47,12 @@ func (m *Message) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 	if err := jsonv2.UnmarshalDecode(decoder, &raw); err != nil {
 		return err
 	}
-	*m = Message{Role: raw.Role, Content: raw.Content.blocks}
-	if raw.Content.isStructured && m.Role != "assistant" {
-		m.Role = "user"
-	}
+	*m = Message{Role: raw.Role, Content: raw.Content.blocks, isStructured: raw.Content.isStructured}
 	return nil
 }
 
 type messageContent struct {
-	blocks Blocks
-	// isStructured is false for content that is missing or just text.
+	blocks       Blocks
 	isStructured bool
 }
 
@@ -87,6 +87,8 @@ type Block struct {
 	Name  string          `json:"name,omitempty"`
 	Input json.RawMessage `json:"input,omitempty"`
 
+	Source *ImageSource `json:"source,omitempty"` // image
+
 	ToolUseID string `json:"tool_use_id,omitempty"` // tool_result
 	Content   Blocks `json:"content,omitempty"`
 }
@@ -102,9 +104,35 @@ func (b *Block) UnmarshalJSON(data []byte) error {
 	case "text", "tool_use", "tool_result":
 		type plainBlock Block // has no UnmarshalJSON
 		return json.Unmarshal(data, (*plainBlock)(b))
+	case "image":
+		var image struct {
+			Source *ImageSource `json:"source"`
+		}
+		_ = json.Unmarshal(data, &image) // Chat models never get the image.
+		*b = Block{Type: kind.Type, Source: image.Source}
+		return nil
 	}
 	*b = Block{Type: kind.Type}
 	return nil
+}
+
+// ImageSource is where an image comes from: "url", or "base64" with a media type.
+type ImageSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type,omitempty"`
+	Data      string `json:"data,omitempty"`
+	URL       string `json:"url,omitempty"`
+}
+
+// url returns "" for a source that Copilot cannot use, such as an uploaded file.
+func (s ImageSource) url() string {
+	switch s.Type {
+	case "url":
+		return s.URL
+	case "base64":
+		return "data:" + s.MediaType + ";base64," + s.Data
+	}
+	return ""
 }
 
 func (b Blocks) texts() []string {
@@ -213,11 +241,15 @@ func estimateInputTokens(request Request) int {
 }
 
 func systemText(system json.RawMessage) string {
+	return strings.Join(systemBlocks(system).texts(), "\n")
+}
+
+func systemBlocks(system json.RawMessage) Blocks {
 	var blocks Blocks
 	if len(system) == 0 || json.Unmarshal(system, &blocks) != nil {
-		return ""
+		return nil
 	}
-	return strings.Join(blocks.texts(), "\n")
+	return blocks
 }
 
 func estimateTokens(text string) int {

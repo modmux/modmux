@@ -1,6 +1,7 @@
 package copilot
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,7 +29,7 @@ type Model struct {
 // Answers reports whether the model answers at an endpoint, such as "/responses".
 func (m Model) Answers(endpoint string) bool {
 	if m.SupportedEndpoints == nil {
-		return endpoint == "/chat/completions"
+		return endpoint == chatEndpoint
 	}
 	return slices.Contains(m.SupportedEndpoints, endpoint)
 }
@@ -190,26 +191,54 @@ type ChatOptions struct {
 	// Copilot, instead of choosing a Claude model. "default" then means an OpenAI
 	// model.
 	PassUnknownNames bool
+	// KeepResponsesModel tries no other model if Copilot has the requested one only on
+	// /responses.
+	KeepResponsesModel bool
 }
 
 // chatCandidates returns the models to try for a chat, best first: the requested model
 // if Copilot has it, and then similar ones. Without a list, it is only the requested
 // model, in Copilot's spelling. There is always at least one.
-func (c *Client) chatCandidates(ctx context.Context, requested string, options ChatOptions) []string {
+func (c *Client) chatCandidates(ctx context.Context, requested string, options ChatOptions) []candidate {
 	const anyAge = math.MaxInt64
 	models, err := c.Models(ctx, anyAge)
 	if err != nil {
-		return []string{InCopilotSpelling(requested)}
+		return []candidate{{model: InCopilotSpelling(requested), endpoint: chatEndpoint}}
 	}
-	return chooseModels(requested, models, options)
+	listed := ListedID(requested, models)
+	var candidates []candidate
+	for _, id := range chooseModels(requested, listed, models, options) {
+		endpoint := chatEndpoint
+		if isOnlyOnResponses(id, models) {
+			endpoint = responsesEndpoint
+		}
+		candidates = append(candidates, candidate{
+			model:         id,
+			endpoint:      endpoint,
+			isReplacement: id != cmp.Or(listed, requested),
+		})
+	}
+	if options.KeepResponsesModel && candidates[0].endpoint == responsesEndpoint {
+		return candidates[:1]
+	}
+	return candidates
 }
 
-func chooseModels(requested string, models []Model, options ChatOptions) []string {
-	offered := filter(models, func(m Model) bool { return m.Answers("/chat/completions") })
+func isOnlyOnResponses(id string, models []Model) bool {
+	return slices.ContainsFunc(models, func(m Model) bool { return m.ID == id && m.Answers(responsesEndpoint) }) &&
+		!slices.ContainsFunc(models, func(m Model) bool { return m.ID == id && m.Answers(chatEndpoint) })
+}
+
+// AnswersChats reports whether modmux can use the model for a chat. It translates to the
+// Responses API if it has to.
+func (m Model) AnswersChats() bool { return m.Answers(chatEndpoint) || m.Answers(responsesEndpoint) }
+
+// chooseModels needs the requested model's ID in models, or "" if it is not there.
+func chooseModels(requested, listed string, models []Model, options ChatOptions) []string {
+	offered := filter(models, Model.AnswersChats)
 	if len(offered) == 0 {
 		offered = models
 	}
-	listed := ListedID(requested, offered)
 	similar := SimilarModels(requested, offered, listed)
 	switch {
 	case listed != "":

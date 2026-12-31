@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -35,7 +36,7 @@ func (g *Gateway) messages(c *call) answer {
 		return eventStream(func(client io.Writer) error {
 			for event, err := range g.copilot.Stream(c.ctx, request, copilot.ChatOptions{}) {
 				if err != nil {
-					return writeEvent(client, "error", newAnthropicError("service_error", err.Error(), ""))
+					return writeEvent(client, "error", newAnthropicError(anthropicTypeOf(err), err.Error(), ""))
 				}
 				if err := writeEvent(client, event.Type, event); err != nil {
 					return err
@@ -50,9 +51,20 @@ func (g *Gateway) messages(c *call) answer {
 		if c.ctx.Err() == nil {
 			fmt.Fprintln(os.Stderr, "A request to /v1/messages failed:", err)
 		}
-		return anthropicError(http.StatusServiceUnavailable, "service_error", err.Error(), "")
+		status := http.StatusServiceUnavailable
+		if failure := new(copilot.Failure); errors.As(err, &failure) {
+			status = failure.Status
+		}
+		return anthropicError(status, anthropicTypeOf(err), err.Error(), "")
 	}
 	return jsonAnswer(http.StatusOK, response)
+}
+
+func anthropicTypeOf(err error) string {
+	if failure := new(copilot.Failure); errors.As(err, &failure) {
+		return failure.AnthropicType()
+	}
+	return "service_error"
 }
 
 func writeEvent(client io.Writer, kind string, event any) error {

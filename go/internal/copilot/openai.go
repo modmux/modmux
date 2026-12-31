@@ -154,7 +154,8 @@ func toAssistantMessage(blocks Blocks) chatMessage {
 	return message
 }
 
-// toOtherMessages puts the results of tools before the text, as OpenAI's API needs.
+// toOtherMessages puts the results of tools before the text, as OpenAI's API needs. It
+// keeps roles such as "system" only for content that is just text.
 func toOtherMessages(message Message) []chatMessage {
 	var messages []chatMessage
 	for _, block := range message.Content {
@@ -167,7 +168,11 @@ func toOtherMessages(message Message) []chatMessage {
 		}
 	}
 	if texts := message.Content.texts(); len(texts) > 0 {
-		messages = append(messages, chatMessage{Role: message.Role, Content: strings.Join(texts, "\n")})
+		role := message.Role
+		if message.isStructured {
+			role = "user"
+		}
+		messages = append(messages, chatMessage{Role: role, Content: strings.Join(texts, "\n")})
 	}
 	return messages
 }

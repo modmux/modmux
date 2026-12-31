@@ -22,6 +22,10 @@ var likeGitHubsDocs = slices.Concat(
 	listed("lightweight", "gpt-5.4-nano", "gpt-6-luna", "claude-haiku-5.5"),
 )
 
+func modelsToTry(requested string, offered []Model, options ChatOptions) []string {
+	return chooseModels(requested, ListedID(requested, offered), offered, options)
+}
+
 func TestAMissingModelGetsASimilarOne(t *testing.T) {
 	for requested, want := range map[string]string{
 		"claude-sonnet-4-5":          "claude-sonnet-5.6",
@@ -46,7 +50,7 @@ func TestAMissingModelGetsASimilarOne(t *testing.T) {
 		"gpt-5.1-codex-max": "gpt-6.1-terra",
 		"o3":                "gpt-6.1-terra",
 	} {
-		if got := chooseModels(requested, likeGitHubsDocs, ChatOptions{}); got[0] != want {
+		if got := modelsToTry(requested, likeGitHubsDocs, ChatOptions{}); got[0] != want {
 			t.Errorf("%s: got %v, want %s", requested, got, want)
 		}
 	}
@@ -54,7 +58,7 @@ func TestAMissingModelGetsASimilarOne(t *testing.T) {
 
 func TestAModelThatIsThereIsNeverReplaced(t *testing.T) {
 	for _, model := range likeGitHubsDocs {
-		if got := chooseModels(model.ID, likeGitHubsDocs, ChatOptions{}); got[0] != model.ID {
+		if got := modelsToTry(model.ID, likeGitHubsDocs, ChatOptions{}); got[0] != model.ID {
 			t.Errorf("%s: got %v", model.ID, got)
 		}
 	}
@@ -112,7 +116,7 @@ func TestChooseModels(t *testing.T) {
 		{"unknown name, unknown models", "llama", listed("", "gemini", "mistral"), ChatOptions{}, []string{"gemini"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := chooseModels(test.requested, test.offered, test.options); !slices.Equal(got, test.want) {
+			if got := modelsToTry(test.requested, test.offered, test.options); !slices.Equal(got, test.want) {
 				t.Errorf("got %v, want %v", got, test.want)
 			}
 		})

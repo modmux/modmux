@@ -25,7 +25,7 @@ func (e endpoint) isAnsweredBy(model copilot.Model) bool {
 	if e == responsesEndpoint {
 		return model.Answers("/responses")
 	}
-	return model.Answers("/chat/completions")
+	return model.AnswersChats()
 }
 
 // resolvingTTL is how long a list of models is used to resolve the names of models.
