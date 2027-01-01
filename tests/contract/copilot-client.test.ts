@@ -1,4 +1,4 @@
-import { beforeEach, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import {
   eventStream,
   FAKE_GITHUB_TOKEN,
@@ -378,3 +378,24 @@ test("chatStream() - retries with fallback Claude model on model access error", 
   assertEquals(attemptedModels, ["claude-sonnet-4-6", "claude-sonnet-4-5"]);
   assertEquals(collectedTexts.includes("hello from fallback"), true);
 });
+
+test.each([
+  { id: "gpt-4.1" },
+  { id: "gpt-6.2-sol", supported_endpoints: ["/responses"] },
+])(
+  "chatStream() - stops Copilot if the client left before the first event, $id",
+  async (model) => {
+    const stopped = vi.fn();
+    stubCopilot({
+      models: [model],
+      answer: () => eventStream(new ReadableStream({ cancel: stopped })),
+    });
+    const client = new AbortController();
+    const events = await chatStream(makeProxyRequest({ model: model.id }), {
+      signal: client.signal,
+    });
+    client.abort();
+    await expect(events.next()).rejects.toThrow();
+    expect(stopped).toHaveBeenCalled();
+  },
+);

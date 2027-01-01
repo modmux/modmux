@@ -530,6 +530,7 @@ async function* readEvents(
   const cancel = () => void reader.cancel().catch(() => {});
   // Stops Copilot's answer even if fetch no longer watches the signal.
   signal?.addEventListener("abort", cancel);
+  if (signal?.aborted) cancel();
 
   const decoder = new TextDecoder();
   let unfinishedLine = "";

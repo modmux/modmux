@@ -542,9 +542,9 @@ async function* fromChatStream(
 ): AsyncGenerator<StreamEvent, void> {
   const reader = body.getReader();
   // Stops Copilot's answer even if fetch no longer watches the signal.
-  signal?.addEventListener("abort", () => {
-    reader.cancel().catch(() => {});
-  });
+  const cancel = () => void reader.cancel().catch(() => {});
+  signal?.addEventListener("abort", cancel);
+  if (signal?.aborted) cancel();
 
   let headerEmitted = false;
   let doneEmitted = false;
