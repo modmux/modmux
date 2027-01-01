@@ -271,7 +271,7 @@ describe("stops asking Copilot when the client disconnects", () => {
                   controller.error(signal.reason);
                 }),
             }),
-            { status: 503 },
+            { status: 403 },
           );
         },
       });

@@ -177,8 +177,12 @@ With `stream: true`, it is a stream of Server-Sent Events, such as
 
 ### Errors
 
-Errors from Copilot keep their HTTP status, except that "too many requests"
-(429) becomes 503. Modmux's own errors look like this:
+Errors from Copilot keep their HTTP status and text. See
+[when to try again](./openai-proxy.md#when-to-try-again). Here, Modmux leaves
+out a `Retry-After` of more than 60 seconds, because Codex would wait that long
+without saying why.
+
+Modmux's own errors look like this:
 
 ```json
 {

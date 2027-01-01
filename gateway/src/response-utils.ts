@@ -1,3 +1,5 @@
+import { CopilotError } from "../../providers/src/copilot-error.ts";
+import { TokenInvalidError } from "./errors.ts";
 import { openAIError } from "./openai-translate.ts";
 import type { ErrorResponse } from "./types.ts";
 
@@ -15,10 +17,14 @@ export const EVENT_STREAM_HEADERS: HeadersInit = {
   "Fastcgi-Buffering": "off",
 };
 
-export function jsonResponse(body: unknown, status = 200): Response {
+export function jsonResponse(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
   });
 }
 
@@ -55,4 +61,23 @@ export function openAIErrorResponse(
   code: string,
 ): Response {
   return jsonResponse(openAIErrorBody(message, type, code), status);
+}
+
+/** Stops clients, such as Claude Code, that repeat a 401 or 503 for minutes. */
+export const DO_NOT_RETRY = ["X-Should-Retry", "false"] as const;
+
+/** Whether requests keep failing until the user signs in again. */
+export function needsSignIn(err: unknown): boolean {
+  return (
+    err instanceof TokenInvalidError ||
+    (err instanceof CopilotError && err.status === 401)
+  );
+}
+
+/** The headers that tell a client whether and when to repeat a failed request. */
+export function retryHeaders(err: unknown): Record<string, string> {
+  if (needsSignIn(err)) return Object.fromEntries([DO_NOT_RETRY]);
+  return err instanceof CopilotError && err.retryAfter !== null
+    ? { "Retry-After": err.retryAfter }
+    : {};
 }

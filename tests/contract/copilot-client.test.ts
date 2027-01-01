@@ -213,40 +213,6 @@ test("chat() - gpt model 503 does not retry into Claude fallback", async () => {
 });
 
 // ---------------------------------------------------------------------------
-// Test: chat() falls back to next model when first model returns 503
-// ---------------------------------------------------------------------------
-
-test("chat() - falls back to next model when first returns 503", async () => {
-  const attemptedModels: string[] = [];
-  stubCopilot({
-    models: TEST_MODELS,
-    answer: async (request) => {
-      const body = await request.json();
-      attemptedModels.push(body.model);
-
-      if (attemptedModels.length === 1) {
-        // First model overloaded — triggers fallback to next candidate
-        return new Response("We're currently experiencing high demand", {
-          status: 503,
-        });
-      }
-
-      return makeChatResponse("fallback worked", "stop");
-    },
-  });
-
-  const result = await chat(
-    makeProxyRequest({ model: "claude-sonnet-4-6" }),
-    getTestOptions(),
-  );
-
-  assertEquals(attemptedModels[0], "claude-sonnet-4-6");
-  assertEquals(attemptedModels.length >= 2, true);
-  assertEquals(result.content[0].type, "text");
-  assertEquals((result.content[0] as TextContentBlock).text, "fallback worked");
-});
-
-// ---------------------------------------------------------------------------
 // Test: chat() retries with lower Claude model when Copilot denies access
 // ---------------------------------------------------------------------------
 
