@@ -1,5 +1,5 @@
 import { CopilotError } from "../../providers/src/copilot-error.ts";
-import { TokenInvalidError } from "./errors.ts";
+import { SubscriptionRequiredError, TokenInvalidError } from "./errors.ts";
 import { openAIError } from "./openai-translate.ts";
 import type { ErrorResponse } from "./types.ts";
 
@@ -66,10 +66,11 @@ export function openAIErrorResponse(
 /** Stops clients, such as Claude Code, that repeat a 401 or 503 for minutes. */
 export const DO_NOT_RETRY = ["X-Should-Retry", "false"] as const;
 
-/** Whether requests keep failing until the user signs in again. */
+/** Whether requests keep failing until the user signs in, or changes accounts. */
 export function needsSignIn(err: unknown): boolean {
   return (
     err instanceof TokenInvalidError ||
+    err instanceof SubscriptionRequiredError ||
     (err instanceof CopilotError && err.status === 401)
   );
 }

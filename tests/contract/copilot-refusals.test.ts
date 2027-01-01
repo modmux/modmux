@@ -104,19 +104,23 @@ describe.each(withAndWithoutStream([RESPONSES]))(
       expect(unavailable.headers.has("X-Should-Retry")).toBe(false);
     });
 
-    test("tells clients not to repeat a request without a valid sign-in", async () => {
-      stubCopilot({
-        models: MODELS,
-        beforeSetup: ({ url }) =>
-          url.endsWith("/token")
-            ? new Response("", { status: 401 })
-            : undefined,
-      });
-      const response = await ask(endpoint, stream);
-      expect(response.status).toBe(503);
-      expect(response.headers.get("X-Should-Retry")).toBe("false");
-      expect((await response.json()).error.message).toContain("GitHub did not");
-    });
+    test.each([
+      { status: 401, reason: "GitHub did not accept" },
+      { status: 403, reason: "cannot use Copilot" },
+    ])(
+      "tells clients not to repeat a request if GitHub answers the sign-in with $status",
+      async ({ status, reason }) => {
+        stubCopilot({
+          models: MODELS,
+          beforeSetup: ({ url }) =>
+            url.endsWith("/token") ? new Response("", { status }) : undefined,
+        });
+        const response = await ask(endpoint, stream);
+        expect(response.status).toBe(503);
+        expect(response.headers.get("X-Should-Retry")).toBe("false");
+        expect((await response.json()).error.message).toContain(reason);
+      },
+    );
 
     test("counts a refusal as an error", async () => {
       refuseWith(() => new Response("No", { status: 400 }));
