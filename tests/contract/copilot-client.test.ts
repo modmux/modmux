@@ -395,7 +395,7 @@ test.each([
       signal: client.signal,
     });
     client.abort();
-    await expect(events.next()).rejects.toThrow();
+    await expect(Array.fromAsync(events)).rejects.toThrow();
     expect(stopped).toHaveBeenCalled();
   },
 );
