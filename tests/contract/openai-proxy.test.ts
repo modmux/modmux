@@ -531,6 +531,36 @@ test("OpenAI /v1/chat/completions — stream that breaks ends with an error and 
   assertEquals(text.includes("[DONE]"), false);
 });
 
+test.each(["/v1/chat/completions", "/v1/messages"])(
+  "%s — stream ends with Copilot's message if the answer fails",
+  async (path) => {
+    const error = { message: "Out of capacity", code: "made_up" };
+    const failure = `data: ${JSON.stringify({ error })}\n\n`;
+    stubCopilot({
+      answer: () => eventStream(makeSSEChatChunk("Hi") + failure),
+    });
+    const text = await (await streamChat(path)).text();
+
+    assertStringIncludes(text, "Hi");
+    const lastEvent = text.trimEnd().split("\n\n").at(-1)!;
+    assertStringIncludes(lastEvent, '"message":"Out of capacity"');
+    assertEquals(/\[DONE\]|message_stop/.test(text), false);
+  },
+);
+
+test.each([
+  { path: "/v1/chat/completions", reason: '"finish_reason":"length"' },
+  { path: "/v1/messages", reason: '"stop_reason":"max_tokens"' },
+])(
+  "$path — stream says that the answer was cut off, without [DONE] from Copilot",
+  async ({ path, reason }) => {
+    stubCopilot({
+      answer: () => eventStream(makeSSEChatChunk("Hi", "length")),
+    });
+    assertStringIncludes(await (await streamChat(path)).text(), reason);
+  },
+);
+
 test("Anthropic /v1/messages — stream never includes [DONE]", async () => {
   stubCopilot({
     answer: () => eventStream(makeSSEChatChunk("Hi", "stop") + DONE),

@@ -251,7 +251,7 @@ export function fromResponsesAnswer(
 ): ProxyResponse {
   const answer = data as ResponsesAnswer;
   if (answer.status !== "completed" && answer.status !== "incomplete") {
-    throw failure(answer.error);
+    throw toCopilotError(answer.error);
   }
   const content = (answer.output ?? []).flatMap(toContentBlocks);
   return {
@@ -317,7 +317,9 @@ function toUsage(usage: ResponsesAnswer["usage"]): ProxyResponse["usage"] {
 }
 
 /** The error for a failure that Copilot reports with HTTP status 200. */
-function failure(error: ResponsesFailure | null | undefined): CopilotError {
+export function toCopilotError(
+  error: ResponsesFailure | null | undefined,
+): CopilotError {
   const code = error?.code ?? null;
   return new CopilotError(
     failureStatus(code),
@@ -510,9 +512,9 @@ export async function* fromResponsesStream(
       }
       case "response.failed":
       case "response.cancelled":
-        throw failure(event.response?.error);
+        throw toCopilotError(event.response?.error);
       case "error":
-        throw failure(event.error ?? event);
+        throw toCopilotError(event.error ?? event);
     }
   }
   signal?.throwIfAborted();
