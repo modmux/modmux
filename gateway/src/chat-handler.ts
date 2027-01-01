@@ -6,6 +6,7 @@ import {
   openAIToAnthropic,
 } from "./openai-translate.ts";
 import {
+  openAIFailureResponse,
   parseOpenAIRequestBody,
   resolveOpenAIModelCandidates,
   toOpenAIFailure,
@@ -13,7 +14,7 @@ import {
 } from "./openai-handler-utils.ts";
 import { isNonEmptyArray } from "./request-utils.ts";
 import { jsonResponse, openAIErrorResponse } from "./response-utils.ts";
-import type { OpenAIChatRequest, ProxyRequest } from "./types.ts";
+import type { OpenAIChatRequest, ProxyRequest, StreamEvent } from "./types.ts";
 import { eventStreamResponse } from "./event-stream.ts";
 import { detectAgentHint } from "./agent-hint.ts";
 
@@ -61,31 +62,29 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
     ...(strategy === "family-fallback" && { reasoning_effort: undefined }),
   };
 
-  if (anthropicReq.stream) {
-    const includeUsage = openAIReq.stream_options?.include_usage === true;
-    return eventStreamResponse(
-      streamChunks(anthropicReq, includeUsage, options),
-    );
-  }
-
   try {
+    if (anthropicReq.stream) {
+      const events = await chatStream(anthropicReq, options);
+      const includeUsage = openAIReq.stream_options?.include_usage === true;
+      return await eventStreamResponse(
+        toChunks(events, resolvedModel, includeUsage),
+      );
+    }
     const anthropicResp = await chat(anthropicReq, options);
-    const openAIResp = anthropicToOpenAI(anthropicResp, resolvedModel);
-    return jsonResponse(openAIResp);
+    return jsonResponse(anthropicToOpenAI(anthropicResp, resolvedModel));
   } catch (err) {
-    const { status, body } = toOpenAIFailure(err);
-    return jsonResponse(body, status);
+    return openAIFailureResponse(err);
   }
 }
 
-async function* streamChunks(
-  request: ProxyRequest,
+async function* toChunks(
+  events: AsyncGenerator<StreamEvent, void>,
+  model: string,
   includeUsage: boolean,
-  options: ChatOptions,
 ): AsyncGenerator<string, void> {
-  const state = makeStreamState(request.model, { includeUsage });
+  const state = makeStreamState(model, { includeUsage });
   try {
-    for await (const event of chatStream(request, options)) {
+    for await (const event of events) {
       const chunk = anthropicStreamEventToOpenAI(event, state);
       if (chunk) yield chunk;
     }

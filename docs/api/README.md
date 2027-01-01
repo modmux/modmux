@@ -79,11 +79,8 @@ OpenAI-compatible endpoints return:
 }
 ```
 
-If Copilot refuses a request to `/v1/messages` or `/v1/chat/completions`, Modmux
-does not use these shapes. It sends a normal answer with HTTP status 200, whose
-text starts with `Error:` and says why. For
-[newer OpenAI models](./openai-proxy.md#newer-openai-models), it does use these
-shapes, with Copilot's HTTP status.
+If Copilot refuses a request, you get its HTTP status and one of these shapes.
+See [when to try again](./openai-proxy.md#when-to-try-again).
 
 ## Related docs
 

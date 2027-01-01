@@ -444,11 +444,6 @@ test.each([
     contains: '"finish_reason":"tool_calls"',
   },
   { ending: "the answer is empty", answer: () => eventStream(DONE) },
-  {
-    ending: "Copilot refuses the request",
-    answer: () => new Response("No", { status: 400 }),
-    contains: "HTTP 400",
-  },
 ])(
   "OpenAI /v1/chat/completions — stream ends with one [DONE] when $ending",
   async ({ answer, contains = '"finish_reason":"stop"' }) => {
@@ -912,7 +907,7 @@ test.runIf(canSignOut)(
       messages: [{ role: "user", content: "ping" }],
       stream: true,
     });
-    assertEquals(res.status, 200);
+    assertEquals(res.status, 503);
     assertStringIncludes(await res.text(), '"code":"service_unavailable"');
   },
 );

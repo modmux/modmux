@@ -16,7 +16,8 @@ import {
   validateConfig,
   verifyAgentConfig,
 } from "@modmux/gateway";
-import { DEFAULT_CONFIG } from "@modmux/gateway";
+import { DEFAULT_CONFIG, handleRequest } from "@modmux/gateway";
+import { stubCopilot } from "../support/copilot.ts";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -503,7 +504,7 @@ test("configureAgent throws on unknown agent name", async () => {
 
 /** Serves in place of the daemon, and returns the port. */
 async function startProxy(
-  handler: (request: Request) => Response,
+  handler: (request: Request) => Response | Promise<Response>,
 ): Promise<number> {
   const { port, stop } = await serveHttp({
     hostname: "127.0.0.1",
@@ -513,6 +514,26 @@ async function startProxy(
   onTestFinished(stop);
   return port;
 }
+
+test.each([
+  { copilot: "answers", refusal: null, valid: true },
+  { copilot: "refuses", refusal: { status: 403 }, valid: false },
+])(
+  "validateConfig returns $valid if Copilot $copilot",
+  async ({ refusal, valid }) => {
+    stubCopilot({
+      answer: () =>
+        refusal
+          ? new Response("No", refusal)
+          : Response.json({
+              choices: [{ message: { content: "pong" } }],
+              usage: { prompt_tokens: 1, completion_tokens: 1 },
+            }),
+    });
+    const port = await startProxy(handleRequest);
+    assertEquals(await validateConfig(port), valid);
+  },
+);
 
 test("validateConfig returns true against running daemon", async () => {
   const requests: string[] = [];

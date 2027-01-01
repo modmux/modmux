@@ -127,6 +127,8 @@ If your running port is not `11435`, replace it with the port from
 
 - If requests fail, check `modmux status` first.
 - If your sign-in expired, run `modmux auth login`.
+- If you get an error, its `message` says why, and its HTTP status
+  [whether to try again](./api/openai-proxy.md#when-to-try-again).
 - If your tool cannot connect, verify it is using `127.0.0.1` and the active
   port from `modmux status`.
 

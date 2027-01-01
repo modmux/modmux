@@ -206,10 +206,14 @@ curl -X POST http://127.0.0.1:11435/v1/chat/completions \
 
 If `modmux status` shows a different port, use that port instead.
 
-If the answer's text starts with `Error:`, Copilot refused the request, and the
-text says why. `/v1/messages` and `/v1/chat/completions` send such an answer
-with the HTTP status 200, except for
-[newer OpenAI models](./api/openai-proxy.md#newer-openai-models).
+If the answer is an `error`, its `message` says why. The HTTP status tells you
+what to do:
+
+- **400, 403 or 404:** Copilot refused the request, for example because your
+  account cannot use the model.
+- **401:** Copilot did not accept your sign-in. Run `modmux auth login`.
+- **429:** too many requests. Wait before you try again.
+- **503:** Copilot is not available, or Modmux could not use your sign-in.
 
 ## `Usage: Not available`
 

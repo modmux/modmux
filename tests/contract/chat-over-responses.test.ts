@@ -447,9 +447,10 @@ describe.each([CHAT, MESSAGES])("%s reports errors", (path) => {
   test("before a stream starts", async () => {
     copilotSends(() => new Response("Bad thing", { status: 400 }));
     const response = await post(path, { stream: true });
-    expect(dataLines(await response.text())).toMatchObject([
-      { error: { type: "invalid_request_error", message: "Bad thing" } },
-    ]);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: { type: "invalid_request_error", message: "Bad thing" },
+    });
   });
 });
 
