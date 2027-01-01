@@ -537,7 +537,7 @@ test.each(["/v1/chat/completions", "/v1/messages"])(
     const error = { message: "Out of capacity", code: "made_up" };
     const failure = `data: ${JSON.stringify({ error })}\n\n`;
     stubCopilot({
-      answer: () => eventStream(makeSSEChatChunk("Hi") + failure),
+      answer: () => eventStream(makeSSEChatChunk("Hi") + failure + DONE.trim()),
     });
     const text = await (await streamChat(path)).text();
 

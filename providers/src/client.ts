@@ -718,7 +718,7 @@ async function* fromChatStream(
     yield* processLine(unfinishedLine);
   } catch (err) {
     // The connection can break between the last line and its newline.
-    yield* processLine(unfinishedLine);
+    if (!(err instanceof CopilotError)) yield* processLine(unfinishedLine);
     throw err;
   } finally {
     reader.cancel().catch(() => {});
