@@ -349,8 +349,7 @@ The model `auto` lets Modmux choose. It is off by default: set
 
 ### Service Errors
 
-For example, when nobody is signed in. The HTTP status is 503. With
-`stream: true`, it is 200, and the error comes as an `error` event.
+For example, when nobody is signed in. The HTTP status is 503.
 
 ```json
 {
@@ -365,13 +364,12 @@ For example, when nobody is signed in. The HTTP status is 503. With
 
 ### Errors from Copilot
 
-If Copilot refuses the request, the HTTP status is 200, and the text of the
-answer starts with `Error:`. The `stop_reason` is `null`, or `end_turn` with
-`stream: true`. An answer that Copilot filtered can also have `null`.
+If Copilot refuses the request, you get its HTTP status and its message in the
+format above, also with `stream: true`. If the answer fails after it has
+started, the error comes as an `error` event.
 
-For [newer OpenAI models](./openai-proxy.md#newer-openai-models), you get
-Copilot's HTTP status and an error in the format above. With `stream: true`, the
-status is 200, and the error comes as an `error` event.
+Modmux tells clients [when to try again](./openai-proxy.md#when-to-try-again) as
+on the OpenAI endpoints.
 
 ## cURL Examples
 

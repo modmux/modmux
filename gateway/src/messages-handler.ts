@@ -11,15 +11,20 @@ import {
   isRecord,
   readJsonBody,
 } from "./request-utils.ts";
-import { errorResponse, jsonResponse } from "./response-utils.ts";
+import { errorResponse, jsonResponse, retryHeaders } from "./response-utils.ts";
 import { eventStreamResponse } from "./event-stream.ts";
 import { toStreamEvent } from "./transform.ts";
-import type { Message, ProxyRequest } from "./types.ts";
+import type {
+  ErrorResponse,
+  Message,
+  ProxyRequest,
+  StreamEvent,
+} from "./types.ts";
 import { validateRequest } from "./types.ts";
 import { DEFAULT_CONFIG, loadConfig } from "./store.ts";
 import { resolveAutoModel } from "./auto-router.ts";
 import { detectAgentHint } from "./agent-hint.ts";
-import { log } from "./log.ts";
+import { log, summarizeLogText } from "./log.ts";
 
 export async function handleMessages(req: Request): Promise<Response> {
   const body = await readJsonBody(req);
@@ -77,32 +82,36 @@ export async function handleMessages(req: Request): Promise<Response> {
     request = { ...request, model: decision.resolvedModel };
   }
 
-  if (request.stream) {
-    return eventStreamResponse(streamEvents(request, req.signal));
-  }
-
   try {
-    const response = await chat(request, { signal: req.signal });
-    return jsonResponse(response);
-  } catch (err) {
-    if (!req.signal.aborted) {
-      console.error("Request Chat Error:", "400", err);
-    }
-    if (err instanceof CopilotError) {
-      return errorResponse(
-        err.status,
-        anthropicErrorType(err),
-        err.message,
-        null,
+    const options = { signal: req.signal };
+    if (request.stream) {
+      return await eventStreamResponse(
+        toServerSentEvents(await chatStream(request, options)),
       );
     }
-    return errorResponse(
-      503,
-      "service_error",
-      err instanceof Error ? err.message : "Copilot unavailable",
-      null,
-    );
+    return jsonResponse(await chat(request, options));
+  } catch (err) {
+    const status = err instanceof CopilotError ? err.status : 503;
+    const errorBody = toErrorBody(err);
+    if (!req.signal.aborted) {
+      await log("warn", "messages: request failed", {
+        status,
+        message: summarizeLogText(errorBody.error.message),
+      });
+    }
+    return jsonResponse(errorBody, status, retryHeaders(err));
   }
+}
+
+function toErrorBody(err: unknown): ErrorResponse {
+  return {
+    type: "error",
+    error: {
+      type: anthropicErrorType(err),
+      message: err instanceof Error ? err.message : "Copilot unavailable",
+      param: null,
+    },
+  };
 }
 
 function anthropicErrorType(err: unknown): string {
@@ -111,24 +120,13 @@ function anthropicErrorType(err: unknown): string {
     : "service_error";
 }
 
-async function* streamEvents(
-  request: ProxyRequest,
-  signal: AbortSignal,
+async function* toServerSentEvents(
+  events: AsyncGenerator<StreamEvent, void>,
 ): AsyncGenerator<string, void> {
   try {
-    for await (const event of chatStream(request, { signal })) {
-      yield toStreamEvent(event);
-    }
+    for await (const event of events) yield toStreamEvent(event);
   } catch (err) {
-    const errorEvent = {
-      type: "error",
-      error: {
-        type: anthropicErrorType(err),
-        message: err instanceof Error ? err.message : "Internal server error",
-        param: null,
-      },
-    };
-    yield `event: error\ndata: ${JSON.stringify(errorEvent)}\n\n`;
+    yield `event: error\ndata: ${JSON.stringify(toErrorBody(err))}\n\n`;
   }
 }
 

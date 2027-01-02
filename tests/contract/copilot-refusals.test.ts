@@ -53,7 +53,7 @@ const withAndWithoutStream = (endpoints: Endpoint[]) =>
     { ...endpoint, stream: true },
   ]);
 
-describe.each(withAndWithoutStream([RESPONSES]))(
+describe.each(withAndWithoutStream(ENDPOINTS))(
   "$path, stream: $stream",
   ({ stream, ...endpoint }) => {
     test.each([

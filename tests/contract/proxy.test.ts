@@ -103,7 +103,7 @@ test("POST /v1/messages - model:auto disabled returns 400", async () => {
   assert(typeof body.error.message === "string");
 });
 
-// /v1/messages — streaming: always returns SSE headers (errors sent in stream body)
+// /v1/messages — streaming
 
 test("POST /v1/messages - streaming returns SSE headers", async () => {
   stubCopilot({ answer: () => eventStream("data: [DONE]\n\n") });
@@ -139,7 +139,7 @@ test.runIf(canSignOut)(
 );
 
 test.runIf(canSignOut)(
-  "POST /v1/messages - streaming sends an error event when signed out",
+  "POST /v1/messages - streaming returns 503 when signed out",
   async () => {
     const { port } = await startSignedOutGateway();
     baseUrl = `http://127.0.0.1:${port}`;
@@ -147,10 +147,8 @@ test.runIf(canSignOut)(
       ...VALID_MESSAGE_BODY,
       stream: true,
     });
-    assertEquals(res.status, 200);
-    const text = await res.text();
-    assertStringIncludes(text, "event: error");
-    assertStringIncludes(text, '"type":"service_error"');
+    assertEquals(res.status, 503);
+    assertStringIncludes(await res.text(), '"type":"service_error"');
   },
 );
 

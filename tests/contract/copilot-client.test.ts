@@ -1,4 +1,4 @@
-import { beforeEach, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import {
   eventStream,
   FAKE_GITHUB_TOKEN,
@@ -135,81 +135,6 @@ test("chat() - system field is prepended as { role: 'system' } message", async (
   assertEquals(messages[0].content, "You are a helpful assistant.");
   assertEquals(messages[1].role, "user");
   assertEquals(messages[1].content, "Hi");
-});
-
-// ---------------------------------------------------------------------------
-// Test: chat() — 401 response → authentication_error in ProxyResponse
-// ---------------------------------------------------------------------------
-
-test("chat() - 401 response → authentication_error content", async () => {
-  stubCopilot({
-    models: TEST_MODELS,
-    answer: () => new Response("Unauthorized", { status: 401 }),
-  });
-
-  const result = await chat(makeProxyRequest(), getTestOptions());
-  assertEquals(result.content[0].type, "text");
-  assertEquals(
-    (result.content[0] as TextContentBlock).text
-      .toLowerCase()
-      .includes("authentication") ||
-      (result.content[0] as TextContentBlock).text.includes("401"),
-    true,
-  );
-});
-
-// ---------------------------------------------------------------------------
-// Test: chat() — 503 response → overloaded_error in ProxyResponse
-// ---------------------------------------------------------------------------
-
-test("chat() - 503 response → overloaded_error content", async () => {
-  stubCopilot({
-    models: TEST_MODELS,
-    answer: () => new Response("Service Unavailable", { status: 503 }),
-  });
-
-  const result = await chat(makeProxyRequest(), getTestOptions());
-  assertEquals(result.content[0].type, "text");
-  assertEquals(
-    (result.content[0] as TextContentBlock).text
-      .toLowerCase()
-      .includes("overloaded") ||
-      (result.content[0] as TextContentBlock).text.includes("503"),
-    true,
-  );
-});
-
-// ---------------------------------------------------------------------------
-// Test: chat() does not cross vendor families when retrying GPT models
-// ---------------------------------------------------------------------------
-
-test("chat() - gpt model 503 does not retry into Claude fallback", async () => {
-  const attemptedModels: string[] = [];
-  stubCopilot({
-    models: TEST_MODELS,
-    answer: async (request) => {
-      const body = await request.json();
-      attemptedModels.push(body.model);
-      return new Response("We're currently experiencing high demand", {
-        status: 503,
-      });
-    },
-  });
-
-  const result = await chat(
-    makeProxyRequest({ model: "gpt-4.1" }),
-    getTestOptions(),
-  );
-
-  assertEquals(attemptedModels, ["gpt-4.1"]);
-  assertEquals(result.content[0].type, "text");
-  assertEquals(
-    (result.content[0] as TextContentBlock).text
-      .toLowerCase()
-      .includes("overloaded") ||
-      (result.content[0] as TextContentBlock).text.includes("503"),
-    true,
-  );
 });
 
 // ---------------------------------------------------------------------------
@@ -352,7 +277,7 @@ test("chatStream() - emits message_start, content_block_start, deltas, and stop 
   const collectedTypes: string[] = [];
   const collectedTexts: string[] = [];
 
-  const events: AsyncIterable<StreamEvent> = chatStream(
+  const events: AsyncIterable<StreamEvent> = await chatStream(
     makeProxyRequest({ stream: true }),
     getTestOptions(),
   );
@@ -436,7 +361,7 @@ test("chatStream() - retries with fallback Claude model on model access error", 
 
   const collectedTexts: string[] = [];
 
-  const events: AsyncIterable<StreamEvent> = chatStream(
+  const events: AsyncIterable<StreamEvent> = await chatStream(
     makeProxyRequest({ model: "claude-sonnet-4-6", stream: true }),
     getTestOptions(),
   );
@@ -453,3 +378,24 @@ test("chatStream() - retries with fallback Claude model on model access error", 
   assertEquals(attemptedModels, ["claude-sonnet-4-6", "claude-sonnet-4-5"]);
   assertEquals(collectedTexts.includes("hello from fallback"), true);
 });
+
+test.each([
+  { id: "gpt-4.1" },
+  { id: "gpt-6.2-sol", supported_endpoints: ["/responses"] },
+])(
+  "chatStream() - stops Copilot if the client left before the first event, $id",
+  async (model) => {
+    const stopped = vi.fn();
+    stubCopilot({
+      models: [model],
+      answer: () => eventStream(new ReadableStream({ cancel: stopped })),
+    });
+    const client = new AbortController();
+    const events = await chatStream(makeProxyRequest({ model: model.id }), {
+      signal: client.signal,
+    });
+    client.abort();
+    await expect(Array.fromAsync(events)).rejects.toThrow();
+    expect(stopped).toHaveBeenCalled();
+  },
+);

@@ -19,7 +19,7 @@ import {
   type ToolChoice,
   VSCODE_VERSION,
 } from "./types.ts";
-import { CopilotError, statusToAnthropicError } from "./copilot-error.ts";
+import { CopilotError } from "./copilot-error.ts";
 import {
   type ModelCandidate,
   type ResolveModelOptions,
@@ -241,13 +241,10 @@ function isModelNotSupported(status: number, errorBody: string): boolean {
   );
 }
 
-interface ModelAttemptResult {
-  ok: boolean;
-  /** Where the last request went, which decides the form of the answer. */
+interface AcceptedRequest {
+  /** Where the request went, which decides the form of the answer. */
   endpoint: ModelCandidate["endpoint"];
-  response?: Response;
-  status: number;
-  errorBody: string;
+  response: Response;
 }
 
 /**
@@ -304,16 +301,13 @@ function toCopilotRequest(
   };
 }
 
-/**
- * @throws {CopilotError} if Copilot refuses every model and has the first one
- * only on /responses.
- */
+/** @throws {CopilotError} if Copilot refuses the request. */
 async function postWithModelFallback(
   request: ProxyRequest,
   stream: boolean,
   copilotToken: string,
   opts?: ChatOptions,
-): Promise<ModelAttemptResult> {
+): Promise<AcceptedRequest> {
   const resolved = await resolveModelCandidates(request.model, {
     token: opts?.token,
     passUnknownNames: opts?.passUnknownNames,
@@ -322,9 +316,7 @@ async function postWithModelFallback(
     opts?.keepResponsesModel && resolved[0].endpoint === "/responses";
   const candidates = mustKeepModel ? [resolved[0]] : resolved;
 
-  for (let index = 0; index < candidates.length; index++) {
-    const candidate = candidates[index];
-    const { endpoint } = candidate;
+  for (const [index, candidate] of candidates.entries()) {
     const send = (token: string) => {
       const { url, headers, body } = toCopilotRequest(
         request,
@@ -341,41 +333,16 @@ async function postWithModelFallback(
     };
     const response = await sendWithToken(copilotToken, send, opts);
 
-    if (response.ok) {
-      return {
-        ok: true,
-        endpoint,
-        response,
-        status: response.status,
-        errorBody: "",
-      };
-    }
+    if (response.ok) return { endpoint: candidate.endpoint, response };
 
     const errorBody = await response.text().catch(() => "");
-    const canRetry =
+    opts?.signal?.throwIfAborted();
+    const canTryAnother =
       index < candidates.length - 1 &&
       shouldTryAnotherModel(response.status, errorBody);
-    if (canRetry) {
-      continue;
-    }
-
-    if (candidates[0].endpoint === "/responses") {
-      throw CopilotError.fromResponse(response, errorBody);
-    }
-    return {
-      ok: false,
-      endpoint,
-      status: response.status,
-      errorBody,
-    };
+    if (!canTryAnother) throw CopilotError.fromResponse(response, errorBody);
   }
-
-  return {
-    ok: false,
-    endpoint: "/chat/completions",
-    status: 503,
-    errorBody: "No compatible Copilot model available",
-  };
+  throw new CopilotError(503, "No compatible Copilot model available");
 }
 
 // ---------------------------------------------------------------------------
@@ -465,11 +432,9 @@ export interface ChatOptions extends ResolveModelOptions {
 }
 
 /**
- * Asks Copilot for an answer. If it refuses a chat model, that is the text of
- * the answer.
+ * Asks Copilot for an answer.
  *
- * @throws {CopilotError} if it refuses a model that it has only on /responses,
- * or if the answer of such a model fails.
+ * @throws {CopilotError} if Copilot refuses the request, or its answer fails.
  */
 export async function chat(
   request: ProxyRequest,
@@ -477,44 +442,18 @@ export async function chat(
 ): Promise<ProxyResponse> {
   const copilotToken = await getToken({ getGitHubToken: opts?.getGitHubToken });
 
-  const result = await postWithModelFallback(
+  const { endpoint, response } = await postWithModelFallback(
     request,
     false,
     copilotToken.token,
     opts,
   );
 
-  if (!result.ok) {
-    const errorType = statusToAnthropicError(result.status);
-    return {
-      id: generateMessageId(),
-      type: "message",
-      role: "assistant",
-      content: [
-        {
-          type: "text",
-          text: `Error: ${errorType} (HTTP ${result.status})${
-            result.errorBody ? ` — ${result.errorBody}` : ""
-          }`,
-        },
-      ],
-      model: request.model,
-      stop_reason: null,
-      stop_sequence: null,
-      usage: {
-        input_tokens: 0,
-        output_tokens: 0,
-        cache_read_input_tokens: 0,
-        cache_creation_input_tokens: 0,
-      },
-    };
+  if (endpoint === "/responses") {
+    return fromResponsesAnswer(await response.json(), request.model);
   }
 
-  if (result.endpoint === "/responses") {
-    return fromResponsesAnswer(await result.response!.json(), request.model);
-  }
-
-  const data = (await result.response!.json()) as OpenAIChatResponse;
+  const data = (await response.json()) as OpenAIChatResponse;
   const choice = data.choices[0];
 
   const contentBlocks: ContentBlock[] = [];
@@ -565,87 +504,47 @@ export async function chat(
 // ---------------------------------------------------------------------------
 
 /**
- * Streams Copilot's answer. It reads from Copilot only when the caller asks for
- * the next event. A caller that stops early must call `return()`, as `for await`
- * does, which stops the request to Copilot. Errors are as for {@link chat}.
+ * Asks Copilot for a streamed answer, and resolves once Copilot accepts the
+ * request. The events are read from Copilot only when the caller asks for them.
+ * A caller that stops early must call `return()`, as `for await` does, or abort
+ * the signal, which stops the request to Copilot.
+ *
+ * @throws {CopilotError} if Copilot refuses the request. The events throw one if
+ * the answer fails.
  */
-export async function* chatStream(
+export async function chatStream(
   request: ProxyRequest,
   opts?: ChatOptions,
-): AsyncGenerator<StreamEvent, void> {
+): Promise<AsyncGenerator<StreamEvent, void>> {
   const copilotToken = await getToken({ getGitHubToken: opts?.getGitHubToken });
 
-  const result = await postWithModelFallback(
+  const { endpoint, response } = await postWithModelFallback(
     request,
     true,
     copilotToken.token,
     opts,
   );
 
-  if (!result.ok) {
-    // Emit a minimal stream with the error, then close
-    const errorType = statusToAnthropicError(result.status);
-    const messageId = generateMessageId();
-
-    yield {
-      type: "message_start",
-      message: {
-        id: messageId,
-        type: "message",
-        role: "assistant",
-        model: request.model,
-        usage: {
-          input_tokens: 0,
-          output_tokens: 0,
-          cache_read_input_tokens: 0,
-          cache_creation_input_tokens: 0,
-        },
-      },
-    };
-    yield {
-      type: "content_block_start",
-      index: 0,
-      content_block: { type: "text" },
-    };
-    yield {
-      type: "content_block_delta",
-      index: 0,
-      delta: {
-        type: "text_delta",
-        text: `Error: ${errorType} (HTTP ${result.status})${
-          result.errorBody ? ` — ${result.errorBody}` : ""
-        }`,
-      },
-    };
-    yield { type: "content_block_stop", index: 0 };
-    yield {
-      type: "message_delta",
-      usage: {
-        input_tokens: 0,
-        output_tokens: 0,
-        cache_read_input_tokens: 0,
-        cache_creation_input_tokens: 0,
-      },
-      delta: { type: "stop_reason", stop_reason: "end_turn" },
-    };
-    yield { type: "message_stop" };
-    return;
-  }
-
-  if (result.endpoint === "/responses") {
-    yield* fromResponsesStream(result.response!.body!, {
+  if (endpoint === "/responses") {
+    return fromResponsesStream(response.body!, {
       model: request.model,
       estimatedInputTokens: estimateInputTokens(request),
       signal: opts?.signal,
     });
-    return;
   }
+  return fromChatStream(response.body!, request, opts?.signal);
+}
 
-  const reader = result.response!.body!.getReader();
+async function* fromChatStream(
+  body: ReadableStream<Uint8Array<ArrayBuffer>>,
+  request: ProxyRequest,
+  signal?: AbortSignal,
+): AsyncGenerator<StreamEvent, void> {
+  const reader = body.getReader();
   // Stops Copilot's answer even if fetch no longer watches the signal.
-  opts?.signal?.addEventListener("abort", () => {
-    reader.cancel().catch(() => {});
-  });
+  const cancel = () => void reader.cancel().catch(() => {});
+  signal?.addEventListener("abort", cancel);
+  if (signal?.aborted) cancel();
 
   let headerEmitted = false;
   let doneEmitted = false;
@@ -822,7 +721,7 @@ export async function* chatStream(
   } finally {
     reader.cancel().catch(() => {});
   }
-  opts?.signal?.throwIfAborted();
+  signal?.throwIfAborted();
 
   // Flush if [DONE] was never received
   yield* emitHeader();
@@ -852,8 +751,7 @@ export async function proxyResponses(
     ? opts.candidateModels
     : [requestedModel];
 
-  for (let index = 0; index < candidates.length; index++) {
-    const candidate = candidates[index];
+  for (const [index, candidate] of candidates.entries()) {
     const send = (token: string) =>
       fetchWithRetry(COPILOT_RESPONSES_URL, {
         method: "POST",

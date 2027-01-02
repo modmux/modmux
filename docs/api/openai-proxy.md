@@ -355,8 +355,6 @@ the answer. For these models:
 - **Reasoning:** it is not in the answer, and the model does not get it back
   with the result of a tool.
 - **Refusals:** they are normal text in the answer.
-- **Errors:** they have Copilot's HTTP status, see
-  [below](#errors-from-copilot).
 
 ## Error Responses
 
@@ -374,9 +372,7 @@ the answer. For these models:
 
 ### Service Error
 
-For example, when nobody is signed in. The HTTP status is 503. With
-`stream: true`, it is 200, and the error comes as a `data:` line without
-`[DONE]` after it.
+For example, when nobody is signed in. The HTTP status is 503.
 
 ```json
 {
@@ -390,13 +386,11 @@ For example, when nobody is signed in. The HTTP status is 503. With
 
 ### Errors from Copilot
 
-If Copilot refuses the request, the HTTP status is 200, and the text of the
-answer starts with `Error:`. The `finish_reason` is `null`, or `stop` with
-`stream: true`. An answer that Copilot filtered can also have `null`.
+If Copilot refuses the request, you get its HTTP status and its message in the
+format above, also with `stream: true`. `code` is Copilot's own, if it sent one.
 
-For [newer OpenAI models](#newer-openai-models), you get Copilot's HTTP status
-and an error in the format above. With `stream: true`, the status is 200, and
-the error comes as a `data:` line without `[DONE]` after it.
+If the answer fails after it has started, the error comes as a `data:` line
+without `[DONE]` after it.
 
 ### When to try again
 

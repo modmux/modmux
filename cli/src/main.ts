@@ -405,7 +405,7 @@ async function cmdConfigure(agentName: string | undefined): Promise<void> {
   console.log(
     isValid
       ? `${agentName} configured.`
-      : `${agentName} configured, but validation failed: proxy may not be running.`,
+      : `${agentName} configured, but validation failed: proxy may not be running, or Copilot refused the test message.`,
   );
   if (agentName === "codex") console.log(HOW_CODEX_CHOOSES_A_MODEL);
   if (!isValid) exit(2);
