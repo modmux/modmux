@@ -709,7 +709,7 @@ test("OpenAI /v1/responses — streaming includes function call argument events"
   assertStringIncludes(text, "data: [DONE]");
 });
 
-test("OpenAI /v1/responses — retries same-family fallback model on 503", async () => {
+test("OpenAI /v1/responses — tries a similar model if Copilot does not support the first", async () => {
   const attemptedModels: string[] = [];
   stubCopilot({
     models: [
@@ -734,8 +734,8 @@ test("OpenAI /v1/responses — retries same-family fallback model on 503", async
       attemptedModels.push(body.model);
 
       if (attemptedModels.length === 1) {
-        return new Response("We're currently experiencing high demand", {
-          status: 503,
+        return new Response("The requested model is not supported", {
+          status: 400,
           headers: { "Content-Type": "text/plain" },
         });
       }

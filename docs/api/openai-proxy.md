@@ -312,10 +312,10 @@ If there is no model of that kind, you get the newest Sonnet or versatile OpenAI
 model. Modmux chooses a preview model only if there is no finished model of that
 kind.
 
-If Copilot refuses a model or is not available, Modmux tries the others of the
-same kind, and then a cheaper kind or the newest Sonnet or versatile model. It
-does not change to an Opus, a Fable or an OpenAI model that Copilot calls
-powerful, unless you asked for that kind or there is nothing else.
+If Copilot refuses a model, Modmux tries the others of the same kind, and then a
+cheaper kind or the newest Sonnet or versatile model. It does not change to an
+Opus, a Fable or an OpenAI model that Copilot calls powerful, unless you asked
+for that kind or there is nothing else.
 
 The `model` in the answer usually says which model was used, but not after
 Copilot refused the first one.
@@ -397,6 +397,14 @@ answer starts with `Error:`. The `finish_reason` is `null`, or `stop` with
 For [newer OpenAI models](#newer-openai-models), you get Copilot's HTTP status
 and an error in the format above. With `stream: true`, the status is 200, and
 the error comes as a `data:` line without `[DONE]` after it.
+
+### When to try again
+
+- **503:** Modmux reports it at once, and does not try other models.
+- **429:** too many requests. Modmux tries three times within a second, unless
+  Copilot says how long to wait. You then get its `Retry-After` header.
+- **`X-Should-Retry: false`:** only a new sign-in helps, so do not repeat the
+  request. Run `modmux auth login`.
 
 ## cURL Examples
 

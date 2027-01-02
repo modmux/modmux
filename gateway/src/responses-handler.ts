@@ -1,12 +1,16 @@
-import { proxyResponses } from "@modmux/providers";
+import { CopilotError, proxyResponses } from "@modmux/providers";
 import {
-  openAIServiceUnavailable,
+  openAIFailureResponse,
   parseOpenAIRequestBody,
   resolveOpenAIModelCandidates,
-  statusToOpenAIError,
+  toOpenAIFailure,
   validateOpenAIModelField,
 } from "./openai-handler-utils.ts";
-import { openAIErrorResponse } from "./response-utils.ts";
+import {
+  DO_NOT_RETRY,
+  needsSignIn,
+  openAIErrorResponse,
+} from "./response-utils.ts";
 import { log, summarizeLogText } from "./log.ts";
 import { detectAgentHint } from "./agent-hint.ts";
 import { normalizeResponsesStream } from "./responses-stream.ts";
@@ -72,31 +76,30 @@ function hasValidInput(
   });
 }
 
-async function normalizeUpstreamError(upstream: Response): Promise<Response> {
-  const errorText = await upstream.text().catch(() => "");
+/** Codex waits as long as it is told, without telling the user why. */
+const LONGEST_RETRY_AFTER_S = 60;
+
+/** Passes on Copilot's error, in OpenAI's format if it is not JSON. */
+function toClientError(upstream: Response, errorText: string): Response {
+  const error = CopilotError.fromResponse(upstream, errorText);
+  const body = parseJson(errorText) ?? toOpenAIFailure(error).body;
   const headers = new Headers(upstream.headers);
-  const trimmed = errorText.trim();
+  // They describe the body as Copilot sent it, which fetch has decoded.
+  headers.delete("Content-Encoding");
+  headers.delete("Content-Length");
+  headers.set("Content-Type", "application/json");
+  const isShortWait = Number(error.retryAfter) <= LONGEST_RETRY_AFTER_S;
+  if (!isShortWait) headers.delete("Retry-After");
+  if (needsSignIn(error)) headers.set(...DO_NOT_RETRY);
+  return new Response(JSON.stringify(body), { status: error.status, headers });
+}
 
-  if (trimmed.length > 0) {
-    try {
-      JSON.parse(trimmed);
-      headers.set("Content-Type", "application/json");
-      return new Response(trimmed, {
-        status: upstream.status,
-        headers,
-      });
-    } catch {
-      // Fall through to normalize plain-text errors into OpenAI JSON.
-    }
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
   }
-
-  const errorShape = statusToOpenAIError(upstream.status);
-  return openAIErrorResponse(
-    upstream.status,
-    trimmed || "Service unavailable",
-    errorShape.type,
-    errorShape.code,
-  );
 }
 
 const UNSUPPORTED_TOOL_TYPES = new Set(["image_generation"]);
@@ -224,16 +227,12 @@ export async function handleResponses(req: Request): Promise<Response> {
     });
 
     if (!upstream.ok) {
+      const errorText = await upstream.text().catch(() => "");
       await log("warn", "responses: upstream error", {
         status: upstream.status,
-        body: summarizeLogText(
-          await upstream
-            .clone()
-            .text()
-            .catch(() => ""),
-        ),
+        body: summarizeLogText(errorText),
       });
-      return await normalizeUpstreamError(upstream);
+      return toClientError(upstream, errorText);
     }
 
     if (
@@ -264,6 +263,6 @@ export async function handleResponses(req: Request): Promise<Response> {
         message: err instanceof Error ? err.message : String(err),
       });
     }
-    return openAIServiceUnavailable(err);
+    return openAIFailureResponse(err);
   }
 }

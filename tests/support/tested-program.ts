@@ -25,6 +25,7 @@ export const PROGRAM_TESTS = [
   "tests/contract/cli-install-service.test.ts",
   "tests/contract/cli-interface.test.ts",
   "tests/contract/client-disconnect.test.ts",
+  "tests/contract/copilot-refusals.test.ts",
   "tests/contract/error.test.ts",
   "tests/contract/model-list-outage.test.ts",
   "tests/contract/openai-proxy.test.ts",

@@ -196,26 +196,25 @@ function isAgentCall(req: ProxyRequest): boolean {
 // 429 Retry with exponential backoff
 // ---------------------------------------------------------------------------
 
-const MAX_RETRIES = 3;
-const RETRY_DELAYS_MS = [100, 200, 400];
+const RETRY_DELAYS_MS = [100, 200];
 
+/**
+ * Sends the request again if Copilot answers 429 without a Retry-After. With
+ * one, a retry this soon is refused too, so the client must wait.
+ */
 async function fetchWithRetry(
   url: string,
   init: RequestInit,
 ): Promise<Response> {
-  let lastResponse: Response | null = null;
-  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+  for (const delay of RETRY_DELAYS_MS) {
     const response = await fetch(url, init);
-    if (response.status !== 429) return response;
-    // Consume body before retry to avoid leak
-    await response.body?.cancel();
-    lastResponse = response;
-    if (attempt < MAX_RETRIES - 1) {
-      await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt]));
+    if (response.status !== 429 || response.headers.has("Retry-After")) {
+      return response;
     }
+    await response.body?.cancel();
+    await new Promise((r) => setTimeout(r, delay));
   }
-  // All retries exhausted — return last 429
-  return lastResponse!;
+  return await fetch(url, init);
 }
 
 function isModelAccessDenied(status: number, errorBody: string): boolean {
@@ -251,11 +250,14 @@ interface ModelAttemptResult {
   errorBody: string;
 }
 
-function shouldRetryCandidate(status: number, errorBody: string): boolean {
+/**
+ * Whether another model can help. After a 503 it seldom does, because an outage
+ * usually affects them all.
+ */
+function shouldTryAnotherModel(status: number, errorBody: string): boolean {
   return (
     isModelAccessDenied(status, errorBody) ||
-    isModelNotSupported(status, errorBody) ||
-    status === 503
+    isModelNotSupported(status, errorBody)
   );
 }
 
@@ -352,13 +354,13 @@ async function postWithModelFallback(
     const errorBody = await response.text().catch(() => "");
     const canRetry =
       index < candidates.length - 1 &&
-      shouldRetryCandidate(response.status, errorBody);
+      shouldTryAnotherModel(response.status, errorBody);
     if (canRetry) {
       continue;
     }
 
     if (candidates[0].endpoint === "/responses") {
-      throw CopilotError.fromBody(response.status, errorBody);
+      throw CopilotError.fromResponse(response, errorBody);
     }
     return {
       ok: false,
@@ -878,7 +880,7 @@ export async function proxyResponses(
     opts?.signal?.throwIfAborted();
     const canRetry =
       index < candidates.length - 1 &&
-      shouldRetryCandidate(response.status, errorBody);
+      shouldTryAnotherModel(response.status, errorBody);
     if (canRetry) {
       await response.body?.cancel();
       continue;

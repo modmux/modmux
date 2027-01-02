@@ -10,7 +10,12 @@ import {
 import { resolveAutoModel } from "./auto-router.ts";
 import type { AgentHint } from "./agent-hint.ts";
 import { isNonEmptyString, isRecord, readJsonBody } from "./request-utils.ts";
-import { openAIErrorBody, openAIErrorResponse } from "./response-utils.ts";
+import {
+  jsonResponse,
+  openAIErrorBody,
+  openAIErrorResponse,
+  retryHeaders,
+} from "./response-utils.ts";
 
 export async function parseOpenAIRequestBody(
   req: Request,
@@ -134,7 +139,7 @@ export function statusToOpenAIError(status: number): {
   type: string;
   code: string;
 } {
-  if (status === 400) {
+  if (status === 400 || status === 404 || status === 413 || status === 422) {
     return { type: "invalid_request_error", code: "invalid_value" };
   }
   if (status === 401) {
@@ -171,11 +176,7 @@ export function toOpenAIFailure(err: unknown): {
   };
 }
 
-export function openAIServiceUnavailable(err: unknown): Response {
-  return openAIErrorResponse(
-    503,
-    err instanceof Error ? err.message : "Service unavailable",
-    "api_error",
-    "service_unavailable",
-  );
+export function openAIFailureResponse(err: unknown): Response {
+  const { status, body } = toOpenAIFailure(err);
+  return jsonResponse(body, status, retryHeaders(err));
 }
