@@ -2,12 +2,12 @@ import {
   createDirectory,
   exists,
   getEnv,
+  join,
   type ProcessResult,
   remove,
   runProcess,
   writeFile,
 } from "@modmux/platform";
-import { join } from "@std/path";
 import { findServiceProgram, NOT_ON_PATH_MESSAGE } from "./service-program.ts";
 import { UnsupportedPlatformError } from "../autostart.ts";
 import type {

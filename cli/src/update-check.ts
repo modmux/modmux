@@ -1,5 +1,9 @@
-import { createDirectory, readTextFile, writeFile } from "@modmux/platform";
-import { join } from "@std/path";
+import {
+  createDirectory,
+  join,
+  readTextFile,
+  writeFile,
+} from "@modmux/platform";
 import { configDir, loadConfig } from "../../gateway/src/store.ts";
 import { VERSION } from "./version.ts";
 

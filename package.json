@@ -21,7 +21,6 @@
     "@modmux/gateway": "workspace:*",
     "@modmux/platform": "workspace:*",
     "@modmux/providers": "workspace:*",
-    "@std/path": "jsr:^1.1.6",
     "@std/toml": "jsr:^1.0.11",
     "@types/node": "26.6.12",
     "oxfmt": "0.84.0",

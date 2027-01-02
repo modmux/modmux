@@ -1,5 +1,4 @@
-import { getEnv, remove } from "@modmux/platform";
-import { join } from "@std/path";
+import { getEnv, join, remove } from "@modmux/platform";
 
 function miseConfigDir(): string {
   const xdgConfigHome = getEnv("XDG_CONFIG_HOME");

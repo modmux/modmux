@@ -2,10 +2,10 @@ import {
   createDirectory,
   exists,
   getEnv,
+  join,
   readTextFile,
   writeFile,
 } from "@modmux/platform";
-import { join } from "@std/path";
 import { configDir, serviceDir } from "./store.ts";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";

@@ -1,11 +1,11 @@
 import {
+  basename,
   execPath,
   isPortListening,
   os,
   processExists,
   runProcess,
 } from "@modmux/platform";
-import { basename } from "@std/path";
 import { PORT_CANDIDATES } from "./background-process.ts";
 import { DEFAULT_CONFIG, loadConfig } from "./store.ts";
 

@@ -3,11 +3,11 @@ import {
   exists,
   getEnv,
   isNotFoundError,
+  join,
   os,
   readTextFile,
   writeFile,
 } from "@modmux/platform";
-import { join } from "@std/path";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 export type ModelMappingPolicy = "compatible" | "strict";

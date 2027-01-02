@@ -2,13 +2,13 @@ import {
   createDirectory,
   execPath,
   getEnv,
+  join,
   readTextFile,
   remove,
   sendSignal,
   sourceArgs,
   writeFile,
 } from "@modmux/platform";
-import { join } from "@std/path";
 import { findFreePort, spawnDetached } from "./background-process.ts";
 import { syncConfiguredAgentsToPort } from "./config.ts";
 import {

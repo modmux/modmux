@@ -1,11 +1,11 @@
 import { VERSION } from "../../cli/src/version.ts";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { afterEach, assert, beforeEach, expect, test } from "vitest";
 import { hideSavedSignIn } from "../support/copilot.ts";
 import { startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
 import { testedProgram } from "../support/tested-program.ts";
-import { join } from "@std/path";
 import {
   DEFAULT_CONFIG,
   getConfig,
