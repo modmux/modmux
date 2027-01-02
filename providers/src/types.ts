@@ -113,6 +113,8 @@ export interface OpenAIStreamChunk {
   id: string;
   object: "chat.completion.chunk";
   choices: OpenAIStreamChoice[];
+  /** Instead of `choices`, if the answer failed. */
+  error?: { code?: string | null; message?: string };
   usage?: OpenAIUsage;
 }
 

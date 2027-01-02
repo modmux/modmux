@@ -29,6 +29,7 @@ import {
   fromResponsesAnswer,
   fromResponsesStream,
   hasImages,
+  toCopilotError,
   toResponsesRequest,
 } from "./responses-translate.ts";
 import { getToken, sendWithToken } from "./token.ts";
@@ -630,7 +631,8 @@ async function* fromChatStream(
       return;
     }
 
-    const choice = chunk.choices[0];
+    if (chunk.error) throw toCopilotError(chunk.error);
+    const choice = chunk.choices?.[0];
     // Usage-only chunk (choices is empty, usage is present) — capture actual counts
     if (!choice) {
       if (chunk.usage) {
@@ -716,7 +718,7 @@ async function* fromChatStream(
     yield* processLine(unfinishedLine);
   } catch (err) {
     // The connection can break between the last line and its newline.
-    yield* processLine(unfinishedLine);
+    if (!(err instanceof CopilotError)) yield* processLine(unfinishedLine);
     throw err;
   } finally {
     reader.cancel().catch(() => {});
@@ -725,7 +727,7 @@ async function* fromChatStream(
 
   // Flush if [DONE] was never received
   yield* emitHeader();
-  yield* emitDone("end_turn");
+  yield* emitDone(pendingStopReason);
 }
 
 // ---------------------------------------------------------------------------
