@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { assertEquals } from "@std/assert";
 import { clearTokenCache } from "@modmux/providers";
 import {
   clearModelResolverCache,
@@ -69,8 +68,8 @@ test("resolveModelForEndpoint keeps OpenAI fallback within same family", async (
   ]);
   const resolution = await resolveModelForEndpoint("gpt-5.1", "responses");
 
-  assertEquals(resolution.resolvedModel, "gpt-4o");
-  assertEquals(resolution.candidateModels, ["gpt-4o", "gpt-4o-mini"]);
+  expect(resolution.resolvedModel).toBe("gpt-4o");
+  expect(resolution.candidateModels).toStrictEqual(["gpt-4o", "gpt-4o-mini"]);
 });
 
 test("resolveModelForEndpoint keeps Claude fallback within same family", async () => {
@@ -95,8 +94,8 @@ test("resolveModelForEndpoint keeps Claude fallback within same family", async (
     "chat_completions",
   );
 
-  assertEquals(resolution.resolvedModel, "claude-sonnet-4-5");
-  assertEquals(resolution.candidateModels, ["claude-sonnet-4-5"]);
+  expect(resolution.resolvedModel).toBe("claude-sonnet-4-5");
+  expect(resolution.candidateModels).toStrictEqual(["claude-sonnet-4-5"]);
 });
 
 test("resolveModelForEndpoint preserves exact model before same-family fallbacks", async () => {
@@ -125,8 +124,8 @@ test("resolveModelForEndpoint preserves exact model before same-family fallbacks
   ]);
   const resolution = await resolveModelForEndpoint("gpt-4o", "responses");
 
-  assertEquals(resolution.resolvedModel, "gpt-4o");
-  assertEquals(resolution.candidateModels, ["gpt-4o", "gpt-4o-mini"]);
+  expect(resolution.resolvedModel).toBe("gpt-4o");
+  expect(resolution.candidateModels).toStrictEqual(["gpt-4o", "gpt-4o-mini"]);
 });
 
 test("resolveModelForEndpoint strict mode rejects unsupported endpoint model", async () => {
@@ -146,9 +145,8 @@ test("resolveModelForEndpoint strict mode rejects unsupported endpoint model", a
     "strict",
   );
 
-  assertEquals(resolution.rejected, true);
-  assertEquals(
-    resolution.rejectReason,
+  expect(resolution.rejected).toBe(true);
+  expect(resolution.rejectReason).toBe(
     'Model "gpt-5.4" is not endpoint-compatible without remapping',
   );
 });

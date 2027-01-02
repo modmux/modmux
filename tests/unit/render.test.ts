@@ -1,5 +1,4 @@
-import { test } from "vitest";
-import { assertEquals } from "@std/assert";
+import { expect, test } from "vitest";
 import { buildTUIState } from "../../gateway/src/render.ts";
 import type { ServiceState } from "../../gateway/src/status.ts";
 
@@ -22,8 +21,8 @@ test("buildTUIState includes installed version", () => {
     "0.7.1",
   );
 
-  assertEquals(state.installedVersion, "0.7.1");
-  assertEquals(state.updateVersion, null);
+  expect(state.installedVersion).toBe("0.7.1");
+  expect(state.updateVersion).toBe(null);
 });
 
 test("buildTUIState keeps installed and update versions distinct", () => {
@@ -36,6 +35,6 @@ test("buildTUIState keeps installed and update versions distinct", () => {
     "0.6.0",
   );
 
-  assertEquals(state.installedVersion, "0.5.0");
-  assertEquals(state.updateVersion, "0.6.0");
+  expect(state.installedVersion).toBe("0.5.0");
+  expect(state.updateVersion).toBe("0.6.0");
 });

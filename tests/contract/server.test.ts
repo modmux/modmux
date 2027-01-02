@@ -1,11 +1,10 @@
 import { VERSION } from "../../cli/src/version.ts";
 import { readFile } from "node:fs/promises";
-import { afterEach, beforeEach, test } from "vitest";
+import { afterEach, assert, beforeEach, expect, test } from "vitest";
 import { hideSavedSignIn } from "../support/copilot.ts";
 import { startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
 import { testedProgram } from "../support/tested-program.ts";
-import { assert, assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
 import {
   DEFAULT_CONFIG,
@@ -43,16 +42,16 @@ test("Server - starts on configured port and accepts connections", async () => {
       messages: [{ role: "user", content: "Hello" }],
     }),
   });
-  assertEquals(res.status, 200);
+  expect(res.status).toBe(200);
   await res.body?.cancel();
 });
 
 test("Server - /health endpoint returns 200 with status ok", async () => {
   const { port, pid } = await startGateway();
   const res = await fetch(`http://127.0.0.1:${port}/health`);
-  assertEquals(res.status, 200);
+  expect(res.status).toBe(200);
   const body = (await res.json()) as Record<string, unknown>;
-  assertEquals(body, { status: "ok", pid, version: VERSION });
+  expect(body).toStrictEqual({ status: "ok", pid, version: VERSION });
 });
 
 test.skipIf(testedProgram)(
@@ -60,7 +59,7 @@ test.skipIf(testedProgram)(
   async () => {
     // Verify that the server module always binds to loopback
     const config = await getConfig();
-    assertEquals(config.hostname, "127.0.0.1");
+    expect(config.hostname).toBe("127.0.0.1");
   },
 );
 
@@ -69,7 +68,9 @@ test.runIf(testedProgram && process.platform === "linux")(
   "Server - refuses connections to other addresses than 127.0.0.1",
   async () => {
     const { port } = await startGateway();
-    await assertRejects(() => fetch(`http://127.0.0.2:${port}/health`));
+    await expect(() =>
+      fetch(`http://127.0.0.2:${port}/health`),
+    ).rejects.toThrow();
   },
 );
 
@@ -89,7 +90,7 @@ test("Server - handles concurrent requests correctly", async () => {
 
   const responses = await Promise.all(requests);
   for (const res of responses) {
-    assertEquals(res.status, 200);
+    expect(res.status).toBe(200);
     await res.body?.cancel();
   }
 });
@@ -109,7 +110,7 @@ test("Server - graceful shutdown stops accepting new connections", async () => {
       }),
     },
   );
-  assertEquals(before.status, 200);
+  expect(before.status).toBe(200);
   await before.body?.cancel();
 
   // Shutdown
@@ -135,7 +136,7 @@ test("Server - graceful shutdown stops accepting new connections", async () => {
 test.runIf(testedProgram)("Server - saves when it was started", async () => {
   await startGateway();
   const { lastStarted } = await loadConfig();
-  assertEquals(typeof lastStarted, "string");
+  expect(typeof lastStarted).toBe("string");
 });
 
 test.skipIf(testedProgram)(
@@ -161,7 +162,7 @@ test.skipIf(testedProgram)(
     const config = await loadConfig();
 
     assert(config.lastStarted !== null);
-    assertEquals(typeof config.lastStarted, "string");
+    expect(typeof config.lastStarted).toBe("string");
 
     const configFile = await readFile(
       join(homeDir, ".modmux", "config.json"),
@@ -170,6 +171,6 @@ test.skipIf(testedProgram)(
     assert(configFile.includes('"lastStarted"'));
 
     await shutdown();
-    assertEquals(stopped, ["metrics", "client"]);
+    expect(stopped).toStrictEqual(["metrics", "client"]);
   },
 );

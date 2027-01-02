@@ -1,5 +1,4 @@
-import { afterEach, test, vi } from "vitest";
-import { assertEquals } from "@std/assert";
+import { afterEach, expect, test, vi } from "vitest";
 import {
   __resetCopilotSdkTestDeps,
   __resetCopilotSdkTestState,
@@ -71,7 +70,7 @@ test("selectGitHubQuotaSnapshot ignores repeated placeholder quotas", () => {
     },
   });
 
-  assertEquals(snapshot, null);
+  expect(snapshot).toBe(null);
 });
 
 test("selectGitHubQuotaSnapshot prefers the largest real quota", () => {
@@ -94,7 +93,7 @@ test("selectGitHubQuotaSnapshot prefers the largest real quota", () => {
     },
   });
 
-  assertEquals(snapshot, [
+  expect(snapshot).toStrictEqual([
     "completions",
     {
       entitlement: 300,
@@ -140,8 +139,8 @@ test("fetchGitHubCopilotQuota returns error when all snapshots are placeholders"
   });
 
   const usage = await fetchGitHubCopilotQuota();
-  assertEquals(usage?.status, "error");
-  assertEquals(fetchCalls, 1);
+  expect(usage?.status).toBe("error");
+  expect(fetchCalls).toBe(1);
 });
 
 test("fetchGitHubCopilotQuota reuses cached data", async () => {
@@ -171,9 +170,9 @@ test("fetchGitHubCopilotQuota reuses cached data", async () => {
   const first = await fetchGitHubCopilotQuota();
   const second = await fetchGitHubCopilotQuota();
 
-  assertEquals(first?.quota.entitlementRequests, 300);
-  assertEquals(second?.quota.entitlementRequests, 300);
-  assertEquals(fetchCalls, 1);
+  expect(first?.quota.entitlementRequests).toBe(300);
+  expect(second?.quota.entitlementRequests).toBe(300);
+  expect(fetchCalls).toBe(1);
 });
 
 test("fetchGitHubCopilotQuota resets cache after token change", async () => {
@@ -215,9 +214,9 @@ test("fetchGitHubCopilotQuota resets cache after token change", async () => {
 
   const second = await fetchGitHubCopilotQuota();
 
-  assertEquals(first?.status, "authenticated");
-  assertEquals(second?.status, "authenticated");
-  assertEquals(fetchCalls, 2);
+  expect(first?.status).toBe("authenticated");
+  expect(second?.status).toBe("authenticated");
+  expect(fetchCalls).toBe(2);
 });
 
 test("fetchGitHubCopilotQuota maps auth failures to unauthenticated", async () => {
@@ -228,7 +227,7 @@ test("fetchGitHubCopilotQuota maps auth failures to unauthenticated", async () =
   });
 
   const usage = await fetchGitHubCopilotQuota();
-  assertEquals(usage?.status, "unauthenticated");
+  expect(usage?.status).toBe("unauthenticated");
 });
 
 test("fetchGitHubCopilotQuota returns error when the token cannot be read", async () => {
@@ -240,7 +239,7 @@ test("fetchGitHubCopilotQuota returns error when the token cannot be read", asyn
     log: () => Promise.resolve(),
   });
 
-  assertEquals((await fetchGitHubCopilotQuota())?.status, "error");
+  expect((await fetchGitHubCopilotQuota())?.status).toBe("error");
 });
 
 test.each([
@@ -260,7 +259,7 @@ test.each([
     });
 
     await fetchGitHubCopilotQuota(options);
-    assertEquals(authorization, expected);
+    expect(authorization).toStrictEqual(expected);
   },
 );
 
@@ -287,7 +286,7 @@ test("a usage lookup does not fill the cache again after it was cleared", async 
     },
   });
   for (const _ of [1, 2, 3]) {
-    assertEquals((await fetchGitHubCopilotQuota())?.status, "authenticated");
+    expect((await fetchGitHubCopilotQuota())?.status).toBe("authenticated");
   }
-  assertEquals(fetchCalls, 2);
+  expect(fetchCalls).toBe(2);
 });

@@ -1,4 +1,4 @@
-import { beforeEach, test } from "vitest";
+import { assert, beforeEach, expect, test } from "vitest";
 import { eventStream, stubCopilot } from "../support/copilot.ts";
 import {
   canSignOut,
@@ -6,7 +6,6 @@ import {
   startSignedOutGateway,
 } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 
 let baseUrl: string;
 
@@ -38,17 +37,17 @@ test("POST /v1/messages/count_tokens - returns 200 with usage", async () => {
     model: "claude-3-5-sonnet-20241022",
     messages: [{ role: "user", content: "Hello, world!" }],
   });
-  assertEquals(res.status, 200);
-  assertEquals(res.headers.get("Content-Type"), "application/json");
+  expect(res.status).toBe(200);
+  expect(res.headers.get("Content-Type")).toBe("application/json");
   const body = await res.json();
-  assertEquals(body.type, "message");
-  assertEquals(body.role, "assistant");
+  expect(body.type).toBe("message");
+  expect(body.role).toBe("assistant");
   assert(Array.isArray(body.content));
-  assertEquals(typeof body.usage.input_tokens, "number");
+  expect(typeof body.usage.input_tokens).toBe("number");
   assert(body.usage.input_tokens > 0);
-  assertEquals(body.usage.output_tokens, 0);
-  assertEquals(body.stop_reason, null);
-  assertEquals(body.stop_sequence, null);
+  expect(body.usage.output_tokens).toBe(0);
+  expect(body.stop_reason).toBe(null);
+  expect(body.stop_sequence).toBe(null);
 });
 
 test("POST /v1/messages/count_tokens - model echoed in response", async () => {
@@ -57,9 +56,9 @@ test("POST /v1/messages/count_tokens - model echoed in response", async () => {
     model,
     messages: [{ role: "user", content: "Test" }],
   });
-  assertEquals(res.status, 200);
+  expect(res.status).toBe(200);
   const body = await res.json();
-  assertEquals(body.model, model);
+  expect(body.model).toStrictEqual(model);
 });
 
 // /v1/messages — non-streaming
@@ -78,16 +77,16 @@ test("POST /v1/messages - non-streaming returns 200", async () => {
       }),
   });
   const res = await postJSON("/v1/messages", VALID_MESSAGE_BODY);
-  assertEquals(res.status, 200);
-  assertEquals(res.headers.get("Content-Type"), "application/json");
+  expect(res.status).toBe(200);
+  expect(res.headers.get("Content-Type")).toBe("application/json");
 
   const body = await res.json();
-  assertEquals(body.type, "message");
-  assertEquals(body.role, "assistant");
+  expect(body.type).toBe("message");
+  expect(body.role).toBe("assistant");
   assert(Array.isArray(body.content));
   assert(typeof body.id === "string" && body.id.startsWith("msg_"));
-  assertEquals(typeof body.usage.input_tokens, "number");
-  assertEquals(typeof body.usage.output_tokens, "number");
+  expect(typeof body.usage.input_tokens).toBe("number");
+  expect(typeof body.usage.output_tokens).toBe("number");
 });
 
 test("POST /v1/messages - model:auto disabled returns 400", async () => {
@@ -96,10 +95,10 @@ test("POST /v1/messages - model:auto disabled returns 400", async () => {
     messages: [{ role: "user", content: "Hello" }],
     max_tokens: 10,
   });
-  assertEquals(res.status, 400);
+  expect(res.status).toBe(400);
   const body = await res.json();
-  assertEquals(body.type, "error");
-  assertEquals(body.error.type, "invalid_request_error");
+  expect(body.type).toBe("error");
+  expect(body.error.type).toBe("invalid_request_error");
   assert(typeof body.error.message === "string");
 });
 
@@ -111,13 +110,12 @@ test("POST /v1/messages - streaming returns SSE headers", async () => {
     ...VALID_MESSAGE_BODY,
     stream: true,
   });
-  assertEquals(res.status, 200);
-  assertEquals(res.headers.get("Content-Type"), "text/event-stream");
-  assertEquals(
-    res.headers.get("Cache-Control"),
+  expect(res.status).toBe(200);
+  expect(res.headers.get("Content-Type")).toBe("text/event-stream");
+  expect(res.headers.get("Cache-Control")).toBe(
     "no-cache, no-store, must-revalidate",
   );
-  assertEquals(res.headers.get("Connection"), "keep-alive");
+  expect(res.headers.get("Connection")).toBe("keep-alive");
   // The gateway keeps using Copilot until the stream ends.
   await res.text();
 });
@@ -130,11 +128,11 @@ test.runIf(canSignOut)(
     const { port } = await startSignedOutGateway();
     baseUrl = `http://127.0.0.1:${port}`;
     const res = await postJSON("/v1/messages", VALID_MESSAGE_BODY);
-    assertEquals(res.status, 503);
-    assertEquals(res.headers.get("Content-Type"), "application/json");
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Content-Type")).toBe("application/json");
     const body = await res.json();
-    assertEquals(body.type, "error");
-    assertEquals(body.error.type, "service_error");
+    expect(body.type).toBe("error");
+    expect(body.error.type).toBe("service_error");
   },
 );
 
@@ -147,8 +145,8 @@ test.runIf(canSignOut)(
       ...VALID_MESSAGE_BODY,
       stream: true,
     });
-    assertEquals(res.status, 503);
-    assertStringIncludes(await res.text(), '"type":"service_error"');
+    expect(res.status).toBe(503);
+    expect(await res.text()).toContain('"type":"service_error"');
   },
 );
 
@@ -156,16 +154,16 @@ test.runIf(canSignOut)(
 
 test("GET /v1/messages - wrong method returns 404", async () => {
   const res = await fetch(`${baseUrl}/v1/messages`, { method: "GET" });
-  assertEquals(res.status, 404);
+  expect(res.status).toBe(404);
   await res.body?.cancel();
 });
 
 test("POST /v1/unknown - unknown path returns 404 with error format", async () => {
   const res = await postJSON("/v1/unknown", {});
-  assertEquals(res.status, 404);
-  assertEquals(res.headers.get("Content-Type"), "application/json");
+  expect(res.status).toBe(404);
+  expect(res.headers.get("Content-Type")).toBe("application/json");
   const body = await res.json();
-  assertEquals(body.type, "error");
-  assertEquals(body.error.type, "invalid_request_error");
-  assertEquals(typeof body.error.message, "string");
+  expect(body.type).toBe("error");
+  expect(body.error.type).toBe("invalid_request_error");
+  expect(typeof body.error.message).toBe("string");
 });

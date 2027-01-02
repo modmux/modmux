@@ -5,7 +5,6 @@ import {
   stubCopilot,
 } from "../support/copilot.ts";
 import { useTempHome } from "../support/temp-dir.ts";
-import { assertEquals } from "@std/assert";
 import type { ProxyRequest, TextContentBlock } from "@modmux/gateway";
 import type { OpenAIStreamChunk } from "@modmux/providers";
 import { chat, type ChatOptions, chatStream } from "@modmux/providers";
@@ -79,16 +78,15 @@ test("chat() - non-streaming maps content, stop_reason, usage correctly", async 
 
   const result = await chat(makeProxyRequest(), getTestOptions());
 
-  assertEquals(result.content[0].type, "text");
-  assertEquals(
-    (result.content[0] as TextContentBlock).text,
+  expect(result.content[0].type).toBe("text");
+  expect((result.content[0] as TextContentBlock).text).toBe(
     "Hello! How can I help?",
   );
-  assertEquals(result.stop_reason, "end_turn");
-  assertEquals(result.usage.input_tokens, 10);
-  assertEquals(result.usage.output_tokens, 5);
-  assertEquals(result.type, "message");
-  assertEquals(result.role, "assistant");
+  expect(result.stop_reason).toBe("end_turn");
+  expect(result.usage.input_tokens).toBe(10);
+  expect(result.usage.output_tokens).toBe(5);
+  expect(result.type).toBe("message");
+  expect(result.role).toBe("assistant");
 });
 
 // ---------------------------------------------------------------------------
@@ -102,7 +100,7 @@ test('chat() - finish_reason "length" → stop_reason "max_tokens"', async () =>
   });
 
   const result = await chat(makeProxyRequest(), getTestOptions());
-  assertEquals(result.stop_reason, "max_tokens");
+  expect(result.stop_reason).toBe("max_tokens");
 });
 
 // ---------------------------------------------------------------------------
@@ -129,12 +127,12 @@ test("chat() - system field is prepended as { role: 'system' } message", async (
     getTestOptions(),
   );
 
-  assertEquals(capturedBody !== null, true);
+  expect(capturedBody !== null).toBe(true);
   const messages = capturedBody!.messages ?? [];
-  assertEquals(messages[0].role, "system");
-  assertEquals(messages[0].content, "You are a helpful assistant.");
-  assertEquals(messages[1].role, "user");
-  assertEquals(messages[1].content, "Hi");
+  expect(messages[0].role).toBe("system");
+  expect(messages[0].content).toBe("You are a helpful assistant.");
+  expect(messages[1].role).toBe("user");
+  expect(messages[1].content).toBe("Hi");
 });
 
 // ---------------------------------------------------------------------------
@@ -164,9 +162,12 @@ test("chat() - retries with fallback Claude model on model access error", async 
     getTestOptions(),
   );
 
-  assertEquals(attemptedModels, ["claude-sonnet-4-6", "claude-sonnet-4-5"]);
-  assertEquals(result.content[0].type, "text");
-  assertEquals((result.content[0] as TextContentBlock).text, "fallback worked");
+  expect(attemptedModels).toStrictEqual([
+    "claude-sonnet-4-6",
+    "claude-sonnet-4-5",
+  ]);
+  expect(result.content[0].type).toBe("text");
+  expect((result.content[0] as TextContentBlock).text).toBe("fallback worked");
 });
 
 test("chat() - retries with fallback Sonnet model on model_not_supported error", async () => {
@@ -207,14 +208,13 @@ test("chat() - retries with fallback Sonnet model on model_not_supported error",
     getTestOptions({ token: "tid=test-copilot-token" }),
   );
 
-  assertEquals(attemptedModels, [
+  expect(attemptedModels).toStrictEqual([
     "claude-opus-4.8",
     "claude-opus-4.7",
     "claude-sonnet-4.6",
   ]);
-  assertEquals(result.content[0].type, "text");
-  assertEquals(
-    (result.content[0] as TextContentBlock).text,
+  expect(result.content[0].type).toBe("text");
+  expect((result.content[0] as TextContentBlock).text).toBe(
     "sonnet fallback worked",
   );
 });
@@ -292,16 +292,16 @@ test("chatStream() - emits message_start, content_block_start, deltas, and stop 
     }
   }
 
-  assertEquals(collectedTypes[0], "message_start");
-  assertEquals(collectedTypes[1], "content_block_start");
+  expect(collectedTypes[0]).toBe("message_start");
+  expect(collectedTypes[1]).toBe("content_block_start");
   const deltaIdx = collectedTypes.findIndex((t) => t === "content_block_delta");
-  assertEquals(deltaIdx >= 0, true);
+  expect(deltaIdx >= 0).toBe(true);
   const lastThree = collectedTypes.slice(-3);
-  assertEquals(lastThree[0], "content_block_stop");
-  assertEquals(lastThree[1], "message_delta");
-  assertEquals(lastThree[2], "message_stop");
-  assertEquals(collectedTexts.includes("Hello"), true);
-  assertEquals(collectedTexts.includes(" world"), true);
+  expect(lastThree[0]).toBe("content_block_stop");
+  expect(lastThree[1]).toBe("message_delta");
+  expect(lastThree[2]).toBe("message_stop");
+  expect(collectedTexts.includes("Hello")).toBe(true);
+  expect(collectedTexts.includes(" world")).toBe(true);
 });
 
 // ---------------------------------------------------------------------------
@@ -375,8 +375,11 @@ test("chatStream() - retries with fallback Claude model on model access error", 
     }
   }
 
-  assertEquals(attemptedModels, ["claude-sonnet-4-6", "claude-sonnet-4-5"]);
-  assertEquals(collectedTexts.includes("hello from fallback"), true);
+  expect(attemptedModels).toStrictEqual([
+    "claude-sonnet-4-6",
+    "claude-sonnet-4-5",
+  ]);
+  expect(collectedTexts.includes("hello from fallback")).toBe(true);
 });
 
 test.each([

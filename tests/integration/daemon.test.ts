@@ -2,9 +2,16 @@
 
 import { chmod, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { assert, assertEquals, assertMatch } from "@std/assert";
 import { isPortFree, serveHttp } from "@modmux/platform";
-import { beforeEach, describe, onTestFinished, test, vi } from "vitest";
+import {
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import { getDaemonPid, getDaemonPort } from "../../gateway/src/daemon.ts";
 import { isDaemon } from "../../gateway/src/daemon-process.ts";
 import { runModmux } from "../support/run-modmux.ts";
@@ -36,7 +43,7 @@ async function startModmux(): Promise<{ stdout: string; port: number }> {
   onTestFinished(async () => {
     if (pid !== null && (await isDaemon(pid))) process.kill(pid, "SIGKILL");
   });
-  assertEquals({ stderr, code }, { stderr: "", code: 0 });
+  expect({ stderr, code }).toStrictEqual({ stderr: "", code: 0 });
   const port = await getDaemonPort();
   assert(port !== null, "modmux start did not leave a daemon running");
   return { stdout: stdout.trim(), port };
@@ -71,8 +78,8 @@ async function waitUntilHealthy(port: number): Promise<void> {
   await vi.waitFor(
     async () => {
       const response = await fetch(`http://${HOST}:${port}/health`);
-      assertEquals(response.status, 200);
-      assertEquals((await response.json()).status, "ok");
+      expect(response.status).toBe(200);
+      expect((await response.json()).status).toBe("ok");
     },
     { timeout: 10_000, interval: 100 },
   );
@@ -95,14 +102,14 @@ describe.runIf(process.platform === "linux")("modmux start", () => {
       vi.stubEnv("MODMUX_PORT", String(freePort));
 
       const { stdout, port } = await startModmux();
-      assertEquals(port, freePort);
-      assertEquals(stdout, `Modmux is running on http://localhost:${port}`);
+      expect(port).toStrictEqual(freePort);
+      expect(stdout).toBe(`Modmux is running on http://localhost:${port}`);
       await waitUntilHealthy(port);
 
       const stopped = await runModmux("stop");
-      assertEquals(stopped.stdout.trim(), "Modmux stopped.");
+      expect(stopped.stdout.trim()).toBe("Modmux stopped.");
       const assertPortIsFree = async () =>
-        assertEquals(await isPortFree(HOST, port), true);
+        expect(await isPortFree(HOST, port)).toBe(true);
       // On a busy computer, Linux can close the port just after the process ended.
       if (testedProgram) await vi.waitFor(assertPortIsFree);
       else await assertPortIsFree();
@@ -138,7 +145,7 @@ describe.runIf(process.platform === "linux")("modmux start", () => {
       await waitUntilHealthy(port);
 
       const saved = await readFile(codexConfigPath, "utf8");
-      assertEquals(saved.includes("auto"), false);
+      expect(saved.includes("auto")).toBe(false);
     },
   );
 
@@ -150,8 +157,7 @@ describe.runIf(process.platform === "linux")("modmux start", () => {
       vi.stubEnv("MODMUX_PORT", String(takenPort));
       const first = await startModmux();
       const second = await startModmux();
-      assertEquals(
-        second.stdout,
+      expect(second.stdout).toBe(
         `Modmux is already running on http://localhost:${first.port}`,
       );
     },
@@ -174,10 +180,10 @@ describe.runIf(process.platform === "linux")("modmux start", () => {
         runModmux("restart"),
       ]);
       for (const { stdout, stderr, code } of results) {
-        assertEquals({ stdout, code }, { stdout: "", code: 1 });
-        assertMatch(stderr, /^Error: Modmux is still running/);
+        expect({ stdout, code }).toStrictEqual({ stdout: "", code: 1 });
+        expect(stderr).toMatch(/^Error: Modmux is still running/);
       }
-      assertEquals(await getDaemonPid(), pid);
+      expect(await getDaemonPid()).toStrictEqual(pid);
     },
   );
 
@@ -185,11 +191,11 @@ describe.runIf(process.platform === "linux")("modmux start", () => {
     const calls = await installFakeService("echo 'No bus' >&2; exit 1");
     for (const command of ["stop", "restart"]) {
       const { stdout, stderr, code } = await runModmux(command);
-      assertEquals({ stdout, code }, { stdout: "", code: 1 });
-      assertMatch(stderr, /^Error: Could not reach systemd .*: No bus/);
+      expect({ stdout, code }).toStrictEqual({ stdout: "", code: 1 });
+      expect(stderr).toMatch(/^Error: Could not reach systemd .*: No bus/);
     }
     const ran = await readFile(calls, "utf8");
-    assertEquals(ran.includes("--user start"), false);
+    expect(ran.includes("--user start")).toBe(false);
   });
 
   test("does not start the login service when the config is not valid", async () => {
@@ -197,11 +203,11 @@ describe.runIf(process.platform === "linux")("modmux start", () => {
     vi.stubEnv("MODMUX_PORT", "not-a-port");
 
     const { stderr, code } = await runModmux("restart");
-    assertEquals(code, 1);
-    assertMatch(stderr, /Invalid MODMUX_PORT/);
+    expect(code).toBe(1);
+    expect(stderr).toMatch(/Invalid MODMUX_PORT/);
     const ran = await readFile(calls, "utf8");
-    assertMatch(ran, /--user stop/);
-    assertEquals(ran.includes("--user start"), false);
+    expect(ran).toMatch(/--user stop/);
+    expect(ran.includes("--user start")).toBe(false);
   });
 
   test(
@@ -212,7 +218,7 @@ describe.runIf(process.platform === "linux")("modmux start", () => {
       vi.stubEnv("MODMUX_PORT", String(takenPort));
       const { stdout, port } = await startModmux();
       assert(port > takenPort, `${port} is not above ${takenPort}`);
-      assertMatch(stdout, new RegExp(`localhost:${port}$`));
+      expect(stdout).toMatch(new RegExp(`localhost:${port}$`));
       await waitUntilHealthy(port);
     },
   );
@@ -223,7 +229,7 @@ test.skipIf(process.platform === "win32")(
   "modmux stop says when modmux is not running",
   async () => {
     const { stdout, code } = await runModmux("stop");
-    assertEquals(stdout.trim(), "Modmux is not running.");
-    assertEquals(code, 0);
+    expect(stdout.trim()).toBe("Modmux is not running.");
+    expect(code).toBe(0);
   },
 );
