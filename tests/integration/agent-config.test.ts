@@ -3,9 +3,8 @@
 import * as fs from "node:fs/promises";
 import { serveHttp } from "@modmux/platform";
 import { parse as parseToml } from "@std/toml";
-import { beforeEach, onTestFinished, test } from "vitest";
+import { beforeEach, expect, onTestFinished, test } from "vitest";
 import { useTempHome } from "../support/temp-dir.ts";
-import { assertEquals, assertStringIncludes } from "@std/assert";
 import {
   configureAgent,
   isAgentConfigured,
@@ -40,19 +39,19 @@ test("configureAgent(codex) — creates config file when none exists", async () 
     skipValidation: true,
   });
 
-  assertEquals(entry.agentName, "codex");
-  assertEquals(entry.backupPath, null); // no prior file
-  assertEquals(entry.endpoint, "http://127.0.0.1:11434");
+  expect(entry.agentName).toBe("codex");
+  expect(entry.backupPath).toBe(null); // no prior file
+  expect(entry.endpoint).toBe("http://127.0.0.1:11434");
 
   const content = await fs.readFile(entry.configPath, "utf8");
-  assertStringIncludes(content, "model_provider");
-  assertStringIncludes(content, "base_url");
-  assertStringIncludes(content, "http://127.0.0.1:11434");
-  assertStringIncludes(content, "modmux");
-  assertEquals(/^model\s*=/m.test(content), false);
-  assertEquals(content.includes('wire_api = "responses"'), false);
-  assertEquals(content.includes("auth_method"), false);
-  assertEquals(content.includes("api_key"), false);
+  expect(content).toContain("model_provider");
+  expect(content).toContain("base_url");
+  expect(content).toContain("http://127.0.0.1:11434");
+  expect(content).toContain("modmux");
+  expect(/^model\s*=/m.test(content)).toBe(false);
+  expect(content.includes('wire_api = "responses"')).toBe(false);
+  expect(content.includes("auth_method")).toBe(false);
+  expect(content.includes("api_key")).toBe(false);
 });
 
 test("configureAgent(codex) — backs up existing file before overwriting", async () => {
@@ -66,12 +65,12 @@ test("configureAgent(codex) — backs up existing file before overwriting", asyn
     skipValidation: true,
   });
 
-  assertEquals(entry.backupPath, `${entry.configPath}.modmux-backup`);
+  expect(entry.backupPath).toBe(`${entry.configPath}.modmux-backup`);
   const backup = await fs.readFile(entry.backupPath!, "utf8");
-  assertStringIncludes(backup, "gpt-4o");
+  expect(backup).toContain("gpt-4o");
 
   const content = await fs.readFile(entry.configPath, "utf8");
-  assertStringIncludes(content, "http://127.0.0.1:11434");
+  expect(content).toContain("http://127.0.0.1:11434");
 });
 
 test("configureAgent(codex) — preserves existing TOML keys on merge", async () => {
@@ -86,8 +85,8 @@ test("configureAgent(codex) — preserves existing TOML keys on merge", async ()
   });
 
   const content = await fs.readFile(existingPath, "utf8");
-  assertStringIncludes(content, "approval_policy");
-  assertStringIncludes(content, "model_provider");
+  expect(content).toContain("approval_policy");
+  expect(content).toContain("model_provider");
 });
 
 test("unconfigureAgent(codex) — removes file when backupPath is null", async () => {
@@ -96,7 +95,7 @@ test("unconfigureAgent(codex) — removes file when backupPath is null", async (
     homeDir,
     skipValidation: true,
   });
-  assertEquals(entry.backupPath, null);
+  expect(entry.backupPath).toBe(null);
 
   const updatedConfig: ModmuxConfig = { ...config, agents: [entry] };
   await unconfigureAgent("codex", updatedConfig);
@@ -107,7 +106,7 @@ test("unconfigureAgent(codex) — removes file when backupPath is null", async (
   } catch {
     fileGone = true;
   }
-  assertEquals(fileGone, true);
+  expect(fileGone).toBe(true);
 });
 
 test("unconfigureAgent(codex) — restores backup when one exists", async () => {
@@ -126,7 +125,7 @@ test("unconfigureAgent(codex) — restores backup when one exists", async () => 
   await unconfigureAgent("codex", updatedConfig);
 
   const restored = await fs.readFile(existingPath, "utf8");
-  assertEquals(restored, originalContent);
+  expect(restored).toStrictEqual(originalContent);
 
   let backupGone = false;
   try {
@@ -134,7 +133,7 @@ test("unconfigureAgent(codex) — restores backup when one exists", async () => 
   } catch {
     backupGone = true;
   }
-  assertEquals(backupGone, true);
+  expect(backupGone).toBe(true);
 });
 
 // ---------------------------------------------------------------------------
@@ -188,7 +187,7 @@ test("configureAgent(codex) — keeps the model the user chose", async () => {
   });
 
   const { model, model_provider } = await readCodexConfig(configPath);
-  assertEquals([model, model_provider], ["gpt-6.2-sol", "modmux"]);
+  expect([model, model_provider]).toStrictEqual(["gpt-6.2-sol", "modmux"]);
 });
 
 test.each([
@@ -208,7 +207,7 @@ test.each([
       { homeDir, skipValidation: true },
     );
 
-    assertEquals((await readCodexConfig(configPath)).model, expected);
+    expect((await readCodexConfig(configPath)).model).toStrictEqual(expected);
   },
 );
 
@@ -226,7 +225,7 @@ test("configureAgent(codex) — drops the model of another provider", async () =
   });
 
   const { model, model_provider } = await readCodexConfig(configPath);
-  assertEquals([model, model_provider], [undefined, "modmux"]);
+  expect([model, model_provider]).toStrictEqual([undefined, "modmux"]);
 });
 
 test("syncConfiguredAgentsToPort keeps the model the user chose for Codex", async () => {
@@ -237,8 +236,8 @@ test("syncConfiguredAgentsToPort keeps the model the user chose for Codex", asyn
   await syncConfiguredAgentsToPort(11436, config, { homeDir });
 
   const { model, model_providers } = await readCodexConfig(configPath);
-  assertEquals(model, "gpt-6.2-sol");
-  assertEquals(model_providers, {
+  expect(model).toBe("gpt-6.2-sol");
+  expect(model_providers).toStrictEqual({
     modmux: { name: "Modmux", base_url: "http://127.0.0.1:11436/v1/" },
   });
 });
@@ -262,13 +261,13 @@ test.each([
   async ({ original, expected }) => {
     const { configPath, config } = await configureCodexAsBefore(original);
 
-    assertEquals(await replaceRefusedAuto(config), true);
+    expect(await replaceRefusedAuto(config)).toBe(true);
 
     const saved = await readCodexConfig(configPath);
-    assertEquals(saved.model, expected);
-    assertEquals(saved.model_provider, "modmux");
-    assertEquals(saved.model_reasoning_effort, "high");
-    assertEquals(await replaceRefusedAuto(config), false);
+    expect(saved.model).toStrictEqual(expected);
+    expect(saved.model_provider).toBe("modmux");
+    expect(saved.model_reasoning_effort).toBe("high");
+    expect(await replaceRefusedAuto(config)).toBe(false);
   },
 );
 
@@ -278,8 +277,8 @@ test("replaceRefusedAuto leaves Codex alone while auto is on", async () => {
 
   const changed = await replaceRefusedAuto({ ...config, autoRouting: AUTO_ON });
 
-  assertEquals(changed, false);
-  assertEquals(await fs.readFile(configPath, "utf8"), before);
+  expect(changed).toBe(false);
+  expect(await fs.readFile(configPath, "utf8")).toStrictEqual(before);
 });
 
 test("replaceRefusedAuto replaces auto if it is off for the endpoint that Codex uses", async () => {
@@ -291,21 +290,21 @@ test("replaceRefusedAuto replaces auto if it is off for the endpoint that Codex 
     autoRouting: { ...AUTO_ON, endpoints },
   });
 
-  assertEquals((await readCodexConfig(configPath)).model, undefined);
+  expect((await readCodexConfig(configPath)).model).toBe(undefined);
 });
 
 test("replaceRefusedAuto ignores a Codex that uses another provider", async () => {
   const { configPath, config } = await configureCodexAsBefore(null);
   await fs.writeFile(configPath, 'model = "auto"\n');
 
-  assertEquals(await replaceRefusedAuto(config), false);
-  assertEquals(await fs.readFile(configPath, "utf8"), 'model = "auto"\n');
+  expect(await replaceRefusedAuto(config)).toBe(false);
+  expect(await fs.readFile(configPath, "utf8")).toBe('model = "auto"\n');
 });
 
 test("replaceRefusedAuto ignores a missing Codex config", async () => {
   const { configPath, config } = await configureCodexAsBefore(null);
   await fs.rm(configPath);
-  assertEquals(await replaceRefusedAuto(config), false);
+  expect(await replaceRefusedAuto(config)).toBe(false);
 });
 
 // ---------------------------------------------------------------------------
@@ -328,10 +327,10 @@ test("configureAgent(claude-code) — merges only ANTHROPIC keys, preserves othe
   });
 
   const content = JSON.parse(await fs.readFile(entry.configPath, "utf8"));
-  assertEquals(content.theme, "dark");
-  assertEquals(content.env.OTHER_KEY, "preserve-me");
-  assertEquals(content.env.ANTHROPIC_BASE_URL, "http://127.0.0.1:11434");
-  assertEquals(content.env.ANTHROPIC_AUTH_TOKEN, "modmux");
+  expect(content.theme).toBe("dark");
+  expect(content.env.OTHER_KEY).toBe("preserve-me");
+  expect(content.env.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:11434");
+  expect(content.env.ANTHROPIC_AUTH_TOKEN).toBe("modmux");
 });
 
 // ---------------------------------------------------------------------------
@@ -359,11 +358,11 @@ test("unconfigureAgent(cline) — restores the file an earlier version changed",
     ],
   });
 
-  assertEquals(await fs.readFile(configPath, "utf8"), '{"theme":"dark"}');
+  expect(await fs.readFile(configPath, "utf8")).toBe('{"theme":"dark"}');
   const saved = JSON.parse(
     await fs.readFile(`${homeDir}/.modmux/config.json`, "utf8"),
   );
-  assertEquals(saved.agents, []);
+  expect(saved.agents).toStrictEqual([]);
 });
 
 // ---------------------------------------------------------------------------
@@ -372,7 +371,7 @@ test("unconfigureAgent(cline) — restores the file an earlier version changed",
 
 test("isAgentConfigured returns false when agent not in config", () => {
   const config = { ...DEFAULT_CONFIG, agents: [] };
-  assertEquals(isAgentConfigured("codex", config), false);
+  expect(isAgentConfigured("codex", config)).toBe(false);
 });
 
 test("isAgentConfigured returns true after configureAgent is called", async () => {
@@ -382,7 +381,7 @@ test("isAgentConfigured returns true after configureAgent is called", async () =
     skipValidation: true,
   });
   const updatedConfig: ModmuxConfig = { ...config, agents: [entry] };
-  assertEquals(isAgentConfigured("codex", updatedConfig), true);
+  expect(isAgentConfigured("codex", updatedConfig)).toBe(true);
 });
 
 test("verifyAgentConfig returns true when config file contains endpoint", async () => {
@@ -391,7 +390,7 @@ test("verifyAgentConfig returns true when config file contains endpoint", async 
     homeDir,
     skipValidation: true,
   });
-  assertEquals(await verifyAgentConfig(entry), true);
+  expect(await verifyAgentConfig(entry)).toBe(true);
 });
 
 test("verifyAgentConfig accepts legacy wire_api = responses", async () => {
@@ -415,7 +414,7 @@ test("verifyAgentConfig accepts legacy wire_api = responses", async () => {
     ].join("\n"),
   );
 
-  assertEquals(await verifyAgentConfig(entry), true);
+  expect(await verifyAgentConfig(entry)).toBe(true);
 });
 
 test("verifyAgentConfig returns false when config file is missing", async () => {
@@ -426,7 +425,7 @@ test("verifyAgentConfig returns false when config file is missing", async () => 
   });
   // Delete the config file to simulate external removal
   await fs.rm(entry.configPath);
-  assertEquals(await verifyAgentConfig(entry), false);
+  expect(await verifyAgentConfig(entry)).toBe(false);
 });
 
 test("verifyAgentConfig returns false when config file no longer contains endpoint", async () => {
@@ -437,7 +436,7 @@ test("verifyAgentConfig returns false when config file no longer contains endpoi
   });
   // Overwrite with content that doesn't include the modmux endpoint
   await fs.writeFile(entry.configPath, 'model = "gpt-4o"\n');
-  assertEquals(await verifyAgentConfig(entry), false);
+  expect(await verifyAgentConfig(entry)).toBe(false);
 });
 
 test("syncConfiguredAgentsToPort rewrites Claude endpoint without replacing original backup", async () => {
@@ -459,17 +458,17 @@ test("syncConfiguredAgentsToPort rewrites Claude endpoint without replacing orig
     { homeDir },
   );
 
-  assertEquals(synced.port, 11435);
-  assertEquals(synced.agents[0].backupPath, entry.backupPath);
-  assertEquals(synced.agents[0].endpoint, "http://127.0.0.1:11435");
+  expect(synced.port).toBe(11435);
+  expect(synced.agents[0].backupPath).toStrictEqual(entry.backupPath);
+  expect(synced.agents[0].endpoint).toBe("http://127.0.0.1:11435");
 
   const content = JSON.parse(await fs.readFile(settingsPath, "utf8"));
-  assertEquals(content.env.ORIGINAL, "keep");
-  assertEquals(content.env.ANTHROPIC_BASE_URL, "http://127.0.0.1:11435");
+  expect(content.env.ORIGINAL).toBe("keep");
+  expect(content.env.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:11435");
 
   const backup = JSON.parse(await fs.readFile(entry.backupPath!, "utf8"));
-  assertEquals(backup.env.ORIGINAL, "keep");
-  assertEquals(backup.env.ANTHROPIC_BASE_URL, undefined);
+  expect(backup.env.ORIGINAL).toBe("keep");
+  expect(backup.env.ANTHROPIC_BASE_URL).toBe(undefined);
 });
 
 test("syncConfiguredAgentsToPort saves the port when no agent is configured", async () => {
@@ -477,7 +476,7 @@ test("syncConfiguredAgentsToPort saves the port when no agent is configured", as
   const saved = JSON.parse(
     await fs.readFile(`${homeDir}/.modmux/config.json`, "utf8"),
   );
-  assertEquals(saved.port, 11436);
+  expect(saved.port).toBe(11436);
 });
 
 // ---------------------------------------------------------------------------
@@ -493,9 +492,9 @@ test("configureAgent throws on unknown agent name", async () => {
     });
   } catch (e) {
     threw = true;
-    assertStringIncludes((e as Error).message, "Unknown agent");
+    expect((e as Error).message).toContain("Unknown agent");
   }
-  assertEquals(threw, true);
+  expect(threw).toBe(true);
 });
 
 // ---------------------------------------------------------------------------
@@ -531,7 +530,7 @@ test.each([
             }),
     });
     const port = await startProxy(handleRequest);
-    assertEquals(await validateConfig(port), valid);
+    expect(await validateConfig(port)).toStrictEqual(valid);
   },
 );
 
@@ -541,11 +540,11 @@ test("validateConfig returns true against running daemon", async () => {
     requests.push(`${method} ${new URL(url).pathname}`);
     return Response.json({});
   });
-  assertEquals(await validateConfig(port), true);
-  assertEquals(requests, ["POST /v1/chat/completions"]);
+  expect(await validateConfig(port)).toBe(true);
+  expect(requests).toStrictEqual(["POST /v1/chat/completions"]);
 });
 
 test("validateConfig returns false when the daemon answers with an error", async () => {
   const port = await startProxy(() => new Response(null, { status: 401 }));
-  assertEquals(await validateConfig(port), false);
+  expect(await validateConfig(port)).toBe(false);
 });

@@ -1,5 +1,4 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { assertEquals, assertStringIncludes } from "@std/assert";
 import { DEFAULT_CONFIG, formatStatus, ServiceState } from "@modmux/gateway";
 import type {
   DaemonManager,
@@ -76,12 +75,12 @@ function baseState(overrides: Partial<ServiceState>): ServiceState {
 
 test("formatStatus — service not installed shows 'Not installed'", () => {
   const out = formatStatus(baseState({ serviceInstalled: false }), [], "0.7.1");
-  assertStringIncludes(out, "Service:  Not installed");
+  expect(out).toContain("Service:  Not installed");
 });
 
 test("formatStatus — service installed shows 'Installed'", () => {
   const out = formatStatus(baseState({ serviceInstalled: true }), [], "0.7.1");
-  assertStringIncludes(out, "Service:  Installed");
+  expect(out).toContain("Service:  Installed");
 });
 
 // ---------------------------------------------------------------------------
@@ -94,7 +93,7 @@ test("formatStatus — not installed, not running → State: Not running", () =>
     [],
     "0.7.1",
   );
-  assertStringIncludes(out, "State:    Not running");
+  expect(out).toContain("State:    Not running");
 });
 
 test("formatStatus — installed, stopped → State: Stopped", () => {
@@ -103,7 +102,7 @@ test("formatStatus — installed, stopped → State: Stopped", () => {
     [],
     "0.7.1",
   );
-  assertStringIncludes(out, "State:    Stopped");
+  expect(out).toContain("State:    Stopped");
 });
 
 test("formatStatus — service running → State: Running at http://localhost:<port>", () => {
@@ -112,7 +111,7 @@ test("formatStatus — service running → State: Running at http://localhost:<p
     [],
     "0.7.1",
   );
-  assertStringIncludes(out, "State:    Running at http://localhost:11434");
+  expect(out).toContain("State:    Running at http://localhost:11434");
 });
 
 test("formatStatus — daemon running (no service) → State: Running at http://localhost:<port>", () => {
@@ -121,7 +120,7 @@ test("formatStatus — daemon running (no service) → State: Running at http://
     [],
     "0.7.1",
   );
-  assertStringIncludes(out, "State:    Running at http://localhost:8080");
+  expect(out).toContain("State:    Running at http://localhost:8080");
 });
 
 // ---------------------------------------------------------------------------
@@ -130,17 +129,17 @@ test("formatStatus — daemon running (no service) → State: Running at http://
 
 test("formatStatus — no agents configured → Agents: none", () => {
   const out = formatStatus(baseState({}), [], "0.7.1");
-  assertStringIncludes(out, "Agents:   none");
+  expect(out).toContain("Agents:   none");
 });
 
 test("formatStatus — agents list rendered comma-separated", () => {
   const out = formatStatus(baseState({}), ["claude-code", "codex"], "0.7.1");
-  assertStringIncludes(out, "Agents:   claude-code, codex");
+  expect(out).toContain("Agents:   claude-code, codex");
 });
 
 test("formatStatus — single agent rendered without trailing comma", () => {
   const out = formatStatus(baseState({}), ["codex"], "0.7.1");
-  assertStringIncludes(out, "Agents:   codex");
+  expect(out).toContain("Agents:   codex");
 });
 
 // ---------------------------------------------------------------------------
@@ -153,7 +152,7 @@ test("formatStatus — authenticated shows Authenticated", () => {
     [],
     "0.7.1",
   );
-  assertStringIncludes(out, "Copilot:  Authenticated");
+  expect(out).toContain("Copilot:  Authenticated");
 });
 
 test("formatStatus — unauthenticated shows Not authenticated", () => {
@@ -162,12 +161,12 @@ test("formatStatus — unauthenticated shows Not authenticated", () => {
     [],
     "0.7.1",
   );
-  assertStringIncludes(out, "Copilot:  Not authenticated");
+  expect(out).toContain("Copilot:  Not authenticated");
 });
 
 test("formatStatus — unknown auth shows Unknown", () => {
   const out = formatStatus(baseState({ authStatus: "unknown" }), [], "0.7.1");
-  assertStringIncludes(out, "Copilot:  Unknown");
+  expect(out).toContain("Copilot:  Unknown");
 });
 
 // ---------------------------------------------------------------------------
@@ -187,7 +186,7 @@ test("formatStatus — authenticated usage shows request counts", () => {
     [],
     "0.7.1",
   );
-  assertStringIncludes(out, "Usage:    12/100 requests (88% remaining)");
+  expect(out).toContain("Usage:    12/100 requests (88% remaining)");
 });
 
 test("formatStatus — usage error stays distinct from auth status", () => {
@@ -204,8 +203,8 @@ test("formatStatus — usage error stays distinct from auth status", () => {
     [],
     "0.7.1",
   );
-  assertStringIncludes(out, "Copilot:  Authenticated");
-  assertStringIncludes(out, "Usage:    Not available (error)");
+  expect(out).toContain("Copilot:  Authenticated");
+  expect(out).toContain("Usage:    Not available (error)");
 });
 
 // ---------------------------------------------------------------------------
@@ -214,7 +213,7 @@ test("formatStatus — usage error stays distinct from auth status", () => {
 
 test("formatStatus — version shows current version", () => {
   const out = formatStatus(baseState({}), [], "0.7.1");
-  assertStringIncludes(out, "Version:  v0.7.1");
+  expect(out).toContain("Version:  v0.7.1");
 });
 
 // ---------------------------------------------------------------------------
@@ -230,12 +229,12 @@ test("formatStatus — output contains all five label lines", () => {
   });
   const out = formatStatus(state, ["claude-code"], "0.7.1");
   const lines = out.split("\n");
-  assertEquals(lines.length, 5);
-  assertStringIncludes(lines[0], "Service:");
-  assertStringIncludes(lines[1], "State:");
-  assertStringIncludes(lines[2], "Agents:");
-  assertStringIncludes(lines[3], "Copilot:");
-  assertStringIncludes(lines[4], "Version:");
+  expect(lines.length).toBe(5);
+  expect(lines[0]).toContain("Service:");
+  expect(lines[1]).toContain("State:");
+  expect(lines[2]).toContain("Agents:");
+  expect(lines[3]).toContain("Copilot:");
+  expect(lines[4]).toContain("Version:");
 });
 
 test("formatStatus — output includes usage line when quota data is available", () => {
@@ -256,9 +255,9 @@ test("formatStatus — output includes usage line when quota data is available",
     "0.7.1",
   );
   const lines = out.split("\n");
-  assertEquals(lines.length, 6);
-  assertStringIncludes(lines[4], "Usage:");
-  assertStringIncludes(lines[5], "Version:");
+  expect(lines.length).toBe(6);
+  expect(lines[4]).toContain("Usage:");
+  expect(lines[5]).toContain("Version:");
 });
 
 test("getServiceState — includes usage when service is running", async () => {
@@ -278,9 +277,9 @@ test("getServiceState — includes usage when service is running", async () => {
   });
 
   const state = await getServiceState();
-  assertEquals(state.running, true);
-  assertEquals(state.serviceInstalled, true);
-  assertEquals(state.copilotUsage, {
+  expect(state.running).toBe(true);
+  expect(state.serviceInstalled).toBe(true);
+  expect(state.copilotUsage).toStrictEqual({
     used: 12,
     total: 100,
     remainingPercentage: 88,
@@ -306,9 +305,9 @@ test("getServiceState — includes usage when daemon health check fails", async 
   const state = await getServiceState();
   // Even if health check fails, if PID exists, we consider it running
   // (health check is best-effort; process liveness is more reliable)
-  assertEquals(state.running, true);
-  assertEquals(state.pid, 9876);
-  assertEquals(state.copilotUsage, {
+  expect(state.running).toBe(true);
+  expect(state.pid).toBe(9876);
+  expect(state.copilotUsage).toStrictEqual({
     used: 12,
     total: 100,
     remainingPercentage: 88,
@@ -327,7 +326,7 @@ test("getServiceState — reports the port the daemon runs on, not the configure
     fetchGitHubCopilotQuota: () => Promise.resolve(null),
   });
 
-  assertEquals((await getServiceState()).port, 4322);
+  expect((await getServiceState()).port).toBe(4322);
 });
 
 test("getServiceState — does not call an unreadable sign-in signed out", async () => {
@@ -339,7 +338,7 @@ test("getServiceState — does not call an unreadable sign-in signed out", async
     fetchGitHubCopilotQuota: () => Promise.resolve(null),
   });
 
-  assertEquals((await getServiceState()).authStatus, "unknown");
+  expect((await getServiceState()).authStatus).toBe("unknown");
 });
 
 test("getServiceState — says when MODMUX_GITHUB_TOKEN replaces the sign-in", async () => {
@@ -353,7 +352,7 @@ test("getServiceState — says when MODMUX_GITHUB_TOKEN replaces the sign-in", a
   });
 
   const output = formatStatus(await getServiceState(), [], "1.0.0");
-  assertStringIncludes(output, "Copilot:  Using MODMUX_GITHUB_TOKEN");
+  expect(output).toContain("Copilot:  Using MODMUX_GITHUB_TOKEN");
 });
 
 test("getServiceState — ignores this shell's MODMUX_GITHUB_TOKEN for the login service", async () => {
@@ -368,7 +367,7 @@ test("getServiceState — ignores this shell's MODMUX_GITHUB_TOKEN for the login
     fetchGitHubCopilotQuota,
   });
 
-  assertEquals((await getServiceState()).authStatus, "authenticated");
+  expect((await getServiceState()).authStatus).toBe("authenticated");
   expect(fetchGitHubCopilotQuota).toHaveBeenCalledWith({
     savedSignInOnly: true,
   });

@@ -1,10 +1,9 @@
 import { constants, createGzip } from "node:zlib";
-import { beforeEach, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { stubCopilot } from "../support/copilot.ts";
 import { startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
 import { testedProgram } from "../support/tested-program.ts";
-import { assertEquals } from "@std/assert";
 import { handleResponses } from "../../gateway/src/responses-handler.ts";
 
 beforeEach(async () => {
@@ -42,7 +41,7 @@ async function withUpstream(
   stubCopilot({
     models: [{ id: "gpt-5.3-codex", supported_endpoints: ["/responses"] }],
     answer: ({ url }) => {
-      assertEquals(url, "https://api.githubcopilot.com/v1/responses");
+      expect(url).toBe("https://api.githubcopilot.com/v1/responses");
       requests++;
       return upstream;
     },
@@ -54,9 +53,9 @@ async function withUpstream(
       stream: true,
     }),
   );
-  assertEquals(response.status, 200);
+  expect(response.status).toBe(200);
   await check(response);
-  assertEquals(requests, 1);
+  expect(requests).toBe(1);
 }
 
 function fixture(drift: boolean): Event[] {
@@ -189,8 +188,8 @@ for (const newline of ["\n", "\r\n"]) {
             (line) => line.startsWith("data: ") && line !== "data: [DONE]",
           )
           .map((line) => JSON.parse(line.slice(6)));
-        assertEquals(actual, expected);
-        assertEquals(text.match(/data: \[DONE\]/g)?.length, 1);
+        expect(actual).toStrictEqual(expected);
+        expect(text.match(/data: \[DONE\]/g)?.length).toBe(1);
       },
     );
   });
@@ -204,7 +203,7 @@ test("Responses compliant SSE is preserved, including comments and unknown event
   await withUpstream(
     new Response(wire, { headers: { "Content-Type": "text/event-stream" } }),
     async (response) => {
-      assertEquals(await response.text(), wire);
+      expect(await response.text()).toStrictEqual(wire);
     },
   );
 });
@@ -214,7 +213,7 @@ test("Responses JSON bodies are passed through unchanged", async () => {
   await withUpstream(
     new Response(body, { headers: { "Content-Type": "application/json" } }),
     async (response) => {
-      assertEquals(await response.text(), body);
+      expect(await response.text()).toStrictEqual(body);
     },
   );
 });
@@ -274,7 +273,7 @@ test("Responses preserves separate messages with identical text and repairs inco
             .join("\n"),
         ),
       );
-      assertEquals(actual, [
+      expect(actual).toStrictEqual([
         events[0],
         events[1],
         { ...events[2], item: item("second") },
@@ -321,9 +320,9 @@ for (const newline of ["\n", "\r"]) {
           },
         }),
         async (response) => {
-          assertEquals(response.headers.get("Content-Length"), null);
-          assertEquals(response.headers.get("Content-Encoding"), null);
-          assertEquals(response.headers.get("X-Request-Id"), "keep-me");
+          expect(response.headers.get("Content-Length")).toBe(null);
+          expect(response.headers.get("Content-Encoding")).toBe(null);
+          expect(response.headers.get("X-Request-Id")).toBe("keep-me");
           const reader = response.body!.getReader();
           let timeoutId: ReturnType<typeof setTimeout> | undefined;
           try {
@@ -336,9 +335,9 @@ for (const newline of ["\n", "\r"]) {
                 );
               }),
             ]);
-            assertEquals(new TextDecoder().decode(first.value), wire);
+            expect(new TextDecoder().decode(first.value)).toStrictEqual(wire);
             await reader.cancel("client disconnected");
-            assertEquals(await cancelled.promise, "client disconnected");
+            expect(await cancelled.promise).toBe("client disconnected");
           } finally {
             if (timeoutId !== undefined) clearTimeout(timeoutId);
             await reader.cancel();
@@ -373,12 +372,12 @@ test.runIf(testedProgram)(
         },
       }),
       async (response) => {
-        assertEquals(response.headers.get("Content-Length"), null);
-        assertEquals(response.headers.get("Content-Encoding"), null);
-        assertEquals(response.headers.get("X-Request-Id"), "keep-me");
+        expect(response.headers.get("Content-Length")).toBe(null);
+        expect(response.headers.get("Content-Encoding")).toBe(null);
+        expect(response.headers.get("X-Request-Id")).toBe("keep-me");
         const reader = response.body!.getReader();
         const { value } = await reader.read();
-        assertEquals(new TextDecoder().decode(value), wire);
+        expect(new TextDecoder().decode(value)).toStrictEqual(wire);
         await reader.cancel();
         await cancelled.promise;
       },
@@ -392,7 +391,7 @@ test("Responses preserves malformed data and error events", async () => {
   await withUpstream(
     new Response(wire, { headers: { "Content-Type": "text/event-stream" } }),
     async (response) => {
-      assertEquals(await response.text(), wire);
+      expect(await response.text()).toStrictEqual(wire);
     },
   );
 });

@@ -1,7 +1,6 @@
-import { afterEach, beforeEach, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { hideSavedSignIn } from "../support/copilot.ts";
 import { useTempHome } from "../support/temp-dir.ts";
-import { assertEquals } from "@std/assert";
 import { clearTokenCache } from "@modmux/providers";
 import { handleModels } from "../../gateway/src/models-handler.ts";
 import { clearModelCatalogCache } from "../../gateway/src/model-catalog.ts";
@@ -66,7 +65,7 @@ async function handledModelIds(): Promise<string[]> {
 test("handleModels returns only live Copilot model ids", async () => {
   stubLiveModels(["claude-sonnet-4.6", "claude-opus-4.8", "gpt-5.4"]);
 
-  assertEquals(await handledModelIds(), [
+  expect(await handledModelIds()).toStrictEqual([
     "claude-sonnet-4.6",
     "claude-opus-4.8",
     "gpt-5.4",
@@ -79,10 +78,10 @@ test("handleModels appends auto to each new live model list while it is on", asy
     ["claude-sonnet-4.6"],
     ["claude-sonnet-4.6", "claude-opus-4.8"],
   );
-  assertEquals(await handledModelIds(), ["claude-sonnet-4.6", "auto"]);
+  expect(await handledModelIds()).toStrictEqual(["claude-sonnet-4.6", "auto"]);
 
   clearModelCatalogCache();
-  assertEquals(await handledModelIds(), [
+  expect(await handledModelIds()).toStrictEqual([
     "claude-sonnet-4.6",
     "claude-opus-4.8",
     "auto",

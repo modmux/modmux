@@ -1,8 +1,7 @@
 import * as fs from "node:fs/promises";
-import { beforeEach, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { runModmux } from "../support/run-modmux.ts";
 import { useTempHome } from "../support/temp-dir.ts";
-import { assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 
 let homeDir: string;
 
@@ -13,58 +12,58 @@ beforeEach(async () => {
 
 test("CLI contract: --version prints version string and exits 0", async () => {
   const result = await runModmux("--version");
-  assertMatch(result.stdout, /^Modmux v\d+\.\d+\.\d+/);
-  assertEquals(result.code, 0);
+  expect(result.stdout).toMatch(/^Modmux v\d+\.\d+\.\d+/);
+  expect(result.code).toBe(0);
 });
 
 test("CLI contract: -v alias prints version string and exits 0", async () => {
   const result = await runModmux("-v");
-  assertMatch(result.stdout, /^Modmux v\d+\.\d+\.\d+/);
-  assertEquals(result.code, 0);
+  expect(result.stdout).toMatch(/^Modmux v\d+\.\d+\.\d+/);
+  expect(result.code).toBe(0);
 });
 
 test("CLI contract: --help prints usage and exits 0", async () => {
   const result = await runModmux("--help");
-  assertStringIncludes(result.stdout, "Modmux");
-  assertStringIncludes(result.stdout, "Usage: modmux");
-  assertStringIncludes(result.stdout, "start");
-  assertStringIncludes(result.stdout, "--version");
-  assertEquals(result.code, 0);
+  expect(result.stdout).toContain("Modmux");
+  expect(result.stdout).toContain("Usage: modmux");
+  expect(result.stdout).toContain("start");
+  expect(result.stdout).toContain("--version");
+  expect(result.code).toBe(0);
 });
 
 test("CLI contract: -h alias prints usage and exits 0", async () => {
   const result = await runModmux("-h");
-  assertStringIncludes(result.stdout, "Modmux");
-  assertStringIncludes(result.stdout, "--version");
-  assertEquals(result.code, 0);
+  expect(result.stdout).toContain("Modmux");
+  expect(result.stdout).toContain("--version");
+  expect(result.code).toBe(0);
 });
 
 test("CLI contract: --help includes model-policy command", async () => {
   const result = await runModmux("--help");
-  assertStringIncludes(result.stdout, "model-policy");
-  assertEquals(result.code, 0);
+  expect(result.stdout).toContain("model-policy");
+  expect(result.code).toBe(0);
 });
 
 test("CLI contract: model-policy prints current default", async () => {
   const result = await runModmux("model-policy");
-  assertStringIncludes(result.stdout, "Model mapping policy: compatible");
-  assertEquals(result.code, 0);
+  expect(result.stdout).toContain("Model mapping policy: compatible");
+  expect(result.code).toBe(0);
 });
 
 test("CLI contract: model-policy strict persists setting", async () => {
   const setResult = await runModmux("model-policy", "strict");
-  assertStringIncludes(setResult.stdout, "Model mapping policy set to: strict");
-  assertEquals(setResult.code, 0);
+  expect(setResult.stdout).toContain("Model mapping policy set to: strict");
+  expect(setResult.code).toBe(0);
 
   const getResult = await runModmux("model-policy");
-  assertStringIncludes(getResult.stdout, "Model mapping policy: strict");
-  assertEquals(getResult.code, 0);
+  expect(getResult.stdout).toContain("Model mapping policy: strict");
+  expect(getResult.code).toBe(0);
 });
 
 test("CLI contract: model-policy rejects invalid value", async () => {
   const result = await runModmux("model-policy", "auto");
-  assertStringIncludes(result.stderr, "Invalid model policy");
-  assertEquals(result.code, 1);
+  expect(result.stderr).toContain("Invalid model policy");
+  expect(result.code).toBe(1);
 });
 
 /**
@@ -92,11 +91,11 @@ test("CLI contract: configure cline says it is no longer supported and keeps its
 
   const result = await runModmux("configure", "cline");
 
-  assertEquals(result.code, 1);
-  assertStringIncludes(result.stderr, "no longer configures Cline");
-  assertEquals(await fs.readFile(entry.configPath, "utf8"), "{}");
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain("no longer configures Cline");
+  expect(await fs.readFile(entry.configPath, "utf8")).toBe("{}");
   const saved = JSON.parse(await fs.readFile(modmuxConfigPath, "utf8"));
-  assertEquals(saved.agents, [entry]);
+  expect(saved.agents).toStrictEqual([entry]);
 });
 
 test('CLI contract: configure codex replaces a refused "auto" in an earlier setup', async () => {
@@ -126,25 +125,24 @@ test('CLI contract: configure codex replaces a refused "auto" in an earlier setu
 
   const result = await runModmux("configure", "codex");
 
-  assertEquals(result.code, 0);
-  assertStringIncludes(result.stdout, "no longer asks for the model");
+  expect(result.code).toBe(0);
+  expect(result.stdout).toContain("no longer asks for the model");
   const saved = await fs.readFile(codexConfigPath, "utf8");
-  assertEquals(saved.includes("auto"), false);
+  expect(saved.includes("auto")).toBe(false);
 });
 
 test("CLI contract: configure lists the valid agents for an unknown one", async () => {
   const result = await runModmux("configure", "no-such-agent");
-  assertEquals(result.code, 1);
-  assertStringIncludes(result.stderr, 'Unknown agent "no-such-agent"');
-  assertStringIncludes(result.stderr, "Valid agents: claude-code, codex");
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain('Unknown agent "no-such-agent"');
+  expect(result.stderr).toContain("Valid agents: claude-code, codex");
 });
 
 test("CLI contract: doctor says how to undo a setup of an unsupported agent", async () => {
   await saveClineEntry();
   const result = await runModmux("doctor");
-  assertMatch(
-    result.stdout,
+  expect(result.stdout).toMatch(
     /^cline .*no longer supported.*modmux unconfigure cline/m,
   );
-  assertEquals(result.code, 0);
+  expect(result.code).toBe(0);
 });

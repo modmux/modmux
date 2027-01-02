@@ -4,7 +4,7 @@
  * GET  /v1/models
  * GET  /health (already covered in server.test.ts, included here for completeness)
  */
-import { beforeEach, test } from "vitest";
+import { assert, beforeEach, expect, test } from "vitest";
 import { eventStream, stubCopilot } from "../support/copilot.ts";
 import {
   canSignOut,
@@ -12,7 +12,6 @@ import {
   startSignedOutGateway,
 } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -293,20 +292,18 @@ test("OpenAI /v1/chat/completions — missing model returns 400", async () => {
   const res = await post(port, "/v1/chat/completions", {
     messages: [{ role: "user", content: "hi" }],
   });
-  assertEquals(res.status, 400);
+  expect(res.status).toBe(400);
   const body = (await res.json()) as Record<string, unknown>;
-  assertEquals(
-    (body.error as Record<string, unknown>).type,
+  expect((body.error as Record<string, unknown>).type).toBe(
     "invalid_request_error",
   );
 });
 
 test("OpenAI /v1/chat/completions — missing messages returns 400", async () => {
   const res = await post(port, "/v1/chat/completions", { model: "gpt-4o" });
-  assertEquals(res.status, 400);
+  expect(res.status).toBe(400);
   const body = (await res.json()) as Record<string, unknown>;
-  assertEquals(
-    (body.error as Record<string, unknown>).type,
+  expect((body.error as Record<string, unknown>).type).toBe(
     "invalid_request_error",
   );
 });
@@ -317,7 +314,7 @@ test("OpenAI /v1/chat/completions — empty messages array returns 400", async (
     messages: [],
   });
 
-  assertEquals(res.status, 400);
+  expect(res.status).toBe(400);
   await res.body?.cancel();
 });
 
@@ -327,9 +324,9 @@ test("OpenAI /v1/chat/completions — model:auto disabled returns 400", async ()
     messages: [{ role: "user", content: "hello" }],
     max_tokens: 8,
   });
-  assertEquals(res.status, 400);
+  expect(res.status).toBe(400);
   const body = (await res.json()) as { error?: { message?: string } };
-  assertStringIncludes(body.error?.message ?? "", "not enabled");
+  expect(body.error?.message ?? "").toContain("not enabled");
 });
 
 // ---------------------------------------------------------------------------
@@ -357,14 +354,14 @@ test("OpenAI /v1/chat/completions — non-streaming returns object:chat.completi
     messages: [{ role: "user", content: "ping" }],
     stream: false,
   });
-  assertEquals(res.status, 200);
+  expect(res.status).toBe(200);
   const body = (await res.json()) as Record<string, unknown>;
-  assertEquals(body.object, "chat.completion");
-  assertEquals(typeof body.id, "string");
-  assertEquals(typeof body.created, "number");
-  assertEquals(Array.isArray(body.choices), true);
+  expect(body.object).toBe("chat.completion");
+  expect(typeof body.id).toBe("string");
+  expect(typeof body.created).toBe("number");
+  expect(Array.isArray(body.choices)).toBe(true);
   const choices = body.choices as Record<string, unknown>[];
-  assertEquals(choices.length > 0, true);
+  expect(choices.length > 0).toBe(true);
 });
 
 // ---------------------------------------------------------------------------
@@ -384,12 +381,12 @@ test("OpenAI /v1/chat/completions — streaming returns text/event-stream", asyn
     stream: true,
   });
 
-  assertEquals(res.status, 200);
-  assertEquals(res.headers.get("content-type"), "text/event-stream");
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type")).toBe("text/event-stream");
   const text = await res.text();
 
-  assertStringIncludes(text, "data:");
-  assertStringIncludes(text, "[DONE]");
+  expect(text).toContain("data:");
+  expect(text).toContain("[DONE]");
 });
 
 const TOOL_CALL_CHUNK = `data: ${JSON.stringify({
@@ -450,8 +447,8 @@ test.each([
     stubCopilot({ answer });
     const text = await (await streamChat()).text();
 
-    assertStringIncludes(text, contains);
-    assertEquals(text.split(DONE).length - 1, 1);
+    expect(text).toContain(contains);
+    expect(text.split(DONE).length - 1).toBe(1);
     assert(text.endsWith(DONE), "[DONE] must be last");
   },
 );
@@ -466,11 +463,11 @@ test("OpenAI /v1/chat/completions — stream ends with a usage chunk when includ
   });
   const events = (await response.text()).trimEnd().split("\n\n");
 
-  assertEquals(events.at(-1), "data: [DONE]");
+  expect(events.at(-1)).toBe("data: [DONE]");
   const usageChunk = JSON.parse(events.at(-2)!.slice("data: ".length));
-  assertEquals(usageChunk.choices, []);
-  assertEquals(usageChunk.usage.total_tokens, 9);
-  assertStringIncludes(events.at(-3)!, '"finish_reason":"stop"');
+  expect(usageChunk.choices).toStrictEqual([]);
+  expect(usageChunk.usage.total_tokens).toBe(9);
+  expect(events.at(-3)!).toContain('"finish_reason":"stop"');
 });
 
 test.each([
@@ -499,12 +496,14 @@ test.each([
     const response = await streamChat("/v1/chat/completions", options);
     const text = await response.text();
 
-    assertEquals(response.status, 200);
-    assertStringIncludes(text, '"finish_reason":"stop"');
-    assertEquals(text.includes('"usage"'), false);
-    assertEquals(text.includes('"choices":[]'), false);
+    expect(response.status).toBe(200);
+    expect(text).toContain('"finish_reason":"stop"');
+    expect(text.includes('"usage"')).toBe(false);
+    expect(text.includes('"choices":[]')).toBe(false);
     assert(text.endsWith(DONE), "[DONE] must be last");
-    assertEquals(copilotRequest.stream_options, { include_usage: true });
+    expect(copilotRequest.stream_options).toStrictEqual({
+      include_usage: true,
+    });
   },
 );
 
@@ -525,10 +524,10 @@ test("OpenAI /v1/chat/completions — stream that breaks ends with an error and 
     }
   }
 
-  assertStringIncludes(text, '"content":"Hi"');
+  expect(text).toContain('"content":"Hi"');
   const lastEvent = text.trimEnd().split("\n\n").at(-1)!;
-  assertStringIncludes(lastEvent, '"error":{');
-  assertEquals(text.includes("[DONE]"), false);
+  expect(lastEvent).toContain('"error":{');
+  expect(text.includes("[DONE]")).toBe(false);
 });
 
 test.each(["/v1/chat/completions", "/v1/messages"])(
@@ -541,10 +540,10 @@ test.each(["/v1/chat/completions", "/v1/messages"])(
     });
     const text = await (await streamChat(path)).text();
 
-    assertStringIncludes(text, "Hi");
+    expect(text).toContain("Hi");
     const lastEvent = text.trimEnd().split("\n\n").at(-1)!;
-    assertStringIncludes(lastEvent, '"message":"Out of capacity"');
-    assertEquals(/\[DONE\]|message_stop/.test(text), false);
+    expect(lastEvent).toContain('"message":"Out of capacity"');
+    expect(/\[DONE\]|message_stop/.test(text)).toBe(false);
   },
 );
 
@@ -557,7 +556,7 @@ test.each([
     stubCopilot({
       answer: () => eventStream(makeSSEChatChunk("Hi", "length")),
     });
-    assertStringIncludes(await (await streamChat(path)).text(), reason);
+    expect(await (await streamChat(path)).text()).toContain(reason);
   },
 );
 
@@ -567,8 +566,8 @@ test("Anthropic /v1/messages — stream never includes [DONE]", async () => {
   });
   const text = await (await streamChat("/v1/messages")).text();
 
-  assertStringIncludes(text, "event: message_stop");
-  assertEquals(text.includes("[DONE]"), false);
+  expect(text).toContain("event: message_stop");
+  expect(text.includes("[DONE]")).toBe(false);
 });
 
 // ---------------------------------------------------------------------------
@@ -580,10 +579,9 @@ test("OpenAI /v1/responses — missing model returns 400", async () => {
     input: "ping",
   });
 
-  assertEquals(res.status, 400);
+  expect(res.status).toBe(400);
   const body = (await res.json()) as Record<string, unknown>;
-  assertEquals(
-    (body.error as Record<string, unknown>).type,
+  expect((body.error as Record<string, unknown>).type).toBe(
     "invalid_request_error",
   );
 });
@@ -593,10 +591,10 @@ test("OpenAI /v1/responses — model:auto disabled returns 400", async () => {
     model: "auto",
     input: "hello",
   });
-  assertEquals(res.status, 400);
+  expect(res.status).toBe(400);
   const body = (await res.json()) as { error?: { message?: string } };
-  assertStringIncludes(body.error?.message ?? "", "not enabled");
-  assertStringIncludes(body.error?.message ?? "", "autoRouting.enabled");
+  expect(body.error?.message ?? "").toContain("not enabled");
+  expect(body.error?.message ?? "").toContain("autoRouting.enabled");
 });
 
 test("OpenAI /v1/responses — malformed text parts only returns 400", async () => {
@@ -609,10 +607,9 @@ test("OpenAI /v1/responses — malformed text parts only returns 400", async () 
       },
     ],
   });
-  assertEquals(res.status, 400);
+  expect(res.status).toBe(400);
   const body = (await res.json()) as Record<string, unknown>;
-  assertEquals(
-    (body.error as Record<string, unknown>).type,
+  expect((body.error as Record<string, unknown>).type).toBe(
     "invalid_request_error",
   );
 });
@@ -634,10 +631,10 @@ test("OpenAI /v1/responses — mixed valid and malformed text parts does not fai
     stream: false,
   });
 
-  assertEquals(res.status, 200);
+  expect(res.status).toBe(200);
   const body = (await res.json()) as Record<string, unknown>;
-  assertEquals(body.object, "response");
-  assertEquals(typeof body.output_text, "string");
+  expect(body.object).toBe("response");
+  expect(typeof body.output_text).toBe("string");
 });
 
 test("Claude Code /v1/responses — malformed text parts return 400 not 500", async () => {
@@ -656,10 +653,9 @@ test("Claude Code /v1/responses — malformed text parts return 400 not 500", as
     { "User-Agent": "claude-code/1.0" },
   );
 
-  assertEquals(res.status, 400);
+  expect(res.status).toBe(400);
   const body = (await res.json()) as Record<string, unknown>;
-  assertEquals(
-    (body.error as Record<string, unknown>).type,
+  expect((body.error as Record<string, unknown>).type).toBe(
     "invalid_request_error",
   );
 });
@@ -672,12 +668,12 @@ test("OpenAI /v1/responses — non-streaming returns object:response", async () 
     stream: false,
   });
 
-  assertEquals(res.status, 200);
+  expect(res.status).toBe(200);
   const body = (await res.json()) as Record<string, unknown>;
-  assertEquals(body.object, "response");
-  assertEquals(typeof body.id, "string");
-  assertEquals(body.status, "completed");
-  assertEquals(typeof body.output_text, "string");
+  expect(body.object).toBe("response");
+  expect(typeof body.id).toBe("string");
+  expect(body.status).toBe("completed");
+  expect(typeof body.output_text).toBe("string");
 });
 
 test("OpenAI /v1/responses — streaming includes response.completed", async () => {
@@ -689,18 +685,18 @@ test("OpenAI /v1/responses — streaming includes response.completed", async () 
     stream: true,
   });
 
-  assertEquals(res.status, 200);
-  assertEquals(res.headers.get("content-type"), "text/event-stream");
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type")).toBe("text/event-stream");
   const text = await res.text();
 
-  assertStringIncludes(text, "event: response.created");
-  assertStringIncludes(text, "event: response.output_text.delta");
-  assertStringIncludes(text, '"delta":"Hello"');
-  assertStringIncludes(text, '"delta":" world"');
-  assertStringIncludes(text, "event: response.completed");
-  assertStringIncludes(text, '"input_tokens":7');
-  assertStringIncludes(text, '"output_tokens":2');
-  assertStringIncludes(text, "data: [DONE]");
+  expect(text).toContain("event: response.created");
+  expect(text).toContain("event: response.output_text.delta");
+  expect(text).toContain('"delta":"Hello"');
+  expect(text).toContain('"delta":" world"');
+  expect(text).toContain("event: response.completed");
+  expect(text).toContain('"input_tokens":7');
+  expect(text).toContain('"output_tokens":2');
+  expect(text).toContain("data: [DONE]");
   // response.completed must arrive before the stream-terminating [DONE]
   assert(
     text.indexOf("event: response.completed") < text.indexOf("data: [DONE]"),
@@ -723,15 +719,15 @@ test("OpenAI /v1/responses — streaming includes function call argument events"
     stream: true,
   });
 
-  assertEquals(res.status, 200);
+  expect(res.status).toBe(200);
   const text = await res.text();
 
-  assertStringIncludes(text, "event: response.output_item.added");
-  assertStringIncludes(text, '"type":"function_call"');
-  assertStringIncludes(text, "event: response.function_call_arguments.delta");
-  assertStringIncludes(text, "event: response.function_call_arguments.done");
-  assertStringIncludes(text, '"name":"apply_patch"');
-  assertStringIncludes(text, "data: [DONE]");
+  expect(text).toContain("event: response.output_item.added");
+  expect(text).toContain('"type":"function_call"');
+  expect(text).toContain("event: response.function_call_arguments.delta");
+  expect(text).toContain("event: response.function_call_arguments.done");
+  expect(text).toContain('"name":"apply_patch"');
+  expect(text).toContain("data: [DONE]");
 });
 
 test("OpenAI /v1/responses — tries a similar model if Copilot does not support the first", async () => {
@@ -796,10 +792,10 @@ test("OpenAI /v1/responses — tries a similar model if Copilot does not support
     stream: false,
   });
 
-  assertEquals(res.status, 200);
+  expect(res.status).toBe(200);
   const body = (await res.json()) as Record<string, unknown>;
-  assertEquals(body.output_text, "fallback worked");
-  assertEquals(attemptedModels, ["gpt-4o", "gpt-4o-mini"]);
+  expect(body.output_text).toBe("fallback worked");
+  expect(attemptedModels).toStrictEqual(["gpt-4o", "gpt-4o-mini"]);
 });
 
 test("OpenAI /v1/responses — plain-text upstream error becomes OpenAI JSON", async () => {
@@ -824,13 +820,13 @@ test("OpenAI /v1/responses — plain-text upstream error becomes OpenAI JSON", a
     stream: false,
   });
 
-  assertEquals(res.status, 503);
-  assertEquals(res.headers.get("content-type"), "application/json");
+  expect(res.status).toBe(503);
+  expect(res.headers.get("content-type")).toBe("application/json");
   const body = (await res.json()) as Record<string, unknown>;
   const error = body.error as Record<string, unknown>;
-  assertEquals(error.type, "api_error");
-  assertEquals(error.code, "service_unavailable");
-  assertStringIncludes(String(error.message), "high demand");
+  expect(error.type).toBe("api_error");
+  expect(error.code).toBe("service_unavailable");
+  expect(String(error.message)).toContain("high demand");
 });
 
 test("OpenAI /v1/responses — upstream JSON error is passed through", async () => {
@@ -864,13 +860,13 @@ test("OpenAI /v1/responses — upstream JSON error is passed through", async () 
     stream: false,
   });
 
-  assertEquals(res.status, 400);
-  assertEquals(res.headers.get("content-type"), "application/json");
+  expect(res.status).toBe(400);
+  expect(res.headers.get("content-type")).toBe("application/json");
   const body = (await res.json()) as Record<string, unknown>;
   const error = body.error as Record<string, unknown>;
-  assertEquals(error.message, "copilot said no");
-  assertEquals(error.type, "invalid_request_error");
-  assertEquals(error.code, "invalid_value");
+  expect(error.message).toBe("copilot said no");
+  expect(error.type).toBe("invalid_request_error");
+  expect(error.code).toBe("invalid_value");
 });
 
 // ---------------------------------------------------------------------------
@@ -921,11 +917,11 @@ test.runIf(canSignOut).each([
 ])("OpenAI %s — returns 503 when signed out", async (path, request) => {
   const { port } = await startSignedOutGateway();
   const res = await post(port, path, { model: "gpt-4o", ...request });
-  assertEquals(res.status, 503);
-  assertEquals(res.headers.get("content-type"), "application/json");
+  expect(res.status).toBe(503);
+  expect(res.headers.get("content-type")).toBe("application/json");
   const body = (await res.json()) as { error: Record<string, unknown> };
-  assertEquals(body.error.type, "api_error");
-  assertEquals(body.error.code, "service_unavailable");
+  expect(body.error.type).toBe("api_error");
+  expect(body.error.code).toBe("service_unavailable");
 });
 
 test.runIf(canSignOut)(
@@ -937,8 +933,8 @@ test.runIf(canSignOut)(
       messages: [{ role: "user", content: "ping" }],
       stream: true,
     });
-    assertEquals(res.status, 503);
-    assertStringIncludes(await res.text(), '"code":"service_unavailable"');
+    expect(res.status).toBe(503);
+    expect(await res.text()).toContain('"code":"service_unavailable"');
   },
 );
 
@@ -948,14 +944,14 @@ test.runIf(canSignOut)(
 
 test("GET /v1/models — returns 200 with object:list", async () => {
   const res = await get(port, "/v1/models");
-  assertEquals(res.status, 200);
+  expect(res.status).toBe(200);
   const body = (await res.json()) as Record<string, unknown>;
-  assertEquals(body.object, "list");
-  assertEquals(Array.isArray(body.data), true);
+  expect(body.object).toBe("list");
+  expect(Array.isArray(body.data)).toBe(true);
   const models = body.data as Record<string, unknown>[];
-  assertEquals(models.length > 0, true);
-  assertEquals(models[0].object, "model");
-  assertEquals(typeof models[0].id, "string");
+  expect(models.length > 0).toBe(true);
+  expect(models[0].object).toBe("model");
+  expect(typeof models[0].id).toBe("string");
 });
 
 test("GET /v1/models — each model has owned_by: github-copilot", async () => {
@@ -963,7 +959,7 @@ test("GET /v1/models — each model has owned_by: github-copilot", async () => {
   const body = (await res.json()) as Record<string, unknown>;
   const models = body.data as Record<string, unknown>[];
   for (const model of models) {
-    assertEquals(model.owned_by, "github-copilot");
+    expect(model.owned_by).toBe("github-copilot");
   }
 });
 
@@ -978,11 +974,11 @@ test("GET /v1/models — returns only live Copilot ids", async () => {
   });
 
   const res = await get(port, "/v1/models");
-  assertEquals(res.status, 200);
+  expect(res.status).toBe(200);
   const body = (await res.json()) as Record<string, unknown>;
   const ids = (body.data as Array<{ id: string }>).map((model) => model.id);
 
-  assertEquals(ids, ["claude-sonnet-4.6", "gpt-5.4"]);
+  expect(ids).toStrictEqual(["claude-sonnet-4.6", "gpt-5.4"]);
 });
 
 // ---------------------------------------------------------------------------
@@ -992,6 +988,6 @@ test("GET /v1/models — returns only live Copilot ids", async () => {
 test("POST /v1/models — wrong method returns 404 or 405", async () => {
   const res = await post(port, "/v1/models", {});
   // 404 is acceptable (no POST handler registered)
-  assertEquals(res.status === 404 || res.status === 405, true);
+  expect(res.status === 404 || res.status === 405).toBe(true);
   await res.body?.cancel();
 });

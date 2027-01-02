@@ -1,5 +1,4 @@
-import { test } from "vitest";
-import { assertEquals } from "@std/assert";
+import { expect, test } from "vitest";
 import { clearTokenCache } from "@modmux/providers";
 import {
   inCopilotSpelling,
@@ -50,7 +49,10 @@ test("resolveModelCandidates normalizes dashed Claude ids to live dotted ids", a
       token: "tid=test-copilot-token",
     });
 
-    assertEquals(candidates, ["claude-sonnet-4.6", "claude-sonnet-4.5"]);
+    expect(candidates).toStrictEqual([
+      "claude-sonnet-4.6",
+      "claude-sonnet-4.5",
+    ]);
   });
 });
 
@@ -60,7 +62,7 @@ test("resolveModelCandidates maps legacy Claude family aliases to live dotted id
       token: "tid=test-copilot-token",
     });
 
-    assertEquals(candidates, ["claude-haiku-4.5", "claude-sonnet-4.5"]);
+    expect(candidates).toStrictEqual(["claude-haiku-4.5", "claude-sonnet-4.5"]);
   });
 });
 
@@ -72,7 +74,7 @@ test("resolveModelCandidates maps generic opus alias to latest live Opus model",
         token: "tid=test-copilot-token",
       });
 
-      assertEquals(candidates, [
+      expect(candidates).toStrictEqual([
         "claude-opus-4.8",
         "claude-opus-4.7",
         "claude-sonnet-4.6",
@@ -89,7 +91,7 @@ test("resolveModelCandidates falls back from generic opus alias to latest live S
         token: "tid=test-copilot-token",
       });
 
-      assertEquals(candidates, [
+      expect(candidates).toStrictEqual([
         "claude-sonnet-4.6",
         "claude-sonnet-4.5",
         "claude-haiku-4.5",
@@ -110,7 +112,7 @@ test.each([
   ["sonnet", "sonnet"],
   ["gpt-4o-2024-11-20", "gpt-4o-2024-11-20"],
 ])("inCopilotSpelling writes %s as %s", (requested, expected) => {
-  assertEquals(inCopilotSpelling(requested), expected);
+  expect(inCopilotSpelling(requested)).toStrictEqual(expected);
 });
 
 test.each([
@@ -125,7 +127,7 @@ test.each([
       const [first] = await modelsToTry(requested, {
         token: "tid=test-copilot-token",
       });
-      assertEquals(first, expected);
+      expect(first).toStrictEqual(expected);
     },
   );
 });

@@ -6,10 +6,9 @@
  */
 
 import * as fs from "node:fs/promises";
-import { type TestContext, test } from "vitest";
+import { expect, test, type TestContext } from "vitest";
 import { exists, os } from "@modmux/platform";
 import { makeTempDir } from "../support/temp-dir.ts";
-import { assertEquals, assertStringIncludes } from "@std/assert";
 import { dirname, join } from "@std/path";
 import { getServiceManager, UnsupportedPlatformError } from "@modmux/gateway";
 
@@ -47,13 +46,13 @@ test.skipIf(os !== "darwin")(
   async () => {
     const home = await makeTempDir();
     const result = await getServiceManager({ home }).install({ dryRun: true });
-    assertStringIncludes(result.configContent, "com.modmux.modmux");
-    assertStringIncludes(result.configContent, "--daemon");
-    assertStringIncludes(result.configContent, "RunAtLoad");
-    assertStringIncludes(result.configContent, "KeepAlive");
-    assertStringIncludes(result.configContent, "StandardOutPath");
-    assertStringIncludes(result.configContent, "modmux.log");
-    assertEquals(result.installed, true);
+    expect(result.configContent).toContain("com.modmux.modmux");
+    expect(result.configContent).toContain("--daemon");
+    expect(result.configContent).toContain("RunAtLoad");
+    expect(result.configContent).toContain("KeepAlive");
+    expect(result.configContent).toContain("StandardOutPath");
+    expect(result.configContent).toContain("modmux.log");
+    expect(result.installed).toBe(true);
   },
 );
 
@@ -62,8 +61,8 @@ test.skipIf(os !== "darwin")(
   async () => {
     const home = await makeTempDir();
     const result = await getServiceManager({ home }).install({ dryRun: true });
-    assertStringIncludes(result.configPath, "Library/LaunchAgents");
-    assertStringIncludes(result.configPath, "com.modmux.modmux.plist");
+    expect(result.configPath).toContain("Library/LaunchAgents");
+    expect(result.configPath).toContain("com.modmux.modmux.plist");
   },
 );
 
@@ -74,7 +73,7 @@ test.skipIf(os !== "darwin")(
     const { configPath } = await getServiceManager({ home }).install({
       dryRun: true,
     });
-    assertEquals(await exists(configPath), false);
+    expect(await exists(configPath)).toBe(false);
   },
 );
 
@@ -86,14 +85,14 @@ test.skipIf(os !== "linux")(
   "installService dryRun — Linux unit contains required sections",
   async (context) => {
     const result = await linuxInstallDryRun(context);
-    assertStringIncludes(result.configContent, "[Unit]");
-    assertStringIncludes(result.configContent, "[Service]");
-    assertStringIncludes(result.configContent, "[Install]");
-    assertStringIncludes(result.configContent, "--daemon");
-    assertStringIncludes(result.configContent, "Restart=on-failure");
-    assertStringIncludes(result.configContent, "WantedBy=default.target");
-    assertStringIncludes(result.configContent, "modmux.log");
-    assertEquals(result.installed, true);
+    expect(result.configContent).toContain("[Unit]");
+    expect(result.configContent).toContain("[Service]");
+    expect(result.configContent).toContain("[Install]");
+    expect(result.configContent).toContain("--daemon");
+    expect(result.configContent).toContain("Restart=on-failure");
+    expect(result.configContent).toContain("WantedBy=default.target");
+    expect(result.configContent).toContain("modmux.log");
+    expect(result.installed).toBe(true);
   },
 );
 
@@ -101,8 +100,8 @@ test.skipIf(os !== "linux")(
   "installService dryRun — Linux unit path is correct",
   async (context) => {
     const result = await linuxInstallDryRun(context);
-    assertStringIncludes(result.configPath, ".config/systemd/user");
-    assertStringIncludes(result.configPath, "modmux.service");
+    expect(result.configPath).toContain(".config/systemd/user");
+    expect(result.configPath).toContain("modmux.service");
   },
 );
 
@@ -114,7 +113,7 @@ test.skipIf(os !== "darwin" && os !== "linux")(
   "isServiceInstalled — returns false when no config file exists",
   async () => {
     const home = await makeTempDir();
-    assertEquals(await getServiceManager({ home }).isInstalled(), false);
+    expect(await getServiceManager({ home }).isInstalled()).toBe(false);
   },
 );
 
@@ -122,7 +121,7 @@ test.skipIf(os !== "darwin")(
   "isServiceInstalled — returns true when plist exists (macOS legacy)",
   async () => {
     const home = await homeWithFile(MACOS_PLIST, "<plist/>");
-    assertEquals(await getServiceManager({ home }).isInstalled(), true);
+    expect(await getServiceManager({ home }).isInstalled()).toBe(true);
   },
 );
 
@@ -130,7 +129,7 @@ test.skipIf(os !== "linux")(
   "isServiceInstalled — returns true when unit file exists (Linux legacy)",
   async () => {
     const home = await homeWithFile(LINUX_UNIT, "[Unit]");
-    assertEquals(await getServiceManager({ home }).isInstalled(), true);
+    expect(await getServiceManager({ home }).isInstalled()).toBe(true);
   },
 );
 
@@ -145,7 +144,7 @@ test.skipIf(os !== "darwin" && os !== "linux")(
     const result = await getServiceManager({ home }).uninstall({
       dryRun: true,
     });
-    assertEquals(result.removed, false);
+    expect(result.removed).toBe(false);
   },
 );
 
@@ -153,7 +152,7 @@ test.skipIf(os !== "darwin")(
   "isServiceInstalled — returns true when modmux plist exists (macOS)",
   async () => {
     const home = await homeWithFile(MACOS_PLIST, "<plist/>");
-    assertEquals(await getServiceManager({ home }).isInstalled(), true);
+    expect(await getServiceManager({ home }).isInstalled()).toBe(true);
   },
 );
 
@@ -161,7 +160,7 @@ test.skipIf(os !== "linux")(
   "isServiceInstalled — returns true when modmux unit file exists (Linux)",
   async () => {
     const home = await homeWithFile(LINUX_UNIT, "[Unit]");
-    assertEquals(await getServiceManager({ home }).isInstalled(), true);
+    expect(await getServiceManager({ home }).isInstalled()).toBe(true);
   },
 );
 
@@ -172,8 +171,8 @@ test.skipIf(os !== "darwin")(
     const result = await getServiceManager({ home }).uninstall({
       dryRun: true,
     });
-    assertEquals(result.removed, true);
-    assertEquals(await exists(join(home, MACOS_PLIST)), true);
+    expect(result.removed).toBe(true);
+    expect(await exists(join(home, MACOS_PLIST))).toBe(true);
   },
 );
 
@@ -188,8 +187,8 @@ test.skipIf(os !== "darwin")(
     const result = await getServiceManager({ home }).uninstall({
       dryRun: true,
     });
-    assertEquals(result.removed, true);
-    assertEquals(await exists(join(home, MACOS_PLIST)), true);
+    expect(result.removed).toBe(true);
+    expect(await exists(join(home, MACOS_PLIST))).toBe(true);
   },
 );
 
@@ -197,16 +196,16 @@ test.skipIf(os !== "windows")(
   "installService dryRun — Windows returns Task Scheduler metadata",
   async () => {
     const result = await getServiceManager().install({ dryRun: true });
-    assertEquals(result.installed, true);
-    assertStringIncludes(result.configPath, "Task Scheduler: modmux-S-1-");
-    assertStringIncludes(result.configContent, "modmux");
-    assertStringIncludes(result.configContent, "--daemon");
+    expect(result.installed).toBe(true);
+    expect(result.configPath).toContain("Task Scheduler: modmux-S-1-");
+    expect(result.configContent).toContain("modmux");
+    expect(result.configContent).toContain("--daemon");
   },
 );
 
 test("UnsupportedPlatformError has correct message format", () => {
   const err = new UnsupportedPlatformError("Windows");
-  assertStringIncludes(err.message, "coming soon");
-  assertStringIncludes(err.message, "modmux start");
-  assertEquals(err.name, "UnsupportedPlatformError");
+  expect(err.message).toContain("coming soon");
+  expect(err.message).toContain("modmux start");
+  expect(err.name).toBe("UnsupportedPlatformError");
 });

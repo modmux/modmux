@@ -1,17 +1,16 @@
-import { test } from "vitest";
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { expect, test } from "vitest";
 import { isTlsCertError, TlsCertificateError } from "@modmux/gateway";
 
 test("isTlsCertError detects certificate-related TypeErrors", () => {
-  assertEquals(isTlsCertError(new TypeError("self-signed certificate")), true);
-  assertEquals(isTlsCertError(new TypeError("TLS handshake failed")), true);
-  assertEquals(isTlsCertError(new TypeError("SSL certificate problem")), true);
-  assertEquals(isTlsCertError(new TypeError("network unreachable")), false);
-  assertEquals(isTlsCertError(new Error("certificate problem")), false);
+  expect(isTlsCertError(new TypeError("self-signed certificate"))).toBe(true);
+  expect(isTlsCertError(new TypeError("TLS handshake failed"))).toBe(true);
+  expect(isTlsCertError(new TypeError("SSL certificate problem"))).toBe(true);
+  expect(isTlsCertError(new TypeError("network unreachable"))).toBe(false);
+  expect(isTlsCertError(new Error("certificate problem"))).toBe(false);
 });
 
 test("TlsCertificateError points to the certificate store", () => {
   const err = new TlsCertificateError();
-  assertStringIncludes(err.message, "certificate store");
-  assertEquals(err.name, "TlsCertificateError");
+  expect(err.message).toContain("certificate store");
+  expect(err.name).toBe("TlsCertificateError");
 });

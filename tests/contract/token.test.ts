@@ -1,11 +1,10 @@
-import { beforeEach, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import {
   FAKE_GITHUB_TOKEN,
   hideSavedSignIn,
   tokenResponse,
 } from "../support/copilot.ts";
 import { useTempHome } from "../support/temp-dir.ts";
-import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import {
   NetworkError,
   RateLimitError,
@@ -36,8 +35,8 @@ test("getToken() - with getGitHubToken option → uses provided token", async ()
     getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
   });
 
-  assertEquals(callCount, 1, "fetch should be called once");
-  assertEquals(token.token, "tid=mock-copilot-token");
+  expect(callCount, "fetch should be called once").toBe(1);
+  expect(token.token).toBe("tid=mock-copilot-token");
 });
 
 // ---------------------------------------------------------------------------
@@ -56,8 +55,8 @@ test("getToken() - valid cache → returns cached token, zero fetch calls", asyn
   callCount = 0;
 
   const token = await getToken();
-  assertEquals(callCount, 0, "fetch should not be called when cache is valid");
-  assertEquals(typeof token.token, "string");
+  expect(callCount, "fetch should not be called when cache is valid").toBe(0);
+  expect(typeof token.token).toBe("string");
 });
 
 // ---------------------------------------------------------------------------
@@ -69,13 +68,11 @@ test("getToken() - 401 response → throws TokenInvalidError", async () => {
     Promise.resolve(new Response("Unauthorized", { status: 401 })),
   );
 
-  await assertRejects(
-    () =>
-      getToken({
-        getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
-      }),
-    TokenInvalidError,
-  );
+  await expect(() =>
+    getToken({
+      getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
+    }),
+  ).rejects.toThrow(TokenInvalidError);
 });
 
 // ---------------------------------------------------------------------------
@@ -87,13 +84,11 @@ test("getToken() - 403 response → throws SubscriptionRequiredError", async () 
     Promise.resolve(new Response("Forbidden", { status: 403 })),
   );
 
-  await assertRejects(
-    () =>
-      getToken({
-        getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
-      }),
-    SubscriptionRequiredError,
-  );
+  await expect(() =>
+    getToken({
+      getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
+    }),
+  ).rejects.toThrow(SubscriptionRequiredError);
 });
 
 // ---------------------------------------------------------------------------
@@ -105,13 +100,11 @@ test("getToken() - 429 response → throws RateLimitError", async () => {
     Promise.resolve(new Response("Too Many Requests", { status: 429 })),
   );
 
-  await assertRejects(
-    () =>
-      getToken({
-        getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
-      }),
-    RateLimitError,
-  );
+  await expect(() =>
+    getToken({
+      getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
+    }),
+  ).rejects.toThrow(RateLimitError);
 });
 
 // ---------------------------------------------------------------------------
@@ -123,13 +116,11 @@ test("getToken() - 500 response → throws NetworkError", async () => {
     Promise.resolve(new Response("Internal Server Error", { status: 500 })),
   );
 
-  await assertRejects(
-    () =>
-      getToken({
-        getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
-      }),
-    NetworkError,
-  );
+  await expect(() =>
+    getToken({
+      getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
+    }),
+  ).rejects.toThrow(NetworkError);
 });
 
 // ---------------------------------------------------------------------------
@@ -141,13 +132,11 @@ test("getToken() - TLS TypeError → throws TlsCertificateError", async () => {
     Promise.reject(new TypeError("self-signed certificate")),
   );
 
-  await assertRejects(
-    () =>
-      getToken({
-        getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
-      }),
-    TlsCertificateError,
-  );
+  await expect(() =>
+    getToken({
+      getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
+    }),
+  ).rejects.toThrow(TlsCertificateError);
 });
 
 // ---------------------------------------------------------------------------
@@ -159,7 +148,7 @@ test("startDeviceFlow() - TLS TypeError → throws TlsCertificateError", async (
     Promise.reject(new TypeError("certificate verify failed")),
   );
 
-  await assertRejects(() => startDeviceFlow(), TlsCertificateError);
+  await expect(() => startDeviceFlow()).rejects.toThrow(TlsCertificateError);
 });
 
 // ---------------------------------------------------------------------------
@@ -186,10 +175,10 @@ test("getToken() - v2 404 then v1 200 → succeeds via fallback", async () => {
   const token = await getToken({
     getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
   });
-  assertEquals(typeof token.token, "string");
-  assertEquals(seenUrls.length, 2);
-  assertStringIncludes(seenUrls[0], "/copilot_internal/v2/token");
-  assertStringIncludes(seenUrls[1], "/copilot_internal/token");
+  expect(typeof token.token).toBe("string");
+  expect(seenUrls.length).toBe(2);
+  expect(seenUrls[0]).toContain("/copilot_internal/v2/token");
+  expect(seenUrls[1]).toContain("/copilot_internal/token");
 });
 
 // ---------------------------------------------------------------------------
@@ -203,15 +192,14 @@ test("getToken() - v2 404 and v1 404 → throws diagnostic NetworkError", async 
     return Promise.resolve(new Response("Not Found", { status: 404 }));
   });
 
-  await assertRejects(
-    () =>
-      getToken({
-        getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
-      }),
-    NetworkError,
+  const token = getToken({
+    getGitHubToken: () => Promise.resolve(FAKE_GITHUB_TOKEN),
+  });
+  await expect(token).rejects.toThrow(NetworkError);
+  await expect(token).rejects.toThrow(
     "Copilot token endpoint returned HTTP 404 after trying v2 and v1",
   );
-  assertEquals(seenUrls.length, 2);
-  assertStringIncludes(seenUrls[0], "/copilot_internal/v2/token");
-  assertStringIncludes(seenUrls[1], "/copilot_internal/token");
+  expect(seenUrls.length).toBe(2);
+  expect(seenUrls[0]).toContain("/copilot_internal/v2/token");
+  expect(seenUrls[1]).toContain("/copilot_internal/token");
 });

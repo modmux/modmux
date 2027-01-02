@@ -1,5 +1,4 @@
-import { test } from "vitest";
-import { assertEquals } from "@std/assert";
+import { expect, test } from "vitest";
 import { StreamEvent } from "@modmux/providers";
 import {
   anthropicStreamEventToOpenAI,
@@ -21,9 +20,9 @@ test("openAIToAnthropic — basic message conversion", () => {
       { role: "user", content: "How are you?" },
     ],
   });
-  assertEquals(req.model, "gpt-4o");
-  assertEquals(req.messages.length, 3);
-  assertEquals(req.system, undefined);
+  expect(req.model).toBe("gpt-4o");
+  expect(req.messages.length).toBe(3);
+  expect(req.system).toBe(undefined);
 });
 
 test("openAIToAnthropic — system message extracted to system field", () => {
@@ -34,9 +33,9 @@ test("openAIToAnthropic — system message extracted to system field", () => {
       { role: "user", content: "Hello" },
     ],
   });
-  assertEquals(req.system, "You are helpful.");
-  assertEquals(req.messages.length, 1);
-  assertEquals(req.messages[0].role, "user");
+  expect(req.system).toBe("You are helpful.");
+  expect(req.messages.length).toBe(1);
+  expect(req.messages[0].role).toBe("user");
 });
 
 test("openAIToAnthropic — multiple system messages joined", () => {
@@ -48,8 +47,8 @@ test("openAIToAnthropic — multiple system messages joined", () => {
       { role: "user", content: "Hi" },
     ],
   });
-  assertEquals(req.system, "Line 1\nLine 2");
-  assertEquals(req.messages.length, 1);
+  expect(req.system).toBe("Line 1\nLine 2");
+  expect(req.messages.length).toBe(1);
 });
 
 test("openAIToAnthropic — has no max_tokens when the client sets none", () => {
@@ -57,7 +56,7 @@ test("openAIToAnthropic — has no max_tokens when the client sets none", () => 
     model: "gpt-4o",
     messages: [{ role: "user", content: "Hi" }],
   });
-  assertEquals(req.max_tokens, undefined);
+  expect(req.max_tokens).toBe(undefined);
 });
 
 test("openAIToAnthropic — max_tokens passed through when provided", () => {
@@ -66,7 +65,7 @@ test("openAIToAnthropic — max_tokens passed through when provided", () => {
     messages: [{ role: "user", content: "Hi" }],
     max_tokens: 512,
   });
-  assertEquals(req.max_tokens, 512);
+  expect(req.max_tokens).toBe(512);
 });
 
 test("openAIToAnthropic — tools and tool_choice are mapped", () => {
@@ -90,10 +89,10 @@ test("openAIToAnthropic — tools and tool_choice are mapped", () => {
     tool_choice: { type: "function", function: { name: "apply_patch" } },
   });
 
-  assertEquals(req.tools?.length, 1);
-  assertEquals(req.tools?.[0].name, "apply_patch");
-  assertEquals(req.tools?.[0].description, "Apply a patch");
-  assertEquals(req.tool_choice, { type: "tool", name: "apply_patch" });
+  expect(req.tools?.length).toBe(1);
+  expect(req.tools?.[0].name).toBe("apply_patch");
+  expect(req.tools?.[0].description).toBe("Apply a patch");
+  expect(req.tool_choice).toStrictEqual({ type: "tool", name: "apply_patch" });
 });
 
 test("openAIToAnthropic — assistant tool_calls and role=tool map to tool blocks", () => {
@@ -122,21 +121,21 @@ test("openAIToAnthropic — assistant tool_calls and role=tool map to tool block
     ],
   });
 
-  assertEquals(Array.isArray(req.messages[0].content), true);
+  expect(Array.isArray(req.messages[0].content)).toBe(true);
   const assistantBlocks = req.messages[0].content as unknown as Array<
     Record<string, unknown>
   >;
-  assertEquals(assistantBlocks[0].type, "text");
-  assertEquals(assistantBlocks[1].type, "tool_use");
-  assertEquals(assistantBlocks[1].id, "call_1");
-  assertEquals(assistantBlocks[1].name, "apply_patch");
+  expect(assistantBlocks[0].type).toBe("text");
+  expect(assistantBlocks[1].type).toBe("tool_use");
+  expect(assistantBlocks[1].id).toBe("call_1");
+  expect(assistantBlocks[1].name).toBe("apply_patch");
 
-  assertEquals(Array.isArray(req.messages[1].content), true);
+  expect(Array.isArray(req.messages[1].content)).toBe(true);
   const toolResultBlocks = req.messages[1].content as unknown as Array<
     Record<string, unknown>
   >;
-  assertEquals(toolResultBlocks[0].type, "tool_result");
-  assertEquals(toolResultBlocks[0].tool_use_id, "call_1");
+  expect(toolResultBlocks[0].type).toBe("tool_result");
+  expect(toolResultBlocks[0].tool_use_id).toBe("call_1");
 });
 
 // ---------------------------------------------------------------------------
@@ -157,13 +156,13 @@ test("anthropicToOpenAI — basic response shape", () => {
     },
     "gpt-4o",
   );
-  assertEquals(resp.object, "chat.completion");
-  assertEquals(resp.model, "gpt-4o");
-  assertEquals(resp.choices[0].message.content, "Hello!");
-  assertEquals(resp.choices[0].finish_reason, "stop");
-  assertEquals(resp.usage.prompt_tokens, 10);
-  assertEquals(resp.usage.completion_tokens, 5);
-  assertEquals(resp.usage.total_tokens, 15);
+  expect(resp.object).toBe("chat.completion");
+  expect(resp.model).toBe("gpt-4o");
+  expect(resp.choices[0].message.content).toBe("Hello!");
+  expect(resp.choices[0].finish_reason).toBe("stop");
+  expect(resp.usage.prompt_tokens).toBe(10);
+  expect(resp.usage.completion_tokens).toBe(5);
+  expect(resp.usage.total_tokens).toBe(15);
 });
 
 test("anthropicToOpenAI — stop_reason max_tokens → finish_reason length", () => {
@@ -180,7 +179,7 @@ test("anthropicToOpenAI — stop_reason max_tokens → finish_reason length", ()
     },
     "gpt-4o",
   );
-  assertEquals(resp.choices[0].finish_reason, "length");
+  expect(resp.choices[0].finish_reason).toBe("length");
 });
 
 test("anthropicToOpenAI — tool_use blocks become tool_calls", () => {
@@ -205,11 +204,10 @@ test("anthropicToOpenAI — tool_use blocks become tool_calls", () => {
     "gpt-4o",
   );
 
-  assertEquals(resp.choices[0].finish_reason, "tool_calls");
-  assertEquals(resp.choices[0].message.tool_calls?.length, 1);
-  assertEquals(resp.choices[0].message.tool_calls?.[0].id, "call_123");
-  assertEquals(
-    resp.choices[0].message.tool_calls?.[0].function.name,
+  expect(resp.choices[0].finish_reason).toBe("tool_calls");
+  expect(resp.choices[0].message.tool_calls?.length).toBe(1);
+  expect(resp.choices[0].message.tool_calls?.[0].id).toBe("call_123");
+  expect(resp.choices[0].message.tool_calls?.[0].function.name).toBe(
     "apply_patch",
   );
 });
@@ -231,7 +229,7 @@ test("anthropicToOpenAI — ignores malformed text block without string text", (
     },
     "gpt-4o",
   );
-  assertEquals(resp.choices[0].message.content, "Hello");
+  expect(resp.choices[0].message.content).toBe("Hello");
 });
 
 // ---------------------------------------------------------------------------
@@ -251,10 +249,10 @@ test("anthropicStreamEventToOpenAI — message_start emits role chunk", () => {
     },
   };
   const line = anthropicStreamEventToOpenAI(event, state);
-  assertEquals(line !== null, true);
+  expect(line !== null).toBe(true);
   const data = JSON.parse(line!.replace("data: ", "").trim());
-  assertEquals(data.object, "chat.completion.chunk");
-  assertEquals(data.choices[0].delta.role, "assistant");
+  expect(data.object).toBe("chat.completion.chunk");
+  expect(data.choices[0].delta.role).toBe("assistant");
 });
 
 test("anthropicStreamEventToOpenAI — content_block_delta emits content", () => {
@@ -265,16 +263,16 @@ test("anthropicStreamEventToOpenAI — content_block_delta emits content", () =>
     delta: { type: "text_delta", text: "Hello" },
   };
   const line = anthropicStreamEventToOpenAI(event, state);
-  assertEquals(line !== null, true);
+  expect(line !== null).toBe(true);
   const data = JSON.parse(line!.replace("data: ", "").trim());
-  assertEquals(data.choices[0].delta.content, "Hello");
+  expect(data.choices[0].delta.content).toBe("Hello");
 });
 
 test("anthropicStreamEventToOpenAI — message_stop emits [DONE]", () => {
   const state = makeStreamState("gpt-4o");
   const event: StreamEvent = { type: "message_stop" };
   const line = anthropicStreamEventToOpenAI(event, state);
-  assertEquals(line, "data: [DONE]\n\n");
+  expect(line).toBe("data: [DONE]\n\n");
 });
 
 test("anthropicStreamEventToOpenAI — tool_use start emits tool_calls delta", () => {
@@ -290,13 +288,10 @@ test("anthropicStreamEventToOpenAI — tool_use start emits tool_calls delta", (
     },
   };
   const line = anthropicStreamEventToOpenAI(event, state);
-  assertEquals(line !== null, true);
+  expect(line !== null).toBe(true);
   const data = JSON.parse(line!.replace("data: ", "").trim());
-  assertEquals(data.choices[0].delta.tool_calls[0].id, "call_123");
-  assertEquals(
-    data.choices[0].delta.tool_calls[0].function.name,
-    "apply_patch",
-  );
+  expect(data.choices[0].delta.tool_calls[0].id).toBe("call_123");
+  expect(data.choices[0].delta.tool_calls[0].function.name).toBe("apply_patch");
 });
 
 test("anthropicStreamEventToOpenAI — input_json_delta emits tool argument delta", () => {
@@ -324,10 +319,9 @@ test("anthropicStreamEventToOpenAI — input_json_delta emits tool argument delt
     state,
   );
 
-  assertEquals(line !== null, true);
+  expect(line !== null).toBe(true);
   const data = JSON.parse(line!.replace("data: ", "").trim());
-  assertEquals(
-    data.choices[0].delta.tool_calls[0].function.arguments,
+  expect(data.choices[0].delta.tool_calls[0].function.arguments).toBe(
     '{"input":"abc"}',
   );
 });
@@ -340,7 +334,7 @@ test("anthropicStreamEventToOpenAI — content_block_start returns null", () => 
     content_block: { type: "text" },
   };
   const line = anthropicStreamEventToOpenAI(event, state);
-  assertEquals(line, null);
+  expect(line).toBe(null);
 });
 
 // ---------------------------------------------------------------------------
@@ -361,8 +355,8 @@ test("anthropicToOpenAI — usage includes prompt_tokens_details and completion_
     },
     "gpt-4o",
   );
-  assertEquals(resp.usage.prompt_tokens_details?.cached_tokens, 0);
-  assertEquals(resp.usage.completion_tokens_details?.reasoning_tokens, 0);
+  expect(resp.usage.prompt_tokens_details?.cached_tokens).toBe(0);
+  expect(resp.usage.completion_tokens_details?.reasoning_tokens).toBe(0);
 });
 
 test("anthropicStreamEventToOpenAI — message_delta with usage emits stop + usage chunks", () => {
@@ -373,17 +367,17 @@ test("anthropicStreamEventToOpenAI — message_delta with usage emits stop + usa
     usage: { input_tokens: 100, output_tokens: 50 },
   };
   const result = anthropicStreamEventToOpenAI(event, state);
-  assertEquals(result !== null, true);
+  expect(result !== null).toBe(true);
 
   const parts = result!.split("\n\n").filter((p) => p.startsWith("data:"));
-  assertEquals(parts.length, 2);
+  expect(parts.length).toBe(2);
 
   const stopChunk = JSON.parse(parts[0].slice("data: ".length));
-  assertEquals(stopChunk.choices[0].finish_reason, "length");
+  expect(stopChunk.choices[0].finish_reason).toBe("length");
 
   const usageChunk = JSON.parse(parts[1].slice("data: ".length));
-  assertEquals(usageChunk.choices.length, 0);
-  assertEquals(usageChunk.usage.prompt_tokens, 100);
-  assertEquals(usageChunk.usage.completion_tokens, 50);
-  assertEquals(usageChunk.usage.total_tokens, 150);
+  expect(usageChunk.choices.length).toBe(0);
+  expect(usageChunk.usage.prompt_tokens).toBe(100);
+  expect(usageChunk.usage.completion_tokens).toBe(50);
+  expect(usageChunk.usage.total_tokens).toBe(150);
 });

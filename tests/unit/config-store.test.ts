@@ -1,7 +1,6 @@
 import * as fs from "node:fs/promises";
-import { test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { useTempHome } from "../support/temp-dir.ts";
-import { assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
 import { DEFAULT_CONFIG, loadConfig, saveConfig } from "@modmux/gateway";
 import type { ModmuxConfig } from "@modmux/gateway";
@@ -9,30 +8,30 @@ import type { ModmuxConfig } from "@modmux/gateway";
 test("loadConfig — returns DEFAULT_CONFIG on first run", async () => {
   await useTempHome();
   const config = await loadConfig();
-  assertEquals(config.port, DEFAULT_CONFIG.port);
-  assertEquals(config.logLevel, DEFAULT_CONFIG.logLevel);
-  assertEquals(config.agents, []);
-  assertEquals(config.modelMap, {});
-  assertEquals(config.modelMappingPolicy, "compatible");
-  assertEquals(config.lastStarted, null);
-  assertEquals(config.usageMetrics.persist, false);
-  assertEquals(config.usageMetrics.snapshotIntervalMs, 60_000);
-  assertEquals(config.usageMetrics.filePath, null);
-  assertEquals(config.autoRouting.enabled, false);
-  assertEquals(config.autoRouting.endpoints.responses, true);
-  assertEquals(config.autoRouting.endpoints.chatCompletions, true);
-  assertEquals(config.autoRouting.endpoints.messages, true);
-  assertEquals(config.autoRouting.fallbackMode, "family_fallback");
-  assertEquals(config.autoRouting.catalogTtlMs, 60_000);
-  assertEquals(config.autoRouting.allowStaleCatalog, true);
-  assertEquals(config.autoRouting.logDecisions, true);
+  expect(config.port).toStrictEqual(DEFAULT_CONFIG.port);
+  expect(config.logLevel).toStrictEqual(DEFAULT_CONFIG.logLevel);
+  expect(config.agents).toStrictEqual([]);
+  expect(config.modelMap).toStrictEqual({});
+  expect(config.modelMappingPolicy).toBe("compatible");
+  expect(config.lastStarted).toBe(null);
+  expect(config.usageMetrics.persist).toBe(false);
+  expect(config.usageMetrics.snapshotIntervalMs).toBe(60_000);
+  expect(config.usageMetrics.filePath).toBe(null);
+  expect(config.autoRouting.enabled).toBe(false);
+  expect(config.autoRouting.endpoints.responses).toBe(true);
+  expect(config.autoRouting.endpoints.chatCompletions).toBe(true);
+  expect(config.autoRouting.endpoints.messages).toBe(true);
+  expect(config.autoRouting.fallbackMode).toBe("family_fallback");
+  expect(config.autoRouting.catalogTtlMs).toBe(60_000);
+  expect(config.autoRouting.allowStaleCatalog).toBe(true);
+  expect(config.autoRouting.logDecisions).toBe(true);
 });
 
 test("loadConfig — creates ~/.modmux dir if absent", async () => {
   const home = await useTempHome();
   await loadConfig();
   const stat = await fs.stat(join(home, ".modmux"));
-  assertEquals(stat.isDirectory(), true);
+  expect(stat.isDirectory()).toBe(true);
 });
 
 test("loadConfig — migrates legacy ~/.modmux/config.json to ~/.modmux", async () => {
@@ -53,16 +52,16 @@ test("loadConfig — migrates legacy ~/.modmux/config.json to ~/.modmux", async 
   );
 
   const loaded = await loadConfig();
-  assertEquals(loaded.port, 12000);
-  assertEquals(loaded.logLevel, "debug");
+  expect(loaded.port).toBe(12000);
+  expect(loaded.logLevel).toBe("debug");
 
   const migratedRaw = await fs.readFile(
     join(canonicalDir, "config.json"),
     "utf8",
   );
   const migrated = JSON.parse(migratedRaw) as ModmuxConfig;
-  assertEquals(migrated.port, 12000);
-  assertEquals(migrated.logLevel, "debug");
+  expect(migrated.port).toBe(12000);
+  expect(migrated.logLevel).toBe("debug");
 });
 
 test("loadConfig — migration remains idempotent across repeated loads", async () => {
@@ -79,15 +78,15 @@ test("loadConfig — migration remains idempotent across repeated loads", async 
   const first = await loadConfig();
   const second = await loadConfig();
 
-  assertEquals(first.port, 14000);
-  assertEquals(second.port, 14000);
+  expect(first.port).toBe(14000);
+  expect(second.port).toBe(14000);
 
   const canonicalRaw = await fs.readFile(
     join(canonicalDir, "config.json"),
     "utf8",
   );
   const canonical = JSON.parse(canonicalRaw) as ModmuxConfig;
-  assertEquals(canonical.port, 14000);
+  expect(canonical.port).toBe(14000);
 });
 
 test("saveConfig + loadConfig — round-trip", async () => {
@@ -123,22 +122,22 @@ test("saveConfig + loadConfig — round-trip", async () => {
   };
   await saveConfig(config);
   const loaded = await loadConfig();
-  assertEquals(loaded.port, 12345);
-  assertEquals(loaded.logLevel, "debug");
-  assertEquals(loaded.modelMap, { "claude-3": "claude-3-sonnet" });
-  assertEquals(loaded.modelMappingPolicy, "strict");
-  assertEquals(loaded.lastStarted, "2026-01-01T00:00:00.000Z");
-  assertEquals(loaded.streaming, { highWaterMark: 32768 });
-  assertEquals(loaded.usageMetrics.persist, true);
-  assertEquals(loaded.usageMetrics.snapshotIntervalMs, 120_000);
-  assertEquals(loaded.usageMetrics.filePath, "/tmp/modmux-usage.json");
-  assertEquals(loaded.updates.checkEnabled, false);
-  assertEquals(loaded.autoRouting.enabled, true);
-  assertEquals(loaded.autoRouting.endpoints.chatCompletions, false);
-  assertEquals(loaded.autoRouting.fallbackMode, "strict_error");
-  assertEquals(loaded.autoRouting.catalogTtlMs, 90_000);
-  assertEquals(loaded.autoRouting.allowStaleCatalog, false);
-  assertEquals(loaded.autoRouting.logDecisions, false);
+  expect(loaded.port).toBe(12345);
+  expect(loaded.logLevel).toBe("debug");
+  expect(loaded.modelMap).toStrictEqual({ "claude-3": "claude-3-sonnet" });
+  expect(loaded.modelMappingPolicy).toBe("strict");
+  expect(loaded.lastStarted).toBe("2026-01-01T00:00:00.000Z");
+  expect(loaded.streaming).toStrictEqual({ highWaterMark: 32768 });
+  expect(loaded.usageMetrics.persist).toBe(true);
+  expect(loaded.usageMetrics.snapshotIntervalMs).toBe(120_000);
+  expect(loaded.usageMetrics.filePath).toBe("/tmp/modmux-usage.json");
+  expect(loaded.updates.checkEnabled).toBe(false);
+  expect(loaded.autoRouting.enabled).toBe(true);
+  expect(loaded.autoRouting.endpoints.chatCompletions).toBe(false);
+  expect(loaded.autoRouting.fallbackMode).toBe("strict_error");
+  expect(loaded.autoRouting.catalogTtlMs).toBe(90_000);
+  expect(loaded.autoRouting.allowStaleCatalog).toBe(false);
+  expect(loaded.autoRouting.logDecisions).toBe(false);
 });
 
 test.each([
@@ -173,35 +172,33 @@ test.each([
     );
 
     const loaded = await loadConfig();
-    assertEquals(loaded.port, 12000);
-    assertEquals(loaded.streaming, { highWaterMark: 32768 });
+    expect(loaded.port).toBe(12000);
+    expect(loaded.streaming).toStrictEqual({ highWaterMark: 32768 });
 
     await saveConfig(loaded);
     const saved = JSON.parse(await fs.readFile(file, "utf8")) as ModmuxConfig;
-    assertEquals(saved.port, 12000);
-    assertEquals(saved.streaming, { highWaterMark: 32768 });
+    expect(saved.port).toBe(12000);
+    expect(saved.streaming).toStrictEqual({ highWaterMark: 32768 });
   },
 );
 
 test("loadConfig — returns default updates config on first run", async () => {
   await useTempHome();
   const config = await loadConfig();
-  assertEquals(config.updates.checkEnabled, true);
+  expect(config.updates.checkEnabled).toBe(true);
 });
 
 test("loadConfig — MODMUX_UPDATE_CHECK_ENABLED overrides default", async () => {
   await useTempHome();
   vi.stubEnv("MODMUX_UPDATE_CHECK_ENABLED", "false");
   const loaded = await loadConfig();
-  assertEquals(loaded.updates.checkEnabled, false);
+  expect(loaded.updates.checkEnabled).toBe(false);
 });
 
 test("loadConfig — throws on invalid MODMUX_UPDATE_CHECK_ENABLED", async () => {
   await useTempHome();
   vi.stubEnv("MODMUX_UPDATE_CHECK_ENABLED", "yes");
-  await assertRejects(
-    () => loadConfig(),
-    Error,
+  await expect(() => loadConfig()).rejects.toThrow(
     "Invalid MODMUX_UPDATE_CHECK_ENABLED value",
   );
 });

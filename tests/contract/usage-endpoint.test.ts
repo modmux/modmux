@@ -1,8 +1,7 @@
-import { beforeEach, test } from "vitest";
+import { assert, beforeEach, expect, test } from "vitest";
 import { hideSavedSignIn } from "../support/copilot.ts";
 import { type Gateway, startGateway } from "../support/gateway.ts";
 import { useTempHome } from "../support/temp-dir.ts";
-import { assert, assertEquals } from "@std/assert";
 import { DEFAULT_CONFIG, saveConfig } from "@modmux/gateway";
 
 let gateway: Gateway;
@@ -41,24 +40,24 @@ function postJSON(
 
 test("GET /v1/usage returns expected top-level contract", async () => {
   const response = await fetch(`${baseUrl}/v1/usage`);
-  assertEquals(response.status, 200);
-  assertEquals(response.headers.get("Content-Type"), "application/json");
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Content-Type")).toBe("application/json");
 
   const body = (await response.json()) as Record<string, unknown>;
-  assertEquals(typeof body.process, "object");
-  assertEquals(typeof body.totals, "object");
-  assertEquals(typeof body.endpoints, "object");
-  assertEquals(typeof body.models, "object");
-  assertEquals(typeof body.agents, "object");
+  expect(typeof body.process).toBe("object");
+  expect(typeof body.totals).toBe("object");
+  expect(typeof body.endpoints).toBe("object");
+  expect(typeof body.models).toBe("object");
+  expect(typeof body.agents).toBe("object");
 
   const process = body.process as Record<string, unknown>;
-  assertEquals(typeof process.started_at, "string");
-  assertEquals(typeof process.updated_at, "string");
+  expect(typeof process.started_at).toBe("string");
+  expect(typeof process.updated_at).toBe("string");
 
   const totals = body.totals as Record<string, unknown>;
-  assertEquals(typeof totals.requests, "number");
-  assertEquals(typeof totals.success, "number");
-  assertEquals(typeof totals.errors, "number");
+  expect(typeof totals.requests).toBe("number");
+  expect(typeof totals.success).toBe("number");
+  expect(typeof totals.errors).toBe("number");
 });
 
 test("usage metrics counters track endpoint calls, status buckets, and latency", async () => {
@@ -66,14 +65,14 @@ test("usage metrics counters track endpoint calls, status buckets, and latency",
   const initialRequests = initial.totals.requests;
 
   const okResponse = await countTokens();
-  assertEquals(okResponse.status, 200);
+  expect(okResponse.status).toBe(200);
 
   const badResponse = await postJSON("/v1/messages", {
     model: "claude-3-5-sonnet-20241022",
     messages: [{ role: "user", content: "hello" }],
     max_tokens: 0,
   });
-  assertEquals(badResponse.status, 400);
+  expect(badResponse.status).toBe(400);
 
   const snapshot = await gateway.usage();
   assert(snapshot.totals.requests > initialRequests);
@@ -100,7 +99,7 @@ test("usage endpoint reflects live updates on a real server", async () => {
     initial.endpoints["/v1/messages/count_tokens"]?.calls ?? 0;
 
   const firstUsage = await fetch(`${baseUrl}/v1/usage`);
-  assertEquals(firstUsage.status, 200);
+  expect(firstUsage.status).toBe(200);
   await firstUsage.body?.cancel();
 
   const tokenRes = await fetch(`${baseUrl}/v1/messages/count_tokens`, {
@@ -111,11 +110,11 @@ test("usage endpoint reflects live updates on a real server", async () => {
       messages: [{ role: "user", content: "usage check" }],
     }),
   });
-  assertEquals(tokenRes.status, 200);
+  expect(tokenRes.status).toBe(200);
   await tokenRes.body?.cancel();
 
   const secondUsage = await fetch(`${baseUrl}/v1/usage`);
-  assertEquals(secondUsage.status, 200);
+  expect(secondUsage.status).toBe(200);
   const payload = (await secondUsage.json()) as {
     endpoints: Record<string, { calls: number }>;
   };
@@ -141,7 +140,7 @@ test.each([
   const { agents } = (await response.json()) as {
     agents: Record<string, number>;
   };
-  assertEquals(agents[agent], requestsBefore + 1);
+  expect(agents[agent]).toStrictEqual(requestsBefore + 1);
 });
 
 test("GET /v1/usage leaves out agents that it does not recognize", async () => {
@@ -149,5 +148,5 @@ test("GET /v1/usage leaves out agents that it does not recognize", async () => {
 
   await fetch(`${baseUrl}/v1/models`, { headers: { "User-Agent": "curl/8" } });
 
-  assertEquals((await gateway.usage()).agents, agentsBefore);
+  expect((await gateway.usage()).agents).toStrictEqual(agentsBefore);
 });

@@ -7,12 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { arch, os, runProcess } from "@modmux/platform";
-import {
-  assertArrayIncludes,
-  assertEquals,
-  assertStringIncludes,
-} from "@std/assert";
-import { beforeAll, describe, onTestFinished, test, vi } from "vitest";
+import { beforeAll, describe, expect, onTestFinished, test, vi } from "vitest";
 import {
   winCredRead,
   winCredWrite,
@@ -74,8 +69,8 @@ async function crash(
     () => ({ stderr: "", killed: false }),
     (error: { stderr?: string; killed?: boolean }) => error,
   );
-  assertEquals(killed, false, `${program} did not end in time`);
-  assertStringIncludes(stderr ?? "", "Bun has crashed");
+  expect(killed, `${program} did not end in time`).toBe(false);
+  expect(stderr ?? "").toContain("Bun has crashed");
 }
 
 /** Records the first part of the path of each request, until the test ends. */
@@ -105,8 +100,7 @@ describe.skipIf(!process.versions.bun)("modmux compiled with Bun", () => {
 
   test("reports its version", async () => {
     await useTempHome();
-    assertEquals(
-      await runCompiled(await makeTempDir(), "--version"),
+    expect(await runCompiled(await makeTempDir(), "--version")).toBe(
       `Modmux v${VERSION}`,
     );
   });
@@ -125,8 +119,7 @@ describe.skipIf(!process.versions.bun)("modmux compiled with Bun", () => {
     await writeFile(join(project, "bunfig.toml"), 'preload = ["./preload.ts"]');
     await writeFile(join(project, "preload.ts"), 'console.log("preloaded");');
 
-    assertEquals(
-      await runCompiled(project, "model-policy"),
+    expect(await runCompiled(project, "model-policy")).toBe(
       "Model mapping policy: compatible",
     );
   });
@@ -146,8 +139,8 @@ describe.skipIf(!process.versions.bun)("modmux compiled with Bun", () => {
     // On Windows, the program that sends it keeps its current folder in use, so
     // that must not be the temporary one.
     await crash("bun", [join(dir, "crash.ts")], REPO_ROOT, `${url}/bun`);
-    await vi.waitFor(() => assertArrayIncludes(names, ["bun"]), 30_000);
-    assertEquals(names, ["bun"]);
+    await vi.waitFor(() => expect(names).toContain("bun"), 30_000);
+    expect(names).toStrictEqual(["bun"]);
   }, 60_000);
 
   test.runIf(os === "windows")(
@@ -162,7 +155,7 @@ describe.skipIf(!process.versions.bun)("modmux compiled with Bun", () => {
       hideSavedSignIn();
       await runCompiled(await makeTempDir(), "auth", "logout");
       vi.stubEnv("PATH", path);
-      assertEquals(await winCredRead(target), null);
+      expect(await winCredRead(target)).toBe(null);
     },
     60_000,
   );

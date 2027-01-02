@@ -1,7 +1,6 @@
 import * as fs from "node:fs/promises";
-import { beforeEach, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { useTempHome } from "../support/temp-dir.ts";
-import { assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import { exists } from "@modmux/platform";
 import {
@@ -43,37 +42,37 @@ function checkedAgo(ms: number, latestVersion: string): string {
 const printedErrors = () => consoleError.mock.calls.flat().join("\n");
 
 test("maybeNotifyUpdate — writes state file on first run", async () => {
-  assertEquals(await exists(stateFile), false);
+  expect(await exists(stateFile)).toBe(false);
   await maybeNotifyUpdate();
-  assertEquals(await exists(stateFile), true);
+  expect(await exists(stateFile)).toBe(true);
 });
 
 test("maybeNotifyUpdate — silent on network failure", async () => {
   fetchRelease.mockRejectedValue(new Error("no network"));
   await maybeNotifyUpdate();
-  assertEquals(fetchRelease.mock.calls.length, 1);
-  assertEquals(printedErrors(), "");
+  expect(fetchRelease.mock.calls.length).toBe(1);
+  expect(printedErrors()).toBe("");
 });
 
 test("maybeNotifyUpdate — silent on malformed state file", async () => {
   await writeState("not json{{");
   await maybeNotifyUpdate();
-  assertEquals(printedErrors(), "");
+  expect(printedErrors()).toBe("");
 });
 
 test("maybeNotifyUpdate — skips network when checked within 24h, shows cached newer version", async () => {
   await writeState(checkedAgo(HOUR_MS, "9.9.9"));
   await maybeNotifyUpdate();
-  assertEquals(fetchRelease.mock.calls.length, 0);
-  assertEquals(printedErrors().includes("9.9.9"), true);
-  assertEquals(printedErrors().includes("new version"), true);
+  expect(fetchRelease.mock.calls.length).toBe(0);
+  expect(printedErrors().includes("9.9.9")).toBe(true);
+  expect(printedErrors().includes("new version")).toBe(true);
 });
 
 test("maybeNotifyUpdate — skips cached older version within 24h", async () => {
   await writeState(checkedAgo(HOUR_MS, "0.4.1"));
   await maybeNotifyUpdate();
-  assertEquals(fetchRelease.mock.calls.length, 0);
-  assertEquals(printedErrors(), "");
+  expect(fetchRelease.mock.calls.length).toBe(0);
+  expect(printedErrors()).toBe("");
 });
 
 test("isNewerVersion compares semantic versions correctly", () => {
@@ -89,11 +88,10 @@ test("isNewerVersion compares semantic versions correctly", () => {
   ];
 
   for (const [candidate, current, expected] of cases) {
-    assertEquals(
+    expect(
       isNewerVersion(candidate, current),
-      expected,
       `${candidate} and ${current}`,
-    );
+    ).toStrictEqual(expected);
   }
 });
 
@@ -101,7 +99,7 @@ test("maybeNotifyUpdate — re-checks after 24h and updates state", async () => 
   await writeState(checkedAgo(25 * HOUR_MS, "0.3.0"));
   await maybeNotifyUpdate();
   const state = JSON.parse(await fs.readFile(stateFile, "utf8"));
-  assertEquals(state.latestVersion, "0.7.1");
+  expect(state.latestVersion).toBe("0.7.1");
   const lastChecked = new Date(state.lastChecked).getTime();
-  assertEquals(Date.now() - lastChecked < 60_000, true);
+  expect(Date.now() - lastChecked < 60_000).toBe(true);
 });
