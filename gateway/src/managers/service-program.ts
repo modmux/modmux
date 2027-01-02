@@ -1,5 +1,4 @@
-import { isFile, realPath } from "@modmux/platform";
-import { join } from "@std/path";
+import { isFile, join, realPath } from "@modmux/platform";
 import { findMiseTool, programInVersion } from "../mise-install.ts";
 import { findFirstBinary } from "../process.ts";
 

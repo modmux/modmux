@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
+import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { useTempHome } from "../support/temp-dir.ts";
-import { join } from "@std/path";
 import { DEFAULT_CONFIG, loadConfig, saveConfig } from "@modmux/gateway";
 import type { ModmuxConfig } from "@modmux/gateway";
 

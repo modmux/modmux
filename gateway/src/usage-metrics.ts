@@ -1,10 +1,11 @@
 import {
   createDirectory,
+  dirname,
   isNotFoundError,
+  join,
   readTextFile,
   writeFile,
 } from "@modmux/platform";
-import { dirname, join } from "@std/path";
 import { configDir } from "./store.ts";
 import { log } from "./log.ts";
 import type { GitHubCopilotUsageData } from "./copilot-sdk.ts";

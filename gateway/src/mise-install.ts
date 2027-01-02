@@ -1,5 +1,11 @@
-import { readTextFile } from "@modmux/platform";
-import { basename, dirname, join, relative, SEPARATOR } from "@std/path";
+import {
+  basename,
+  dirname,
+  join,
+  readTextFile,
+  relative,
+  SEPARATOR,
+} from "@modmux/platform";
 import { parse as parseToml } from "@std/toml";
 
 /** A tool as mise installed it, with one folder for each version. */

@@ -1,12 +1,14 @@
 import {
+  basename,
+  dirname,
   isFile,
+  join,
   pid,
   readDirectory,
   remove,
   rename,
   writeFile,
 } from "@modmux/platform";
-import { basename, dirname, join } from "@std/path";
 
 const NEW_SUFFIX = ".upgrade-tmp";
 const OLD_SUFFIX = ".upgrade-old";

@@ -9,7 +9,7 @@ contribution workflow, code style, and commands.
 - **Tools**: pnpm and Node for development; Bun compiles the released programs.
   `.mise.toml` pins the versions
 - **Tests**: Vitest, under both Node and Bun
-- **Key deps**: `@std/path`, `@std/toml`, `@cliffy/ansi`, `@cliffy/keypress`
+- **Key deps**: `@std/toml`, `@cliffy/ansi`, `@cliffy/keypress`
 - **Auth**: GitHub OAuth 2.0 Device Flow, or a token in `MODMUX_GITHUB_TOKEN`
 - **Architecture**: pnpm workspace (cli, gateway, platform, providers);
   background daemon via self-spawn (`--daemon` flag); Anthropic + OpenAI proxy

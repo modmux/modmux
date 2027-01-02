@@ -9,15 +9,16 @@
 import {
   copyFile,
   createDirectory,
+  dirname,
   exists,
   getEnv,
+  join,
   readTextFile,
   remove,
   rename,
   writeFile,
 } from "@modmux/platform";
 import { parse as parseToml, stringify as stringifyToml } from "@std/toml";
-import { dirname, join } from "@std/path";
 import { type ConfigEntry, type ModmuxConfig, saveConfig } from "./store.ts";
 import { getAgent } from "./registry.ts";
 import { log } from "./log.ts";

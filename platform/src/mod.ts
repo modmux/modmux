@@ -15,6 +15,7 @@ export {
   type WriteFileOptions,
 } from "./fs.ts";
 export { arch, type Architecture, type OperatingSystem, os } from "./os.ts";
+export { basename, dirname, join, relative, SEPARATOR } from "./path.ts";
 export {
   args,
   execPath,

@@ -1,6 +1,7 @@
 import {
   createDirectory,
   getEnv,
+  join,
   pid as ownPid,
   processExists,
   type ProcessResult,
@@ -10,7 +11,6 @@ import {
   sendSignal,
   writeFile,
 } from "@modmux/platform";
-import { join } from "@std/path";
 import { isWindowsDaemon } from "../daemon-process.ts";
 import { findServiceProgram, NOT_ON_PATH_MESSAGE } from "./service-program.ts";
 import type {

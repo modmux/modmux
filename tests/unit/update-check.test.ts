@@ -1,7 +1,7 @@
 import * as fs from "node:fs/promises";
+import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { useTempHome } from "../support/temp-dir.ts";
-import { join } from "@std/path";
 import { exists } from "@modmux/platform";
 import {
   isNewerVersion,

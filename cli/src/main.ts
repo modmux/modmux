@@ -1,6 +1,7 @@
 import {
   args,
   createDirectory,
+  dirname,
   execPath,
   exit,
   os,
@@ -17,7 +18,6 @@ import {
   isTokenValid,
   logout,
 } from "./auth.ts";
-import { dirname } from "@std/path";
 import { VERSION } from "./version.ts";
 import {
   confirmServiceStarted,

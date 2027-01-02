@@ -6,10 +6,10 @@
  */
 
 import * as fs from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { expect, test, type TestContext } from "vitest";
 import { exists, os } from "@modmux/platform";
 import { makeTempDir } from "../support/temp-dir.ts";
-import { dirname, join } from "@std/path";
 import { getServiceManager, UnsupportedPlatformError } from "@modmux/gateway";
 
 // ---------------------------------------------------------------------------
